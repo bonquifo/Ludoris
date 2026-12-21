@@ -1,0 +1,273 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Ludoris · Desktop design catalogue</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dfe3e6;font:16px/1.45 "Segoe UI",Arial,sans-serif;color:#20272d;font-variant-numeric:tabular-nums}button,select{font:inherit;color:inherit;background:none;cursor:pointer;border:0;padding:0}button:focus-visible,select:focus-visible{outline:3px solid #669ae7;outline-offset:2px}button:hover{filter:brightness(1.18)}.page{width:1440px;height:960px;margin:auto;padding:0 40px;display:none}.current{display:block}.row,.spread,.btn,.nav,.status,.header,footer,.tag,.brand{display:flex;align-items:center;gap:12px}.spread,.header,footer{justify-content:space-between}.header{height:76px}.header b{font-size:21px;letter-spacing:-.6px}.header .row{gap:18px}select{font-weight:600;padding:6px 12px;background:#f5f6f7;border:1px solid #c9d0d4;border-radius:6px}.move{border-radius:6px;width:36px;height:36px;background:#f9fafb;display:grid;place-items:center}.num,code,.eyebrow,.mono{font-family:Consolas,monospace}.num{font-size:15px}.win{--bg:#101316;--p:#191d20;--line:#303539;--t:#f4f6f7;--s:#afb9c1;--g:#c0f572;--o:#ffb270;--b:#86c5ff;--v:#c0abff;background:var(--bg);color:var(--t);height:790px;border:1px solid #363a3c;border-radius:13px;overflow:hidden;box-shadow:0 9px 23px #0c19252b;position:relative}.chrome{border-bottom:1px solid var(--line);height:56px;background:#15181b;padding:0 22px 0 21px}.brand{width:180px;font:bold 21px "Segoe UI";letter-spacing:2px;gap:11px}.left{display:flex;align-items:center}.chrome .spread{flex:1}.sub,small{color:var(--s)}small{font-size:14px}.chrome .row{gap:21px}.body{display:grid;grid-template-columns:210px 1fr;height:732px}.side{display:flex;flex-direction:column;background:#15181b;border-right:1px solid var(--line);padding:22px 13px 15px;gap:5px}.eyebrow{font:bold 13px/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:1.45px;color:var(--s)}.side .eyebrow{margin:6px 14px 9px;color:#8f9aa2}.nav{color:#b9c0c6;padding:12px 14px;width:100%;border-radius:7px;font-size:16px;font-weight:500;gap:13px;height:46px}.nav:hover,.btn:hover{background:#303538}.nav.sel{background:#293327;color:var(--g);font-weight:600}.grow{flex:1}.status{padding:16px 12px 2px;font-size:14px;color:var(--s);border-top:1px solid var(--line);margin-top:10px}.dot{background:currentColor;width:8px;height:8px;display:inline-block;border-radius:50%;flex:none}.green{color:var(--g)!important}.orange{color:var(--o)!important}.blue{color:var(--b)!important}.content{padding:27px 32px;min-width:0}.head{height:68px;display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}h1,h2,h3,p{margin:0}h1{font-size:31px;line-height:1.26;letter-spacing:-.9px;font-weight:600;margin-bottom:4px}h2{font-size:20px;letter-spacing:-.35px;font-weight:600}h3{font-size:17px;font-weight:600}p{color:var(--s);font-size:16px;line-height:1.5}.btn{font-weight:600;justify-content:center;gap:9px;background:#22272b;border:1px solid #3b4348;border-radius:7px;height:41px;padding:0 16px;font-size:15px;white-space:nowrap}.btn.prime,.btn.prime:hover{background:var(--g);border-color:var(--g);color:#172009}.btn.prime:hover{filter:brightness(1.05)}.btn.stop{color:#ffafa3;background:#382527;border-color:#72433f}.link{color:var(--g);display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:600}.panel{background:var(--p);border:1px solid var(--line);border-radius:10px;min-width:0;overflow:hidden}.pad{padding:21px 23px}.grid{display:grid;gap:18px}.stack{display:flex;flex-direction:column;gap:17px}.gap{height:18px}.rule{height:1px;background:var(--line);margin:18px 0}.tag{font-size:13px;line-height:1.3;font-weight:600;gap:7px;border-radius:5px;background:#ffffff0c;color:#c1c9ce;padding:5px 9px;width:max-content}.tag.green{background:#c0f57213}.tag.orange{background:#ffb27013}.tag.blue{background:#86c5ff15}.bar{height:6px;background:#353b40;border-radius:5px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;border-radius:5px}.line{padding:15px 0;border-bottom:1px solid var(--line)}.line:last-child{border-bottom:0}.big{font:600 35px/1.25 'Segoe UI';letter-spacing:-1px}.unit{font-size:16px;color:var(--s);font-weight:400;letter-spacing:0}.stat{padding:17px 22px}.stat+.stat{border-left:1px solid var(--line)}.stat p{font-size:15px;margin-bottom:4px}.hint{padding:16px 19px;border:1px solid #364230;background:#1c261c;border-radius:8px}.hint p{color:#c0cdbd}.hint h3{margin-bottom:5px}.art{position:absolute;inset:0;width:100%;height:100%}.hero{position:relative;background:#161a1e;overflow:hidden}.hero>div{position:relative}.ico{flex:none;vertical-align:middle}.shade{position:absolute!important;inset:0;background:linear-gradient(90deg,#101317 0%,#101317de 29%,#10131700 72%)}.tiny{width:68px;height:44px;position:relative;overflow:hidden;border-radius:6px;flex-shrink:0}.choice{border:1px solid #3c4349;border-radius:7px;padding:12px 15px;display:flex;align-items:center;gap:12px}.choice.yes{border-color:#90b65e;background:#222b20}.option{display:flex;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid var(--line)}.option:last-child{border:0}.option p{font-size:15px;margin-top:3px}.switch{width:39px;height:22px;border-radius:20px;background:#464e55;padding:4px;flex:none}.switch i{display:block;width:14px;height:14px;border-radius:100%;background:#e0e4e6}.on{background:var(--g)}.on i{margin-left:auto;background:#1b2416}footer{height:94px;gap:26px}footer b{font-size:18px;letter-spacing:-.25px;white-space:nowrap}footer span{max-width:940px;color:#3f4a53;font-size:16px}footer .num{font-weight:700}svg{display:block}.print{display:none}body{min-width:820px}.scene{height:100%;position:relative}.scene>div{position:absolute}.tray{width:370px;background:#171b1dfc;padding:22px;border:1px solid #45494c;border-radius:13px;box-shadow:0 8px 35px #0008}.leader{border-top:1px solid #ffffff77;width:96px}.hw .line{padding:11px 0}.tight .line{padding:12px 0}.screenref{display:none}
+@page{size:1440px 960px;margin:0}@media print{body{zoom:1!important;min-width:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{display:block;break-after:page;overflow:hidden}.page:last-child{break-after:auto}.interactive{display:none}.print{display:flex}.win{box-shadow:none} }
+
+.lib{position:relative;height:674px;display:flex;flex-direction:column;gap:21px}
+.lib h1{font-weight:600;letter-spacing:-1.05px;font-size:33px;margin:0}
+.lib .libcount{padding:2px 9px;color:#ccd2d6;border:1px solid #383d42;background:#212528;font-size:14px;border-radius:6px;margin-top:6px}
+.lib .actionbar{display:flex;align-items:center;gap:12px}
+.lib .libsearch,.lib .pick,.views{background:#181c1f;border:1px solid #363c40;border-radius:8px;height:43px;color:#bcc5cb;display:flex;align-items:center}
+.lib .libsearch{padding:0 14px;gap:10px;width:325px}
+.lib input,.lib select{font:15px 'Segoe UI',Arial;letter-spacing:0;color:var(--t);border:none;background:transparent;outline:0;min-width:0}
+.lib input{width:100%}.lib input::placeholder{color:#9aa4ad}.lib .pick{position:relative;gap:8px;padding-left:14px}
+.lib .pick select{appearance:none;padding:0 36px 0 0;height:100%;cursor:pointer}.lib option{background:#202528;color:white}
+.lib .pick svg:last-child{position:absolute;right:12px;pointer-events:none}
+.lib .pick:focus-within,.lib .libsearch:focus-within{border-color:#b5e775;box-shadow:0 0 0 2px #b5e77538}
+.lib .views{padding:3px;gap:2px}.views button{font-size:15px;display:flex;align-items:center;gap:8px;font-weight:500;padding:0 14px;height:35px;border-radius:5px}
+.views button[aria-pressed=true]{background:#343e30;color:var(--g);box-shadow:inset 0 0 0 1px #96bc722e}
+.views button:hover,.pick:hover,.libsearch:hover{background:#262b30}
+.gamegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.gcard{border:1px solid #353b40;background:#191e21;border-radius:11px;overflow:hidden;position:relative;text-align:left;display:flex;flex-direction:column;min-width:0;transition:border-color .15s}
+.gcard:hover,.gameRow:hover{filter:none;border-color:#869a79;background:#21272a}.gcard:hover .goArrow,.gameRow:hover .goArrow{color:var(--g)}
+.cover{width:100%;height:287px;position:relative;isolation:isolate;overflow:hidden;background:#22272a}
+.cover:after{position:absolute;inset:0;content:'';background:linear-gradient(0deg,#0c10132b,transparent 30%);box-shadow:inset 0 0 0 1px #ffffff08}
+.poster{position:absolute;inset:0;background-image:var(--poster);background-size:var(--sizing,405%) auto;background-position:var(--place) var(--y,50%);background-repeat:no-repeat}
+.gcard .gbody{padding:17px 17px 18px;width:100%}
+.gtitle{font-size:18px;font-weight:600;letter-spacing:-.32px;line-height:1.3}
+.goArrow{color:#9aa5ac;display:flex;align-items:center;flex:none}
+.gbody .spread{gap:3px}.gbody .subline{margin-top:6px;color:#adb6bc;font-size:14px}
+.gbody .numbers{margin-top:16px;border-top:1px solid #333a3e;display:flex;padding-top:14px;gap:0;min-height:72px;align-items:center}
+.numbers>div{width:50%}.numbers>div+div{padding-left:18px;border-left:1px solid #343a40}
+.numbers .value{font-size:22px;line-height:1.15;font-weight:600;letter-spacing:-.45px;margin-top:5px}
+.numbers small{font-size:14px}.numline{display:flex;align-items:center;gap:8px;color:#ccd4db;font-size:15px;font-weight:500}
+.libNote{display:flex;align-items:center;gap:8px;font-size:14px;color:#a4afb7;margin-top:auto}
+.libNote .link{font-size:14px}.gameTable{border-radius:10px;overflow:hidden;border:1px solid #343a40;background:#191d20}
+.gameRow,.tablehead{display:grid;grid-template-columns: 3.2fr 1.4fr 1fr 1fr 1.48fr 24px;align-items:center;padding:0 20px;gap:14px;text-align:left;width:100%}
+.tablehead{height:48px;font-size:14px;color:#bfc8cd;font-weight:500;background:#202529}
+.gameRow{height:105px;border-top:1px solid #31383d;font-size:15px}.gameRow:hover{border-color:#31383d}
+.gameRow .cover{width:81px;height:62px;flex-shrink:0;border-radius:6px}
+.gameRow .gtitle{font-size:17px}.gameRow .row{gap:15px}
+.cellval{font-size:18px;font-weight:600}.gameRow .row small{display:block;margin-top:5px}
+.lib .empty{display:grid;place-items:center;text-align:center;height:470px}.lib .empty button{margin:20px auto}
+.lib .gone{display:none}.lib .detailveil{position:absolute;inset:-27px -32px;background:#080b0ebf;z-index:4;display:flex;justify-content:flex-end}
+.lib .detail{width:410px;background:#191e21;padding:24px;box-shadow:-12px 0 32px #0003;border-left:1px solid #363c40}
+.detail .cover{height:206px;border-radius:9px;margin:21px 0}.detail .btn{width:100%;margin-top:14px}
+.detail h2{font-size:25px;margin-bottom:3px}.detail h3{margin:20px 0 6px}
+.lib .clearx{display:grid;place-items:center;color:#c2ccd2}.lib .clearx[hidden]{display:none}
+.gridprint{display:none!important}.lib button:focus-visible{outline-offset:-3px;outline:2px solid #c0f572}
+@media print{.gridprint{display:block!important}.lib .detailveil{display:none!important}.lib .pick select{opacity:1}}
+
+
+.cover .poster{background-image:url("assets/game-artwork.png")}</style>
+<div id=book></div><script>
+const paths={games:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',chip:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',trace:'M2 12h5l3-9 4 18 3-9h5',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h4',clock:'M3 12a9 9 0 1 0 2-6L3 9M3 4v5h5M12 7v6l3 2',compare:'M4 20V9h5v11zM15 20V4h5v16z',tune:'M3 6h5m5 0h8M3 12h10m5 0h3M3 18h3m5 0h10M8 4h5v4H8zM13 10h5v4h-5zM6 16h5v4H6z',arrow:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',plus:'M12 4v16M4 12h16',ring:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',shield:'M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6',check:'M4 13l5 5L20 6',scan:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M2 12h20',gpu:'M2 5h20v13H2zM5 18v2h9v-2M11 11.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M19 11.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0',ram:'M2 6h20v11H2zM6 10v3m4-3v3m4-3v3m4-3v3M5 17v2m4-2v2m6-2v2m4-2v2',disk:'M3 4h18v16H3zM3 14h18m-14 3h2',folder:'M2 5h8l2 3h10v12H2z',close:'M5 5l14 14M5 19L19 5',min:'M4 12h16',max:'M5 5h14v14H5z',down:'M6 9l6 6 6-6',flag:'M5 22V3m0 1q4-3 8 0t8 0v10q-4 3-8 0t-8 0',stop:'M5 5h14v14H5z',chart:'M3 3v17h18M6 14l4-5 4 3 6-7',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',pc:'M2 4h20v13H2zM12 17v4m-5 0h10'}
+const I=(n,s=19)=>`<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
+const logo=`<svg width="29" height="29" viewBox="0 0 30 30" fill="#c0f572"><path d="M8 2h7L8 22h19l-3 6H0zM19 2h7l-6 16h-7z"/></svg>`
+const tag=(t,c='')=>`<span class="tag ${c}">${t}</span>`,icon=(n,c='green')=>`<span class="${c}">${I(n,22)}</span>`,btn=(t,n,i='',c='')=>`<button class="btn ${c}" data-go="${n}">${i?I(i,17):''}${t}</button>`,link=(t,n)=>`<button class=link data-go="${n}">${t}${I('arrow',16)}</button>`,prime=(t,n,i)=>btn(t,n,i,'prime')
+const grid=(cols,inner,style='')=>`<div class=grid style="grid-template-columns:${cols};${style}">${inner}</div>`,panel=(inner,c='pad',st='')=>`<div class="panel ${c}" style="${st}">${inner}</div>`,row=(a,b)=>`<div class=spread>${a}${b}</div>`,pair=(a,b)=>`<div class="spread line"><span class=sub>${a}</span><span>${b}</span></div>`,head=(a,b,c='')=>`<div class=head><div><h1>${a}</h1><p>${b}</p></div><div class=row>${c}</div></div>`,gap='<div class=gap></div>',hr='<div class=rule></div>',eye=t=>`<div class=eyebrow>${t}</div>`,hint=(t,d)=>`<div class=hint><h3>${t}</h3><p>${d}</p></div>`,bar=(v,c='var(--g)')=>`<div class=bar><i style="width:${v}%;background:${c}"></i></div>`,unit=t=>`<span class=unit> ${t}</span>`,metrics=arr=>panel(grid(`repeat(${arr.length},1fr)`,arr.map(([l,v,u,c])=>`<div class=stat><p>${l}</p><div class="big ${c||''}">${v}${unit(u||'')}</div></div>`).join(''),'gap:0'),'')
+const opt=(t,d,on)=>`<div class=option><div class=grow><h3>${t}</h3><p>${d}</p></div><div class="switch ${on?'on':''}"><i></i></div></div>`
+const game='Cyberpunk 2077',spec='4K · High · Native · Ray tracing off',gpu='GeForce RTX 5070',cpu='Ryzen 5 7600'
+
+let uid=0
+function city(){
+const id='a'+uid++;let seed=233,r=()=>((seed=seed*16807%2147483647)/2147483647),out=''
+for(let k=0;k<4;k++) for(let x=-10;x<1100;){
+let w=8+r()*[19,32,52,60][k],h=([103,94,71,35][k]+r()*[60,78,136,100][k])*(Math.abs(x-743)<95?.55:1),y=280-h
+if(x>=870&&x<924&&k==2)y=31
+let col=['#ab6969','#714961','#30324b','#121f30'][k]
+out+=`<path d="M${x} 280V${y}h${w*.26}v-7h${w*.27}v7h${w*.47}V280Z" fill="${col}"/><path d="M${x+w*.8} ${y}V280" stroke="#101b31" opacity=".25" stroke-width="${w*.36}"/>`
+if(r()>.4)out+=`<path d="M${x+w*.4} ${y}v-${10+r()*34}" stroke="${col}" stroke-width="1.8"/>`
+if(k>0)for(let j=y+6;j<278;j+=6)if(r()>.42)out+=`<path d="M${x+3} ${j}h${w*.52}" stroke="${r()>.4?'#fdb180':'#72cfdf'}" stroke-width="${1+r()*1.7}" opacity="${.15+r()*.55}" stroke-dasharray="${2+r()*7} 3"/>`
+if(k>1&&r()>.32)out+=`<path d="M${x+w*.88} ${y+4}v${h*.45}" stroke="${r()>.45?'#ff724f':'#7af2ef'}" stroke-width="${r()*3+1}"/>`
+x+=w+1}
+return `<svg class=art viewBox="0 0 1080 280" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#4d527e"/><stop offset=".39" stop-color="#ed8374"/><stop offset=".65" stop-color="#ffc178"/><stop offset="1" stop-color="#f39268"/></linearGradient></defs><rect width="1080" height="280" fill="url(#${id})"/><circle cx="737" cy="131" r="81" fill="#ffe5a4"/><g fill="#ffbd9d" opacity=".53"><path d="M470 64h213l-49 5H510ZM863 41h173l-20 3H838ZM549 90h271l-70 3H534ZM941 108h217l-70 4H890Z"/></g>${out}<path d="M430 280Q725 205 791 223T1100 157" stroke="#0c1625" stroke-width="22" fill="none"/><path d="M430 273Q725 198 791 216T1100 150" stroke="#fc9674" stroke-width="2" fill="none"/><path d="M445 273Q725 198 791 216T1100 150" stroke="#fff5d4" stroke-dasharray="8 22" stroke-width="2" fill="none"/><path d="M860 224v56m134-89v89" stroke="#0c1625" stroke-width="13"/></svg>`}
+function art(i){if(!i)return city();return `<svg viewBox="0 0 160 90" class=art preserveAspectRatio="xMidYMid slice"><rect width="160" height="90" fill="${i==1?'#96b8c7':i==2?'#bc642e':'#655a93'}"/><circle cx="98" cy="32" r="22" fill="#ffe0ac"/><path d="M0 70 40 19 55 31 71 7 91 52 138 24 160 44V90H0" fill="${i==2?'#823e23':'#425376'}"/><path d="M0 50 38 60 69 41 124 61 160 28V90H0" fill="${i==2?'#44271d':'#1f3244'}"/><path d="M0 64 56 75 108 65 160 51V90H0" fill="#121e2c"/>${i===1?'<path d="M54 32 71 7 84 35 69 24 65 29 62 26" fill="#e0eff5"/>':i===2?'<path d="M68 90 92 55 109 90" fill="#ee9946"/>':'<circle cx="90" cy="39" r="28" stroke="#fff" fill="none"/>'}</svg>`}
+const tiny=i=>`<div class=tiny>${art(i)}</div>`
+const pages=[]
+function add(name,nav,body,caption,note){pages.push({name,nav,body,caption,note})}
+const title=(n,x='')=>row(`<h2>${n}</h2>`,x)
+function lineChart(seed=0,height=185){let v=9;let pts=Array.from({length:301},(_,i)=>{v=v*16807%2147483647;let val=16.7+Math.sin(i*.21)*.9+Math.sin(i*.05)*.8+v/2147483647*2.1+(i%25==3?4:0);if(i==181)val=47.8;else if(i==72||i==245)val=33.2;return `${42+2.27*i},${height-27-(height-38)*val/54}`}).join(' ');let id='f'+uid++
+return `<svg width="100%" viewBox="0 0 740 ${height}" style="margin-top:12px"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#c0f572" stop-opacity=".3"/><stop offset="1" stop-color="#c0f572" stop-opacity=".01"/></linearGradient></defs>${[0,16.7,33.3,50].map(v=>`<path d="M42 ${height-27-(height-38)*v/54}h681" stroke="${v==16.7?'#9ba6ac':'#363b40'}" stroke-dasharray="${v==16.7?'4 5':'0'}"/><text x="32" y="${height-23-(height-38)*v/54}" text-anchor="end" fill="#aab6bd" font-size="13">${v}</text>`).join('')}<polygon points="42,${height-27} ${pts} 723,${height-27}" fill="url(#${id})"/><polyline points="${pts}" stroke="#bdee79" stroke-width="1.8" fill="none"/>${[72,181,245].map(x=>`<circle cx="${42+x*2.27}" cy="${height-27-(height-38)*(x==181?47.8:33.2)/54}" r="4" fill="#ffb270"/>`).join('')}${[0,2,4,6,8,10,12].map((v,i)=>`<text x="${42+i*113.5}" y="${height-4}" fill="#aab6bd" font-size="13" text-anchor="middle">${('0'+v).slice(-2)}:00</text>`).join('')}</svg>`}
+
+Object.assign(paths,{list:'M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5',sort:'M4 5h11M4 11h8M4 17h5M18 6v15m-4-4 4 4 4-4',filter:'M3 4h18l-7 8v6l-4 2v-8z',forward:'M9 5l7 7-7 7'})
+const games=[
+[game,'Today','12 min','56.2','39.8','Report ready','4K · High','Cyberpunk2077.exe'],
+['Forza Horizon 5','Yesterday','18 min','94.6','72.4','Report ready','4K · Ultra','ForzaHorizon5.exe'],
+['Red Dead Redemption 2','No captures','','','','Files inspected','Settings unknown','RDR2.exe'],
+['Baldur’s Gate 3','No captures','','','','Added','Settings unknown','bg3.exe']].map(([name,last,length,fps,low,state,preset,exe],id)=>({id,name,last,length,fps,low,state,preset,exe}))
+let mode='grid',sortBy='recent',filterBy='all',query=''
+try{if(localStorage.getItem('ludoris.library.layout')==='list')mode='list'}catch{}
+const libPick=(type,title,options)=>`<label class=pick>${I(type,17)}<select aria-label="${title}" class="lib${type}">${options.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>${I('down',15)}</label>`
+function libMain(layout){
+return `<div class=lib>
+${row(`<div class=row><h1>My games</h1><span class=libcount>4</span></div>`,prime('Add game',1,'plus'))}
+<div class=actionbar><label class=libsearch>${I('search',18)}<input type=text aria-label="Search games" placeholder="Search games" autocomplete=off spellcheck=false><button class=clearx aria-label="Clear search" hidden>${I('close',16)}</button></label>
+${libPick('filter','Filter games',[['all','All games'],['report','With reports'],['new','No captures']])}
+<span class=grow></span>${libPick('sort','Sort games',[['recent','Recent activity'],['az','Name A–Z'],['fps','Highest FPS']])}
+<div class=views role=group aria-label="Game layout">${['grid','list'].map(m=>`<button data-view="${m}" aria-pressed="${layout===m}">${I(m==='grid'?'games':'list',17)}${m==='grid'?'Grid':'List'}</button>`).join('')}</div></div>
+<div class=libresults></div><div class=libNote>${I('clock',16)}<span>Performance figures are from each game’s latest capture.</span><span class=grow></span>${link('Session history',13)}</div>
+<div class=detailhost></div>
+</div>`}
+const cover=id=>`<div class=cover aria-hidden=true><div class=poster style="--place:${[.21,33.4,66.6,99.79][id]}%;--y:${[66,66,47,29][id]}%"></div></div>`
+function gameTile(g,layout){
+let report=g.fps!=='',arrow=`<span class=goArrow>${I('forward',17)}</span>`,state=`<span class="numline ${report?'green':g.id===2?'blue':'sub'}"><span class=dot></span>${g.state}</span>`,title=`<div class=gtitle>${g.name}</div>`,last=report?g.last+' · '+g.length:g.last
+if(layout==='grid')return `<button class=gcard data-game=${g.id}>${cover(g.id)}<div class=gbody>${row(title,arrow)}<div class=subline>${last}</div><div class=numbers>${report?`<div><small>Avg FPS</small><div class=value>${g.fps}</div></div><div><small>1% low</small><div class=value>${g.low}</div></div>`:state}</div></div></button>`
+return `<button class=gameRow data-game=${g.id}><div class=row>${cover(g.id)}<div>${title}<small>${g.fps?g.preset:g.exe}</small></div></div><span>${g.last}${report?`<br><small>${g.length}</small>`:''}</span><span class=cellval>${g.fps||'—'}</span><span class=cellval>${g.low||'—'}</span>${state}${arrow}</button>`}
+function fillLibrary(lib,layout,reset=false){
+let matches=games.filter(g=>reset||((filterBy==='all'||(filterBy==='report')===Boolean(g.fps))&&g.name.replaceAll('’',"'").toLowerCase().includes(query.replaceAll('’',"'").trim().toLowerCase())))
+if(!reset&&sortBy==='az')matches.sort((a,b)=>a.name.localeCompare(b.name))
+if(!reset&&sortBy==='fps')matches.sort((a,b)=>Number(b.fps)-Number(a.fps))
+lib.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===layout))
+lib.querySelector('.libcount').textContent=matches.length==games.length?'4':matches.length+' of 4'
+lib.querySelector('.clearx').hidden=!query||reset
+lib.querySelector('.libresults').innerHTML=matches.length?`<div class="${layout=='grid'?'gamegrid':'gameTable'}">${layout==='grid'?'':`<div class=tablehead>${['Game','Last capture','Avg FPS','1% low','Status',''].map(n=>`<span>${n}</span>`).join('')}</div>`}${matches.map(g=>gameTile(g,layout)).join('')}</div>`:`<div class="empty panel"><div><h2>No matching games</h2><p>Try a different name or remove the current filter.</p><button class="btn resetlib">Clear search and filters</button></div></div>`
+}
+add('Game library',0,libMain(mode),'Choose how to browse','Switch between artwork and a compact table without losing the search, filters or sort order. Select a game to see its profile. Only the sample Cyberpunk 2077 session has a complete report.')
+
+add('Add a game',0,
+head('Add a game','Choose an executable or installation folder on this PC.',link('Back to games',0))+
+grid('1.55fr 1fr',panel(`<div style="border:1px dashed #56636a;background:#15191c;border-radius:9px;text-align:center;padding:35px 0 30px"><div class=green style="display:inline-flex">${I('folder',41)}</div><h2 style="margin:13px 0 4px">Drop a game file or folder here</h2><p>Windows executable (.exe) or game folder</p></div>`+gap+eye('Selected file')+`<div class="row line">${tiny(0)}<div class=grow><h3>Cyberpunk2077.exe</h3><small>…\\Cyberpunk 2077\\bin\\x64</small></div>${icon('check')}</div>`+opt('Remember this path','Reopen this profile after restarting Ludoris.',true)+hr+row(link('Cancel',0),prime('Inspect game files',2,'scan')),'pad','height:555px')+
+`<div class=stack>${panel(`<div class=row>${icon('shield')}<h2>Read-only inspection</h2></div>`+gap+`<p>Ludoris reads the files you choose and leaves the installation unchanged.</p>`+hr+`<div class=stack>${['No game launch','No process attachment','No library-wide scans','No file uploads'].map(t=>`<div class=row>${icon('check')}${t}</div>`).join('')}</div>`)}${panel('<h3>Protected or inaccessible files</h3>'+gap+'<p>Skip inspection and keep the profile. Unsupported details stay unavailable.</p>'+gap+link('Preview limited mode',11))}</div>`),
+'Set the boundary','The mockup shows a file already selected. The intended app asks for one location, explains what it reads and leaves a clear path when access is unavailable.')
+add('File inspection',2,
+head('Game profile',`${game}   /   Cyberpunk2077.exe`,prime('Check my build',4,'arrow'))+
+grid('1.65fr 1fr',panel(title('File inspection',tag('Read only','green'))+gap+
+[ ['file','Windows executable','64-bit · x86-64','Detected'],['layers','Graphics API','Direct3D 12 import','Detected'],['folder','Asset archives','Archive files in the selected folder','Detected'],['chip','CPU scheduling','Worker distribution requires a trace','Unknown'],['ram','Memory management','Allocator behavior requires a trace','Unknown']].map(([i,t,d,s])=>`<div class="row line" style="padding:17px 0">${icon(i,'sub')}<div class=grow><h3>${t}</h3><small>${d}</small></div>${tag(s,s=='Detected'?'green':'')}</div>`).join('')+`<div style="margin-top:14px">${row(link('Review hardware',3),link('Inspect structure',14))}</div>`,'pad','height:555px')+
+`<div class=stack>${panel(`<div class="hero" style="height:121px">${city()}</div><div class=pad>${eye('Evidence   /   graphics API')}<h2 style="margin:9px 0">Direct3D 12</h2><p>The executable references a graphics library. Active render paths need confirmation during play.</p>${gap}<code style="color:var(--b)">d3d12.dll</code></div>`,'')}${panel('<h3>What remains unknown</h3>'+gap+'<p>These files alone cannot establish FPS, memory pressure or which component limits a scene.</p>'+gap+link('Set up a test run',5))}</div>`),
+'Separate facts from inference','The profile distinguishes file evidence from unknowns. Optional deeper inspection would run on demand while the game is closed, with a cancel action and partial results.')
+add('Hardware profile',3,
+head('My hardware','This PC   /   Windows 11 · NVIDIA graphics',prime('See game estimate',4,'chart'))+
+grid('1fr 1fr',[
+['gpu','Graphics card','NVIDIA GeForce RTX 5070',[['Video memory','12 GB GDDR7'],['Interface capability','PCIe 5.0 ×16'],['Selected for capture','GPU 0']]],
+['chip','Processor','AMD Ryzen 5 7600',[['Cores / threads','6 / 12'],['L3 cache','32 MB'],['Architecture','Zen 4']]],
+['ram','System memory','32 GB DDR5',[['Configuration','2 × 16 GB'],['Transfer rate','6,000 MT/s'],['Memory channels','Dual']]],
+['disk','Game storage','2 TB NVMe SSD',[['Volume','D: · Games'],['Link capability','PCIe 4.0 ×4'],['Available space','618 GB']]]].map(([i,t,n,arr])=>panel(row(`<div class=row>${icon(i)}${eye(t)}</div>`,tag(i=='gpu'?'Selected':'Detected',i=='gpu'?'green':''))+`<h2 style="font-size:23px;margin:15px 0 3px">${n}</h2>`+arr.map(a=>pair(...a)).join(''),'pad hw','height:265px')).join(''))+gap+row(`<small>Snapshot taken on request · Live sensor polling is off.</small>`,link('Compare configurations',10)),
+'Check the actual build','Only NVIDIA GPUs are in scope for this release. CPU, memory and storage stay visible because any of them can affect gameplay. A snapshot avoids continuous polling while idle.')
+
+add('Before you play',2,
+head('Before you play',game+'   /   '+gpu,prime('Set up capture',5,'ring'))+
+panel(row(`<div><div class=row>${tag('Estimate','blue')}<small>Based on comparable sessions</small></div><div class=big style="font-size:49px;margin-top:11px">52–63 ${unit('FPS average')}</div><p>60 FPS is possible, with dips in demanding scenes.</p></div>`,`<div style="width:395px;padding-right:8px">${eye('Expected range')}<svg viewBox="0 0 380 93" width="100%"><rect x="12" y="37" width="356" height="8" fill="#363e45" rx="4"/><rect x="168.6" y="31" width="78.4" height="20" fill="#86c5ff" rx="4"/><path d="M226 17v43" stroke="#c0f572" stroke-width="2"/><text x="226" y="12" font-size="13" text-anchor="middle" fill="#c0f572">60 FPS target</text>${[30,40,50,60,70,80].map((n,i)=>`<text x="${12+i*71.2}" y="79" font-size="14" fill="#b2bec7" text-anchor="middle">${n}</text>`).join('')}</svg></div>`),'pad','padding:25px 27px')+gap+
+grid('1fr 1fr',panel(title('Test conditions',tag('This PC'))+pair('Resolution','3840 × 2160')+pair('Quality preset','High')+pair('Rendering','Native · No frame generation')+pair('Ray tracing','Off')+pair('Target','60 FPS'))+
+panel('<h2>How reliable is this?</h2>'+gap+'<p>Comparable runs use the same GPU, preset and resolution. CPU and game versions differ.</p>'+hr+'<h3>Likely constraint</h3><p style="margin-top:6px">GPU rendering time at 4K. Check this by reducing render resolution in a repeat run.</p>'+hr+row(tag('Limited evidence','orange'),link('Compare GPUs',10)))),
+'Show uncertainty before play','The range illustrates a rule-based comparison with matching local reports. If comparable evidence is missing, Ludoris offers a baseline capture and withholds the FPS estimate.')
+add('Capture setup',5,
+head('Set up capture',game+'   /   '+spec,link('Back to estimate',4))+
+grid('1.48fr 1fr',panel(title('Recording scope',tag('One game','green'))+gap+`<div class="choice yes">${tiny(0)}<div class=grow><h3>Cyberpunk2077.exe</h3><small>Waiting for launch</small></div>${icon('check')}</div>`+
+opt('Frame timing','Record frame intervals and GPU busy time.',true)+opt('Hardware counters','Sample GPU and memory use once a second.',true)+opt('Detailed CPU and I/O tracing','Adds overhead. Use only for short follow-up runs.',false)+opt('Stop when the game exits','Keep the report on this PC.',true)+gap+`<small>Only performance data is saved. No screen, audio or input recording.</small>`,'pad','height:558px')+
+`<div class=stack>${panel('<h2>During play</h2>'+pair('Window','Minimize to tray')+pair('Overlay','Off')+pair('Notifications','Off')+pair('Global hotkeys','Off')+pair('Safety stop','30 min'))}${panel('<h3>Ready when you are</h3><p style="margin:8px 0 18px">Start waiting for this game, then launch it normally. Stop from the tray at any time.</p>'+row(btn('Cancel',0),prime('Arm capture',6,'ring')))}</div>`),
+'Keep capture deliberate','Arming applies only to the selected game. The design avoids overlays, injected code, input hooks and automatic changes to priority, clocks or game settings. Detailed tracing stays opt-in.')
+add('In the system tray',5,`<div class=scene>${city()}<div style="inset:0;background:linear-gradient(90deg,#0d1115d9,transparent 76%),linear-gradient(0deg,#0e1623a8,transparent 45%)"></div><div style="left:80px;top:110px;width:500px">${eye('Windows desktop   /   tray interaction')}<h1 style="font-size:46px;margin:15px 0">Out of the way.</h1><p style="font-size:19px;color:#e1e7eb;max-width:435px">During play, only a small tray icon indicates that Ludoris is recording.</p><div style="margin-top:36px;display:flex;gap:25px">${[['Idle','#b4bcc3'],['Armed','#88c5ff'],['Recording','#c0f572']].map(([n,c])=>`<div class=row><div style="position:relative;padding:10px;background:#15191c;border:1px solid #ffffff30;border-radius:10px">${logo}<div style="position:absolute;right:3px;bottom:3px;border-radius:50%;background:${c};width:12px;height:12px;outline:2px solid #101316"></div></div>${n}</div>`).join('')}</div></div>
+<div class=tray style="right:44px;bottom:83px">${row(`<div class=row>${logo}<b>Ludoris</b></div>`,tag('●  Recording','green'))}${hr}<div class=row>${tiny(0)}<div><h3>${game}</h3><small>Performance capture</small></div></div><div class=big style="margin:19px 0 5px">00:12:00</div><small>Stops on game exit or at 30 minutes</small>${hr}<div class=row>${btn('Stop & review',7,'stop','stop')}${btn('Discard',0)}</div></div>
+<div class=spread style="bottom:0;left:0;right:0;background:#111519f5;padding:14px 28px"><div class=row>${I('games',22)}<span class=sub>Windows</span></div><div class=row>${I('down')}${logo}<span class=green>●</span><span style="margin-left:24px">8:42 PM</span></div></div></div>`,
+'Open the tray on demand','This desktop view illustrates a user-opened tray panel. It never floats over gameplay. A time limit or game exit ends the session, and heavy analysis waits until the game closes.')
+add('Session report',7,
+head('Session report',game+'   /   12 min   /   '+spec,btn('All sessions',13,'clock')+btn('Inspect timeline',8,'trace')+prime('View findings',9,'search'))+
+metrics([['Average FPS','56.2','FPS'],['1% low','39.8','FPS'],['99th percentile','25.1','ms'],['Target','60','FPS']])+gap+
+grid('2.1fr 1fr',panel(title('Frame time',tag('Milliseconds'))+lineChart(0,208)+row(`<small>Dashed line · 16.7 ms target</small>`,`<small class=orange>3 marked spikes</small>`),'pad','height:308px')+
+panel(title('Run summary')+gap+`<p>GPU busy time</p><div class=big>16.9 ${unit('ms median')}</div>${bar(93)}`+hr+`<p>VRAM peak</p><div class=big>9.6 ${unit('/ 12 GB')}</div>${bar(80,'var(--b)')}`,'pad','height:308px'))+
+gap+panel(row(`<div style="max-width:730px"><h2>Most frames appear GPU-limited</h2><p style="margin-top:6px">The longest stall has a different pattern. Inspect the 47.8 ms frame at 07:14 before deciding whether a hardware change would help.</p></div>`,link('Inspect 07:14',8))),
+'Explain the experience first','A single report answers whether the game held its target and where it slowed down. Here the 1% low is the reciprocal of the 99th-percentile frame time, rounded for display.')
+function lanes(){
+let seed=75,r=()=>((seed=seed*16807%2147483647)/2147483647)
+return `<svg width="100%" viewBox="0 0 670 384"><rect x="314" y="8" width="37" height="328" fill="#ffb270" opacity=".085"/>${['Frame time','GPU busy','CPU thread','File reads'].map((n,k)=>{let y=15+k*83;let pts=Array.from({length:141},(_,i)=>{let u=Math.abs(i-70),v=[17+3*r()+(u==0?29:u==1?9:0),15+r()*3-(u<3?11:0),28+r()*12+(u<4?37:0),r()*8+(u<2?64:0)][k];return `${9+i*4.62},${y+63-v*(k<2?1:0.56)}`}).join(' ');return `<text x="9" y="${y+5}" fill="#dce2e6" font-size="14">${n}</text><text x="655" y="${y+5}" fill="#adb7bd" text-anchor="end" font-size="14">${['47.8 ms','5.1 ms','Active','Read burst'][k]}</text><path d="M9 ${y+65}H658" stroke="#363d40"/><polyline points="${pts}" stroke="${['#c0f572','#86c5ff','#bea8ff','#ffb270'][k]}" stroke-width="1.9" fill="none"/>`}).join('')}<path d="M332 4V338" stroke="#ffb270" stroke-dasharray="3 3"/>${[0,1,2,3,4].map((i)=>`<text x="${[9,170,332,494,658][i]}" y="363" fill="${i===2?'#ffb270':'#afbac1'}" font-size="14" text-anchor="${i===0?'start':i===4?'end':'middle'}">07:${12+i}</text>`).join('')}</svg>`}
+add('Trace inspector',7,
+head('Trace inspector',game+'   /   Follow-up capture · Detailed tracing enabled',btn('Session report',7,'back')+prime('Review findings',9,'search'))+
+grid('2.1fr 1fr',panel(title('Synchronized tracks',tag('4 s window'))+gap+lanes()+hr+row(`<small>07:12.000 — 07:16.000</small>`,tag('Selected · 07:14.000','orange')),'pad','height:552px')+
+panel(eye('Selected frame')+`<div class="big orange" style="margin:10px 0 3px">47.8 ${unit('ms')}</div><p>31.1 ms over budget</p>`+hr+`<h3>What coincided?</h3><p style="margin-top:7px">GPU work dropped while a CPU thread was active and file reads increased.</p>`+hr+`<h3>Possible cause</h3><p style="margin:7px 0 15px">Asset streaming or CPU preparation. The trace does not establish which held up the frame.</p>`+tag('Needs another test','orange')+hr+link('Review game profile',2),'pad','height:552px')),
+'Inspect a repeatable hitch','A separate detailed capture shows a repeated event at the same point in the route. Aligned tracks reveal correlations. Unavailable counters stay blank instead of appearing as zeros.')
+
+add('Findings and retest',7,
+head('Findings and retest',game+'   /   Baseline and follow-up runs',btn('Compare hardware',10,'compare')+prime('Plan a retest',5,'ring'))+
+grid('1.13fr 1fr',panel(title('What affected gameplay?')+gap+
+[['GPU rendering at 4K','Likely','green','GPU busy time tracked most of the frame interval. The baseline missed the 60 FPS average target.'],['Hitch during traversal','Unresolved','orange','The drop in GPU work coincided with file reads. A software stall is possible.'],['Memory capacity','No clear pressure','','Peak VRAM was 9.6 GB. No sustained paging was observed in the follow-up.']].map(([t,s,c,d])=>`<div style="padding:18px 0;border-top:1px solid var(--line)">${row(`<h3>${t}</h3>`,tag(s,c))}<p style="margin-top:9px">${d}</p></div>`).join('')+link('Open trace evidence',8),'pad','height:550px')+
+panel(eye('Next test   /   Change one variable')+`<h2 style="font-size:25px;margin:11px 0 5px">Lower render resolution</h2><p>Repeat the same route and keep the remaining settings unchanged.</p>`+gap+pair('Display resolution','3840 × 2160')+pair('Resolution scaling','Native → DLSS Quality')+pair('Frame generation','Off')+pair('Quality preset','High')+gap+hint('What to compare','Check the new average and 1% low. If the hitch remains, inspect that event separately.')+gap+`<small>Change settings in the game. Ludoris never writes them.</small>`,'pad tight','height:550px')),
+'Give the player a test','A finding connects evidence to one reversible change. Ludoris distinguishes an occasional software stall from a persistent hardware constraint and never applies a tweak automatically.')
+add('Compare builds',10,
+head('Compare builds',game+'   /   Same route · 4K High · Native',btn('View baseline',7,'chart'))+
+grid('1.95fr 1fr',panel(title('Average frame rate',tag('60 FPS target','green'))+`<div style="position:relative;padding:11px 0 0;margin-top:18px"><div style="position:absolute;left:66.667%;top:0;bottom:6px;border-left:1px dashed #b5c1b6"></div>`+
+[['RTX 5060 Ti · 16 GB','38–46',38,46],['RTX 5070 · 12 GB','56.2',56.2,56.2],['RTX 5070 Ti · 16 GB','62–74',62,74],['RTX 5080 · 16 GB','No match',0,0]].map(([t,n,a,b],i)=>`<div style="margin-bottom:24px">${row(`<h3>${t}</h3>`,`<b class="${i===1?'green':a?'blue':'sub'}">${n}${a?' FPS':''}</b>`)}<div style="position:relative;background:#333a40;border-radius:5px;height:9px;margin-top:14px">${a?`<div style="position:absolute;height:9px;left:${i===1?0:a/90*100}%;width:${(i===1?b:b-a)/90*100}%;background:${i===1?'var(--g)':'#86c5ff'};border-radius:6px"></div>`:''}</div></div>`).join('')+`</div><div class=spread>${[0,15,30,45,60,75,90].map(k=>`<small>${k}</small>`).join('')}</div>`+hr+`<div class=row>${tag('Measured on this PC','green')}${tag('Estimated range','blue')}</div>`,'pad tight','height:560px')+
+panel(title('Fixed components')+pair('CPU','Ryzen 5 7600')+pair('RAM','32 GB DDR5')+pair('Storage','NVMe Gen 4')+hr+`<h3>What changes?</h3><p style="margin-top:8px">Only the GPU varies. Ranges use comparable local sessions with matching settings.</p>`+hr+`<h3>Missing a result?</h3><p style="margin:8px 0 19px">No RTX 5080 session matches this scene. Specifications alone cannot predict FPS.</p>`+link('Review my hardware',3),'pad tight','height:560px')),
+'Compare like with like','Measured results use a solid bar. Estimated ranges show uncertainty, and a missing comparison stays empty. All figures in the catalogue are illustrative, including the baseline.')
+add('Limited mode',5,
+head('Capture unavailable','Selected game   /   Compatibility check',link('Back to games',0))+
+grid('1.5fr 1fr',panel(`<div style="padding:14px 4px"><span class=orange>${I('shield',39)}</span><h1 style="margin:17px 0 12px">Keep the game undisturbed</h1><p>Capture compatibility could not be confirmed for this title. Recording is off. You can still view hardware details and previously saved reports.</p>${hr}${pair('Game process','Untouched')}${pair('Telemetry','Stopped')}${pair('Protected files','Skipped')}${gap}<div class=row>${prime('View hardware',3,'chip')}${btn('Saved reports',13,'clock')}</div></div>`,'pad','height:518px')+
+`<div class=stack>${panel('<h2>Available in limited mode</h2>'+gap+`<div class=stack>${['Hardware snapshot','Saved session review','Offline comparison'].map(t=>`<div class=row>${icon('check')}${t}</div>`).join('')}</div>`)}${panel('<h2>What happens next?</h2>'+gap+'<p>No automatic retries, elevation prompts or changes to game protection settings.</p>'+hr+link('Review preferences',12))}</div>`),
+'Fail quietly','If a game blocks inspection or capture, the proposed app leaves it alone. The same rule applies when a required driver or performance counter is unavailable.')
+add('Privacy and overhead',12,
+head('Preferences','Local capture and storage   /   Recommended defaults',link('Return to library',0))+
+grid('1.1fr 1fr',panel(title('Background behavior')+gap+
+opt('Start with Windows','Open Ludoris when you sign in.',false)+opt('Watch for game launches','Look for known games while idle.',false)+opt('Minimize during capture','Keep controls in the system tray.',true)+opt('Pause file analysis during play','Defer heavy work until the game closes.',true)+opt('Run in background after closing','Keep Ludoris active when the window closes.',false),'pad','height:540px')+
+panel(title('Data and diagnostics',tag('Local only','green'))+gap+opt('Save session summaries','Keep per-game results on this PC.',true)+opt('Keep raw traces','Raw data may include paths and process names.',false)+opt('Include file paths in exports','Off by default for shared reports.',false)+hr+`<h3>Capture safeguards</h3><p style="margin:9px 0 15px">No injected code, automatic tuning, overlays or network uploads. Stop collection if the recording budget is exceeded.</p>`+link('View limited mode',11),'pad','height:540px')),
+'Make the tradeoffs visible','The design calls for an explicit stop or discard choice if the window closes mid-session. Overhead limits need validation against capture-off runs on actual PCs. Zero impact cannot be promised.')
+
+add('Session history',13,
+head('Saved sessions',game+'   /   Local reports on this PC',prime('New capture',5,'ring'))+
+panel(title('Same route · City center',tag('3 runs'))+gap+
+grid('1.6fr 1fr 1fr 1fr 100px',['Run','Duration','Avg FPS','1% low','Report'].map(n=>eye(n)).join(''),'padding:10px 0 11px')+
+[['DLSS Quality','Retest · Today','12:00','73.6','41.2','Compare',15],['Detailed trace','Follow-up · Yesterday','08:00','55.1','38.1','Inspect',8],['Native 4K','Baseline · Yesterday','12:00','56.2','39.8','Review',7]].map(([name,desc,dur,avg,lo,go,n])=>grid('1.6fr 1fr 1fr 1fr 100px',`<div><h3>${name}</h3><small>${desc}</small></div><span>${dur}</span><b>${avg}</b><span>${lo}</span>${link(go,n)}`,'padding:16px 0;align-items:center;border-top:1px solid var(--line)')).join(''))+gap+
+grid('1.35fr 1fr',panel('<h2>Comparable runs</h2><p style="margin:8px 0 14px">Compare the baseline and retest. The detailed trace uses extra counters and stays out of the comparison.</p>'+link('View retest',15))+panel('<h2>Local storage</h2><p style="margin:8px 0 14px">Saved summaries and selected events stay on this PC. Raw trace retention is off.</p>'+link('Review retention',12))),
+'Keep repeat tests comparable','Use the same route and preset. A separate detailed recording can help explain a hitch, but it should not be treated as a clean performance baseline.')
+add('Structure and evidence',2,
+head('Structure and evidence',game+'   /   Read-only inspection · Game closed',btn('Back to profile',2,'back'))+
+grid('1.28fr 1fr',panel(title('Subsystems',tag('Partial coverage','orange'))+gap+
+[['layers','Rendering','Direct3D 12 references','Detected'],['ram','Memory allocation','Heap and virtual memory imports','Selected'],['folder','Asset streaming','Archive files and file I/O references','Possible'],['chip','Thread scheduling','Worker roles unresolved','Unknown'],['trace','Synchronization','Wait operations referenced','Possible']].map(([i,t,d,s])=>`<div class="row ${s==='Selected'?'choice yes':'line'}" style="padding:18px 10px">${icon(i,s==='Selected'?'green':'sub')}<div class=grow><h3>${t}</h3><small>${d}</small></div>${tag(s,s==='Selected'?'green':'')}</div>`).join(''),'pad','height:551px')+
+panel(eye('Memory allocation')+`<h2 style="margin:12px 0 5px">Imported functions</h2><p>These references suggest where a follow-up trace could be useful.</p>`+gap+
+`<div style="padding:16px;background:#11161a;border-radius:6px" class="mono blue">KERNEL32.dll<br> ├─ HeapAlloc<br> ├─ HeapFree<br> └─ VirtualAlloc</div>`+hr+`<h3>What can we conclude?</h3><p style="margin:7px 0 12px">The game can call these APIs. Imports alone cannot reveal a custom pool, an allocation rate or a leak.</p>`+hr+row(tag('Runtime evidence needed','orange'),link('Plan a trace',5)),'pad','height:551px')),
+'Let technical users verify the claim','Show the underlying file evidence beside each interpretation. These example imports illustrate the interaction only. No proprietary game binary was inspected.')
+add('Retest comparison',13,
+head('Did the change help?',game+'   /   City center · Two 12-minute runs',btn('All sessions',13,'clock')+prime('Inspect hitch',8,'trace'))+
+panel(row(`<div><div class=row>${tag('Baseline')}<b>Native 4K</b>${I('arrow')}${tag('Retest','green')}<b>DLSS Quality</b></div><p style="margin-top:12px">Same PC, route and High preset. Frame generation off in both runs.</p></div>`,tag('One setting changed','green')))+gap+
+grid('1fr 1fr',[['Average FPS',56.2,73.6,'+31%','The average cleared the 60 FPS target.'],['1% low',39.8,41.2,'+3.5%','The slowest frames improved only slightly.']].map(([t,a,b,d,desc])=>panel(title(t,tag(d,'green'))+gap+[[a,'Native','#87959e'],[b,'DLSS Quality','#c0f572']].map(([v,l,c])=>`<div style="margin:14px 0">${row(`<span class=sub>${l}</span>`,`<b>${v} FPS</b>`)}${bar(v/80*100,c)}</div>`).join('')+hr+`<p>${desc}</p>`)).join(''))+gap+
+panel(row(`<div style="width:760px"><h2>Faster overall, with a hitch still visible</h2><p style="margin-top:6px">The rendering change helped typical frames. Repeat the route to see whether the hitch returns at the same location before attributing it to storage or memory.</p></div>`,link('View findings',9))),
+'Close the loop','The comparison keeps the changed setting visible and shows whether it helped typical frames and slow frames equally. Two sample runs illustrate the workflow, not statistical certainty.')
+const menus=[['games','My games',0],['scan','Game profile',2],['chip','My hardware',3],['ring','Capture',5],['clock','Sessions',13],['compare','Compare',10],['tune','Preferences',12]]
+const nav=(p,i)=>{let [icon,t,n]=menus[i];return `<button class="nav ${p.nav===n||(p.nav===7&&n===13)?'sel':''}" data-go="${n}">${I(icon)}${t}</button>`}
+const menu=(p,i)=>`<div class="chrome left"><div class=brand>${logo} LUDORIS</div>${row(`<div class=row><small>Workspace</small><span class=sub> / </span><b>${p.name}</b></div>`,`<div class="row sub">${I('gpu')}<small>${gpu}</small><span style="width:1px;height:18px;background:#444b50"></span>${I('min',16)}${I('max',14)}${I('close',16)}</div>`)}</div><div class=body><div class=side>${eye('Workspace')}${[0,1,2].map(n=>nav(p,n)).join('')}${gap}${eye('Performance')}${[3,4,5].map(n=>nav(p,n)).join('')}<div class=grow></div>${nav(p,6)}<div class=status><i class=dot></i>Capture off</div></div><main class=content>${p.body}</main></div>`
+const pad=n=>String(n).padStart(2,'0')
+document.getElementById('book').innerHTML=pages.map((p,i)=>`<section class=page id="view-${i+1}"><div class=header><div class=row><b>Ludoris</b><span style="color:#606c76">Desktop UI catalogue &nbsp; / &nbsp; NVIDIA edition</span></div><div class="row interactive"><span class=num>${pad(i+1)} / ${pages.length}</span><select aria-label="Select screen">${pages.map((s,j)=>`<option value=${j} ${i==j?'selected':''}>${s.name}</option>`).join('')}</select><button class=move data-go="${(i+pages.length-1)%pages.length}" aria-label="Previous screen">${I('back')}</button><button class=move data-go="${(i+1)%pages.length}" aria-label="Next screen">${I('arrow')}</button></div><div class="print row"><b>${p.name}</b><span class=num>${pad(i+1)} / ${pages.length}</span></div></div><div class=win>${i==6?p.body:menu(p,i)}</div><footer><b>${p.caption}</b><span style="flex:1">${p.note}</span><div class=num style="font-size:13px;letter-spacing:1px">CONCEPT · SAMPLE DATA</div></footer></section>`).join('')
+let index=0
+function show(n){if(home.querySelector('.detail'))closeDetail();index=Math.max(0,Math.min(n,pages.length-1));document.querySelectorAll('.page:not(.gridprint)').forEach((p,i)=>{p.classList.toggle('current',index==i);p.querySelector('select').value=i});window.scrollTo(0,0)}
+function resize(){document.body.style.zoom=Math.max(.56,Math.min(innerWidth/1440,innerHeight/960,1.6))}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){if(home.querySelector('.detail'))closeDetail();show(+b.dataset.go)}})
+document.addEventListener('change',e=>show(+e.target.value))
+document.addEventListener('keydown',e=>{if(e.target.tagName=='SELECT'||e.target.tagName=='INPUT')return;if(e.key=='ArrowRight')show((index+1)%pages.length);if(e.key=='ArrowLeft')show((index+pages.length-1)%pages.length)})
+
+const home=document.querySelector('#view-1 .lib')
+const refresh=()=>fillLibrary(home,mode)
+const searchBox=home.querySelector('input')
+const closeDetail=()=>{const host=home.querySelector('.detailhost'),id=host.dataset.returnTo;host.innerHTML='';home.querySelector(`[data-game="${id}"]`)?.focus();delete host.dataset.returnTo}
+function detail(g){
+const el=home.querySelector('.detailhost')
+el.dataset.returnTo=g.id
+el.innerHTML=`<div class=detailveil><div class=detail role=dialog aria-modal=true aria-label="${g.name} profile">${row(eye('Game overview'),`<button data-exit aria-label="Close game overview">${I('close')}</button>`)}${cover(g.id)}<h2>${g.name}</h2><small>${g.exe}</small>${gap}${pair('Profile',g.state)}${pair('Last capture',g.last+(g.length?' · '+g.length:''))}${g.fps?pair('Settings',g.preset)+pair('Avg FPS / 1% low',g.fps+' / '+g.low):`<h3>No performance data yet</h3><p>Frame rates will appear after the first capture.</p>`}${g.id===0?prime('View session report',7,'chart')+btn('Game profile',2,'file'):`<button data-exit class=btn>Back to games</button>`}</div></div>`
+el.querySelector('button').focus()
+}
+home.addEventListener('click',e=>{
+let b=e.target.closest('button')
+if(e.target.classList.contains('detailveil')||b?.hasAttribute('data-exit')){closeDetail();return}
+if(!b)return
+if(b.dataset.view){mode=b.dataset.view;try{localStorage.setItem('ludoris.library.layout',mode)}catch{}refresh()}
+if(b.dataset.game!==undefined)detail(games[Number(b.dataset.game)])
+if(b.matches('.clearx,.resetlib')){if(b.matches('.resetlib'))home.querySelector('.libfilter').value=filterBy='all';searchBox.value=query='';refresh();searchBox.focus()}
+
+})
+home.addEventListener('change',e=>{e.stopPropagation();if(e.target===searchBox)return;if(e.target.matches('.libfilter'))filterBy=e.target.value;if(e.target.matches('.libsort'))sortBy=e.target.value;refresh()})
+searchBox.addEventListener('input',e=>{query=e.target.value;refresh()})
+home.addEventListener('keydown',e=>{
+if(e.target===searchBox||e.target.matches('.detail *'))e.stopPropagation()
+if(e.key==='Escape'){if(home.querySelector('.detail'))closeDetail();else{query=searchBox.value='';refresh()}}
+if(e.key==='Tab'&&home.querySelector('.detail')){
+let keys=home.querySelectorAll('.detail button'),first=keys[0],last=keys[keys.length-1]
+if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault()}else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault()}
+}
+})
+refresh()
+const originalPage=document.querySelector('#view-1')
+const listSheet=originalPage.cloneNode(true)
+listSheet.id='list-sheet';listSheet.classList.add('gridprint')
+listSheet.querySelector('.lib').outerHTML=libMain('list')
+listSheet.querySelector('footer b').textContent='Compare recent captures'
+listSheet.querySelector('footer span').textContent='List view lines up average FPS, 1% lows and capture status. A dash marks a missing measurement. Open a game to check the test conditions before comparing results.'
+listSheet.querySelector('.print b').textContent='My games · List'
+originalPage.querySelector('.print b').textContent='My games · Grid'
+originalPage.after(listSheet)
+document.querySelectorAll('.page .print .num').forEach((n,i)=>n.textContent=pad(i+1)+' / 17')
+fillLibrary(listSheet.querySelector('.lib'),'list',true)
+window.addEventListener('beforeprint',()=>{searchBox.value='';home.querySelector('.libfilter').value='all';home.querySelector('.libsort').value='recent';fillLibrary(home,'grid',true)})
+window.addEventListener('afterprint',()=>{searchBox.value=query;home.querySelector('.libfilter').value=filterBy;home.querySelector('.libsort').value=sortBy;refresh()})
+
+
+
+window.addEventListener('resize',resize);resize();show(0)
+</script></html>
