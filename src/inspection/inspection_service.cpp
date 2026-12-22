@@ -453,12 +453,19 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
         } else {
             auto d = deep_->analyze(exe, *sha, stop);
             if (d) {
-                deepFacts = {{"status", "ok"}, {"evidenceRows", d.value().size()}};
-                for (auto& e : d.value()) evidence.push_back(std::move(e));
+                deepFacts = d.value().details;
+                deepFacts["status"] = d.value().analysisIncomplete ? "incomplete" : "ok";
+                deepFacts["evidenceRows"] = d.value().evidence.size();
+                deepFacts["notes"] = d.value().notes;
+                if (d.value().analysisIncomplete) {
+                    partial = true;
+                    notes.push_back("Deep analysis did not finish; its evidence is a lower bound.");
+                }
+                for (auto& e : d.value().evidence) evidence.push_back(std::move(e));
             } else if (d.error().code == ErrorCode::Canceled) {
                 return d.error();
             } else {
-                deepFacts = {{"status", "failed"}, {"errorCode", toString(d.error().code)}, {"reason", d.error().userMessage}};
+                deepFacts = {{"status", "failed"}, {"errorCode", toString(d.error().code)}, {"reason", d.error().userMessage}, {"detail", d.error().technicalDetail.substr(0, 1800)}};
                 partial = true;
             }
         }

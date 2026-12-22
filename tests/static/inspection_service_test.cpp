@@ -38,7 +38,7 @@ PeBuilder gamePe(std::uint32_t salt = 0) {
 struct FakeDeep final : IDeepAnalyzer {
     int calls = 0;
     MetricStatus capabilityStatus(std::string&) const override { return MetricStatus::Ok; }
-    Result<std::vector<InspectionEvidence>> analyze(const std::filesystem::path&, const std::string&, std::stop_token) override {
+    Result<DeepOutcome> analyze(const std::filesystem::path&, const std::string&, std::stop_token) override {
         ++calls;
         InspectionEvidence e;
         e.id = newId<EvidenceTag>();
@@ -50,7 +50,9 @@ struct FakeDeep final : IDeepAnalyzer {
         e.ruleVersion = "1.0.0";
         e.conclusion = "The program creates threads.";
         e.explanation = "test";
-        return std::vector<InspectionEvidence>{e};
+        DeepOutcome o;
+        o.evidence.push_back(e);
+        return o;
     }
 };
 

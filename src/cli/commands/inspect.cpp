@@ -1,6 +1,8 @@
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../inspection/ghidra_adapter.h"
 #include "../../inspection/inspection_service.h"
+#include "../../storage/preferences.h"
 
 #include <iostream>
 
@@ -40,7 +42,15 @@ void registerInspect(CLI::App& app, CliContext& ctx) {
         if (!parseGameId(ctx, "inspect", *game, id)) return;
         auto store = openStore(ctx);
         if (!store) return fail(ctx, "inspect", store.error());
-        inspection::InspectionService svc(*store.value(), nullptr);
+        std::unique_ptr<inspection::GhidraAnalyzer> analyzer;
+        if (*deep) {
+            inspection::GhidraOptions g;
+            storage::PreferenceService prefs(*store.value());
+            if (auto p = prefs.get("deep.ghidra_path"); p && p.value().value.is_string())
+                g.ghidraHome = pathFromUtf8(p.value().value.get<std::string>());
+            analyzer = std::make_unique<inspection::GhidraAnalyzer>(store.value()->root(), g);
+        }
+        inspection::InspectionService svc(*store.value(), analyzer.get());
         inspection::InspectOptions o;
         o.hash = !*noHash;
         o.folderScan = !*noScan;

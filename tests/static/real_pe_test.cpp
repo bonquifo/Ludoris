@@ -78,6 +78,48 @@ void checkAgainstDumpbin(const std::filesystem::path& file) {
 TEST(RealPeTest, NotepadImportsMatchDumpbin) { checkAgainstDumpbin(systemFile(L"notepad.exe")); }
 TEST(RealPeTest, CmdImportsMatchDumpbin) { checkAgainstDumpbin(systemFile(L"cmd.exe")); }
 TEST(RealPeTest, Kernel32ImportsMatchDumpbin) { checkAgainstDumpbin(systemFile(L"kernel32.dll")); }
+TEST(RealPeTest, CompiledGfxFixtureImportsMatchDumpbinAndExpectedApis) {
+    const std::filesystem::path fx = LUDORIS_FX_GFX;
+    checkAgainstDumpbin(fx);
+    auto reader = BoundedFileReader::open(fx);
+    ASSERT_TRUE(reader.ok());
+    auto pe = parsePe(*reader.value());
+    ASSERT_TRUE(pe.ok());
+    std::set<std::string> dlls, fns;
+    std::optional<std::uint16_t> d3d12Ordinal;
+    for (const auto& m : pe.value().imports) {
+        dlls.insert(lower(m.name));
+        for (const auto& f : m.functions) {
+            fns.insert(f.name);
+            if (lower(m.name) == "d3d12.dll" && f.ordinal) d3d12Ordinal = f.ordinal;
+        }
+    }
+    // The Windows SDK import library binds D3D12CreateDevice by ordinal (101); dumpbin shows the same.
+    ASSERT_TRUE(d3d12Ordinal.has_value());
+    EXPECT_EQ(*d3d12Ordinal, 101);
+    EXPECT_TRUE(dlls.count("d3d12.dll"));
+    EXPECT_TRUE(dlls.count("dxgi.dll"));
+    for (const char* api : {"CreateDXGIFactory1", "HeapAlloc", "VirtualAlloc", "ReadFile", "CreateFile2", "AcquireSRWLockExclusive", "WaitForSingleObject"})
+        EXPECT_TRUE(fns.count(api)) << api;
+}
+
+TEST(RealPeTest, CompiledDelayFixtureReportsDelayImports) {
+    const std::filesystem::path fx = LUDORIS_FX_DELAY;
+    checkAgainstDumpbin(fx);
+    auto reader = BoundedFileReader::open(fx);
+    ASSERT_TRUE(reader.ok());
+    auto pe = parsePe(*reader.value());
+    ASSERT_TRUE(pe.ok());
+    std::set<std::string> delayed;
+    for (const auto& m : pe.value().delayImports) delayed.insert(lower(m.name));
+    EXPECT_TRUE(delayed.count("d3d11.dll"));
+    EXPECT_TRUE(delayed.count("dxgi.dll"));
+    for (const auto& m : pe.value().imports) {
+        EXPECT_NE(lower(m.name), "d3d11.dll");
+        EXPECT_NE(lower(m.name), "dxgi.dll");
+    }
+}
+
 TEST(RealPeTest, D3d11DllHasExportsAndNoManagedHeader) {
     auto reader = BoundedFileReader::open(systemFile(L"d3d11.dll"));
     ASSERT_TRUE(reader.ok());

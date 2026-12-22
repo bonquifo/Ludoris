@@ -1,11 +1,13 @@
-# Usage: cmake -DINPUT=<json> -DOUTPUT=<cpp> -P embed_json.cmake
+# Usage: cmake -DINPUT=<file> -DOUTPUT=<cpp> -DSYMBOL=<name> -P embed_json.cmake
+# Embeds a text file as `const char* const ludoris::inspection::<SYMBOL>`.
 file(READ "${INPUT}" content)
 string(LENGTH "${content}" total)
-set(out "// Generated from inspection_rules.json. Do not edit.\nnamespace ludoris::inspection {\nextern const char* const kEmbeddedRulesJson;\nconst char* const kEmbeddedRulesJson =\n")
+get_filename_component(_name "${INPUT}" NAME)
+set(out "// Generated from ${_name}. Do not edit.\nnamespace ludoris::inspection {\nextern const char* const ${SYMBOL};\nconst char* const ${SYMBOL} =\n")
 set(pos 0)
 while(pos LESS total)
   string(SUBSTRING "${content}" ${pos} 6000 chunk)
-  string(APPEND out "R\"RULES_JSON(${chunk})RULES_JSON\"\n")
+  string(APPEND out "R\"LUDORIS_EMBED(${chunk})LUDORIS_EMBED\"\n")
   math(EXPR pos "${pos} + 6000")
 endwhile()
 string(APPEND out ";\n}  // namespace ludoris::inspection\n")

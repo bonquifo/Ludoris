@@ -16,7 +16,7 @@ Living record. Updated after every work package with commands run and actual res
 |---|---|
 | B0 environment and domain | **complete** 2026-12-21 (see docs/validation/B0.md) |
 | B1 local state and inventory | **complete** 2026-12-22 (docs/validation/B1.md, B1-inventory.md) |
-| B2 static inspection | core complete 2026-12-22 (docs/validation/B2.md); B2.8 optional deep adapter (Ghidra) pending |
+| B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
 | B3 collection | not started |
 | B4 analysis | not started |
 | B5 comparison, prediction, export | not started |
@@ -31,7 +31,7 @@ Living record. Updated after every work package with commands run and actual res
 | T1 (build/test harness part) | partial | B0: Debug/Release/ASan x 50 unit tests green; scripts in tools/ |
 | H1 | done | B1-inventory.md: 123 inventory tests incl. 20 on this host; RTX 5090 maps exact_pci, iGPU not_nvidia |
 | DB1 (storage part) | done | B1.md: 73 storage tests in Debug/Release/ASan |
-| S1 | core done | B2.md: 55 static tests; deep adapter pending |
+| S1 | done | B2.md: 65 static + 6 deep_real tests; real Ghidra 12.2 run; Debug/Release/ASan 318/318 |
 | C1, C2, A1, A2, P1 | not started | |
 
 ## Known limitations

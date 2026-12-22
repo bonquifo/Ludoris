@@ -50,12 +50,18 @@ void to_json(nlohmann::json& j, const InspectionResult& r);
 
 // Optional deep analyzer (e.g. Ghidra). Implementations live outside this library's core and must obey the
 // refusal rules enforced by the service before they are ever called.
+struct DeepOutcome {
+    std::vector<InspectionEvidence> evidence;
+    std::vector<std::string> notes;        // e.g. isolation observations, analysis timeout
+    bool analysisIncomplete = false;       // the analyzer stopped early; the evidence is a lower bound
+    nlohmann::json details = nlohmann::json::object();   // bounded facts (sections, tool versions) for the inspection record
+};
+
 class IDeepAnalyzer {
 public:
     virtual ~IDeepAnalyzer() = default;
     virtual MetricStatus capabilityStatus(std::string& reason) const = 0;
-    virtual Result<std::vector<InspectionEvidence>> analyze(const std::filesystem::path& executable, const std::string& sha256,
-                                                            std::stop_token stop) = 0;
+    virtual Result<DeepOutcome> analyze(const std::filesystem::path& executable, const std::string& sha256, std::stop_token stop) = 0;
 };
 
 struct EvidenceFilter {

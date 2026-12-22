@@ -1,12 +1,18 @@
-# Embed rules/inspection_rules.json as a C++ string so the rule table ships inside the binary (and rebuilds when edited).
-set(_rules_json "${CMAKE_CURRENT_SOURCE_DIR}/rules/inspection_rules.json")
-set(_rules_cpp "${CMAKE_BINARY_DIR}/generated/inspection_rules_data.cpp")
-add_custom_command(
-  OUTPUT "${_rules_cpp}"
-  COMMAND ${CMAKE_COMMAND} -DINPUT=${_rules_json} -DOUTPUT=${_rules_cpp} -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_json.cmake"
-  DEPENDS "${_rules_json}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_json.cmake"
-  COMMENT "Embedding inspection rules")
+# Embeds text resources (rule table, Ghidra scripts) as C++ strings so they ship inside the binary and rebuild when edited.
+function(ludoris_embed_text input symbol out_var)
+  set(_cpp "${CMAKE_BINARY_DIR}/generated/${symbol}.cpp")
+  add_custom_command(
+    OUTPUT "${_cpp}"
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${_cpp} -DSYMBOL=${symbol} -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_json.cmake"
+    DEPENDS "${input}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_json.cmake"
+    COMMENT "Embedding ${symbol}")
+  set(${out_var} "${_cpp}" PARENT_SCOPE)
+endfunction()
+
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/inspection_rules.json" kEmbeddedRulesJson _rules_cpp)
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisExport.java" kLudorisExportScript _export_cpp)
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisPre.java" kLudorisPreScript _pre_cpp)
 
 ludoris_add_library(ludoris_inspection LINK ludoris_domain ludoris_platform ludoris_storage)
-target_sources(ludoris_inspection PRIVATE "${_rules_cpp}")
+target_sources(ludoris_inspection PRIVATE "${_rules_cpp}" "${_export_cpp}" "${_pre_cpp}")
 target_link_libraries(ludoris_inspection PUBLIC version wintrust crypt32)

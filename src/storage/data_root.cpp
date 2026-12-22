@@ -42,8 +42,22 @@ bool isReservedDeviceName(const std::wstring& comp) {
     return false;
 }
 
+// Extended-length form of an absolute path so that every Win32 call below works past MAX_PATH
+// (for example Ghidra's compiled script bundles). Relative or already-prefixed paths are returned unchanged.
+std::wstring ext(const std::filesystem::path& p) {
+    const std::wstring& n = p.native();
+    if (n.rfind(L"\\\\?\\", 0) == 0 || n.rfind(L"\\\\.\\", 0) == 0) return n;
+    if (n.size() >= 3 && n[1] == L':' && (n[2] == L'\\' || n[2] == L'/')) {
+        std::wstring r = L"\\\\?\\" + n;
+        std::replace(r.begin() + 4, r.end(), L'/', L'\\');
+        return r;
+    }
+    if (n.rfind(L"\\\\", 0) == 0) return L"\\\\?\\UNC\\" + n.substr(2);
+    return n;
+}
+
 bool hasReparseAttr(const std::wstring& path) {
-    const DWORD a = GetFileAttributesW(path.c_str());
+    const DWORD a = GetFileAttributesW(ext(path).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 }
 
@@ -147,7 +161,7 @@ namespace {
 Result<RemovalCounts> measureTree(const std::filesystem::path& dir) {
     RemovalCounts counts;
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileExW((dir / L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+    HANDLE h = FindFirstFileExW(ext(dir / L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
     if (h == INVALID_HANDLE_VALUE) {
         const DWORD e = GetLastError();
         if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return counts;
@@ -179,14 +193,14 @@ Result<RemovalCounts> measureTree(const std::filesystem::path& dir) {
 }
 
 void clearReadOnly(const std::filesystem::path& p, DWORD attrs) {
-    if (attrs & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(p.c_str(), attrs & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
+    if (attrs & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(ext(p).c_str(), attrs & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
 }
 
 // Deletes the children of `dir`. Reparse points are deleted as links (never followed).
 Result<RemovalCounts> deleteChildren(const std::filesystem::path& dir) {
     RemovalCounts counts;
     WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileExW((dir / L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+    HANDLE h = FindFirstFileExW(ext(dir / L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
     if (h == INVALID_HANDLE_VALUE) {
         const DWORD e = GetLastError();
         if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return counts;
@@ -203,7 +217,7 @@ Result<RemovalCounts> deleteChildren(const std::filesystem::path& dir) {
     for (const auto& [name, attrs] : entries) {
         const auto child = dir / name;
         if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
-            const bool ok = (attrs & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(child.c_str()) != 0 : DeleteFileW(child.c_str()) != 0;
+            const bool ok = (attrs & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(ext(child).c_str()) != 0 : DeleteFileW(ext(child).c_str()) != 0;
             if (!ok) return ioError("remove link", GetLastError(), child);
             ++counts.links;
         } else if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
@@ -214,14 +228,14 @@ Result<RemovalCounts> deleteChildren(const std::filesystem::path& dir) {
             counts.links += sub.value().links;
             counts.bytes += sub.value().bytes;
             clearReadOnly(child, attrs);
-            if (!RemoveDirectoryW(child.c_str())) return ioError("RemoveDirectoryW", GetLastError(), child);
+            if (!RemoveDirectoryW(ext(child).c_str())) return ioError("RemoveDirectoryW", GetLastError(), child);
             ++counts.directories;
         } else {
             WIN32_FILE_ATTRIBUTE_DATA info{};
-            if (GetFileAttributesExW(child.c_str(), GetFileExInfoStandard, &info))
+            if (GetFileAttributesExW(ext(child).c_str(), GetFileExInfoStandard, &info))
                 counts.bytes += (static_cast<std::int64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
             clearReadOnly(child, attrs);
-            if (!DeleteFileW(child.c_str())) return ioError("DeleteFileW", GetLastError(), child);
+            if (!DeleteFileW(ext(child).c_str())) return ioError("DeleteFileW", GetLastError(), child);
             ++counts.files;
         }
     }
@@ -231,13 +245,13 @@ Result<RemovalCounts> deleteChildren(const std::filesystem::path& dir) {
 }  // namespace
 
 Result<RemovalCounts> DataRoot::measure(const OwnedPath& p) const {
-    const DWORD attrs = GetFileAttributesW(p.path().c_str());
+    const DWORD attrs = GetFileAttributesW(ext(p.path()).c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return RemovalCounts{};
     if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
         RemovalCounts c;
         c.files = 1;
         WIN32_FILE_ATTRIBUTE_DATA info{};
-        if (GetFileAttributesExW(p.path().c_str(), GetFileExInfoStandard, &info))
+        if (GetFileAttributesExW(ext(p.path()).c_str(), GetFileExInfoStandard, &info))
             c.bytes = (static_cast<std::int64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
         return c;
     }
@@ -247,15 +261,15 @@ Result<RemovalCounts> DataRoot::measure(const OwnedPath& p) const {
 Result<RemovalCounts> DataRoot::removeFile(const OwnedPath& p) const {
     // Re-validate at delete time (defends against a path swapped for a link after resolve()).
     LUDORIS_TRY(again, resolve(p.path()));
-    const DWORD attrs = GetFileAttributesW(p.path().c_str());
+    const DWORD attrs = GetFileAttributesW(ext(p.path()).c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return RemovalCounts{};   // already gone
     if (attrs & FILE_ATTRIBUTE_DIRECTORY) return makeError(ErrorCode::InvalidArgument, Subsystem::Storage, "Expected a file but found a folder.", pathToUtf8(p.path()));
     RemovalCounts c;
     WIN32_FILE_ATTRIBUTE_DATA info{};
-    if (GetFileAttributesExW(p.path().c_str(), GetFileExInfoStandard, &info))
+    if (GetFileAttributesExW(ext(p.path()).c_str(), GetFileExInfoStandard, &info))
         c.bytes = (static_cast<std::int64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
     clearReadOnly(p.path(), attrs);
-    if (!DeleteFileW(p.path().c_str())) return ioError("DeleteFileW", GetLastError(), p.path());
+    if (!DeleteFileW(ext(p.path()).c_str())) return ioError("DeleteFileW", GetLastError(), p.path());
     c.files = 1;
     return c;
 }
@@ -267,13 +281,13 @@ Result<RemovalCounts> DataRoot::clearDirectory(const OwnedPath& p) const {
 
 Result<RemovalCounts> DataRoot::removeTree(const OwnedPath& p) const {
     LUDORIS_TRY(again, resolve(p.path()));
-    const DWORD attrs = GetFileAttributesW(p.path().c_str());
+    const DWORD attrs = GetFileAttributesW(ext(p.path()).c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return RemovalCounts{};
     if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) return removeFile(p);
     LUDORIS_TRY(counts, deleteChildren(p.path()));
     RemovalCounts c = counts.value();
     clearReadOnly(p.path(), attrs);
-    if (!RemoveDirectoryW(p.path().c_str())) return ioError("RemoveDirectoryW", GetLastError(), p.path());
+    if (!RemoveDirectoryW(ext(p.path()).c_str())) return ioError("RemoveDirectoryW", GetLastError(), p.path());
     ++c.directories;
     return c;
 }

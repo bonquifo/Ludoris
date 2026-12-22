@@ -94,6 +94,26 @@ TEST(OwnedPathTest, RejectsJunctionEscape) {
     EXPECT_TRUE(std::filesystem::exists(env.outside / L"secret.txt"));
 }
 
+TEST(OwnedPathTest, TreeRemovalWorksBeyondMaxPath) {
+    Env env;
+    std::filesystem::path deep = env.store->root().dir(Dir::Tmp) / L"deep-tree";
+    for (int i = 0; i < 8; ++i) deep /= std::wstring(40, L'd');   // far beyond 260 characters
+    const std::wstring extended = L"\\\\?\\" + deep.wstring();
+    std::filesystem::create_directories(std::filesystem::path(extended));
+    testing::writeFile(std::filesystem::path(extended) / L"leaf.class", {1, 2, 3});
+    ASSERT_GT(deep.wstring().size(), 260u);
+
+    auto owned = env.store->root().resolve(env.store->root().dir(Dir::Tmp) / L"deep-tree");
+    ASSERT_TRUE(owned.ok());
+    auto measured = env.store->root().measure(owned.value());
+    ASSERT_TRUE(measured.ok());
+    EXPECT_EQ(measured.value().files, 1);
+    auto removed = env.store->root().removeTree(owned.value());
+    ASSERT_TRUE(removed.ok()) << removed.error().technicalDetail;
+    EXPECT_EQ(removed.value().files, 1);
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(L"\\\\?\\" + (env.store->root().dir(Dir::Tmp) / L"deep-tree").wstring())));
+}
+
 TEST(OwnedPathTest, TreeRemovalNeverFollowsLinks) {
     Env env;
     const DataRoot& root = env.store->root();
