@@ -1,0 +1,16 @@
+#pragma once
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace ludoris {
+
+// UTF-8 <-> UTF-16 (Windows wide strings). Invalid sequences are replaced, never cause UB.
+std::string toUtf8(std::wstring_view wide);
+std::wstring fromUtf8(std::string_view utf8);
+
+// std::filesystem::path <-> UTF-8 string. C++20 u8string() returns char8_t; these hide the cast.
+std::string pathToUtf8(const std::filesystem::path& p);
+std::filesystem::path pathFromUtf8(std::string_view utf8);
+
+}  // namespace ludoris

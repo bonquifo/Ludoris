@@ -1,0 +1,216 @@
+#include "../commands.h"
+#include "../store_access.h"
+#include "../../storage/profile_service.h"
+
+namespace ludoris::cli {
+
+namespace {
+
+template <class T>
+bool parseEnumOption(CliContext& ctx, const std::string& command, const std::string& text, const char* what, T& out) {
+    auto e = parseEnum<T>(text);
+    if (!e) {
+        fail(ctx, command, makeError(ErrorCode::InvalidArgument, Subsystem::Cli, std::string("'") + text + "' is not a valid " + what + "."));
+        return false;
+    }
+    out = *e;
+    return true;
+}
+
+bool parseGameId(CliContext& ctx, const std::string& command, const std::string& text, GameId& out) {
+    auto id = GameId::parse(text);
+    if (!id) {
+        fail(ctx, command, makeError(ErrorCode::InvalidArgument, Subsystem::Cli, "'" + text + "' is not a valid game id."));
+        return false;
+    }
+    out = *id;
+    return true;
+}
+
+}  // namespace
+
+void registerGames(CLI::App& app, CliContext& ctx) {
+    auto* games = app.add_subcommand("games", "Manage the game profiles in your library (game folders are only ever read).");
+    games->require_subcommand(1);
+
+    // ---- add ----
+    {
+        auto* cmd = games->add_subcommand("add", "Add a game by its program (.exe) or by a folder that contains it.");
+        auto path = std::make_shared<std::string>();
+        auto title = std::make_shared<std::string>();
+        auto exe = std::make_shared<std::string>();
+        auto consent = std::make_shared<bool>(false);
+        cmd->add_option("path", *path, "Program (.exe) or game folder")->required();
+        cmd->add_option("--title", *title, "Display name (default: file or folder name)");
+        cmd->add_option("--exe", *exe, "Program inside the folder to use when several candidates exist");
+        cmd->add_flag("--consent-save-path", *consent, "Allow Ludoris to remember the file path (otherwise only a file fingerprint is stored)");
+        cmd->callback([&ctx, path, title, exe, consent] {
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games add", store.error());
+            storage::ProfileService svc(*store.value());
+            storage::AddGameRequest req;
+            req.path = pathFromUtf8(*path);
+            req.title = *title;
+            req.consentToSavePath = *consent;
+            if (!exe->empty()) req.exe = pathFromUtf8(*exe);
+            auto r = svc.add(req, ctx.stop);
+            if (!r) return fail(ctx, "games add", r.error());
+            if (r.value().needsSelection) hint("Several programs were found. Re-run with --exe <path> to choose one; flagged entries are probably not the game.");
+            ctx.exitCode = emitSuccess("games add", r.value());
+        });
+    }
+    // ---- list ----
+    {
+        auto* cmd = games->add_subcommand("list", "List games (paged).");
+        auto search = std::make_shared<std::string>();
+        auto sort = std::make_shared<std::string>("recent_activity");
+        auto filter = std::make_shared<std::string>("all");
+        auto pageSize = std::make_shared<int>(50);
+        auto cursor = std::make_shared<std::string>();
+        cmd->add_option("--search", *search, "Filter by name");
+        cmd->add_option("--sort", *sort, "recent_activity | name | avg_fps | one_pct_low | last_capture");
+        cmd->add_option("--filter", *filter, "all | with_reports | inspected | added_only | missing");
+        cmd->add_option("--page-size", *pageSize, "Items per page (1-200)");
+        cmd->add_option("--cursor", *cursor, "Cursor from a previous page");
+        cmd->callback([&ctx, search, sort, filter, pageSize, cursor] {
+            storage::GameListQuery q;
+            q.search = *search;
+            q.pageSize = *pageSize;
+            if (!parseEnumOption(ctx, "games list", *sort, "sort", q.sort)) return;
+            if (!parseEnumOption(ctx, "games list", *filter, "filter", q.filter)) return;
+            if (!cursor->empty()) q.cursor = *cursor;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games list", store.error());
+            storage::ProfileService svc(*store.value());
+            auto page = svc.list(q);
+            if (!page) return fail(ctx, "games list", page.error());
+            nlohmann::json items = nlohmann::json::array();
+            for (const auto& it : page.value().items) {
+                nlohmann::json j = {{"profile", it.profile}, {"reportCount", it.reportCount}, {"inspected", it.inspected}};
+                j["lastCaptureUtc"] = it.lastCaptureUtc ? nlohmann::json(it.lastCaptureUtc->value) : nlohmann::json(nullptr);
+                j["avgFps"] = it.avgFps ? nlohmann::json(*it.avgFps) : nlohmann::json(nullptr);
+                j["onePercentLowFps"] = it.onePctLowFps ? nlohmann::json(*it.onePctLowFps) : nlohmann::json(nullptr);
+                items.push_back(std::move(j));
+            }
+            nlohmann::json data = {{"items", items}, {"nextCursor", page.value().nextCursor ? nlohmann::json(*page.value().nextCursor) : nlohmann::json(nullptr)}};
+            ctx.exitCode = emitSuccess("games list", data);
+        });
+    }
+    // ---- info ----
+    {
+        auto* cmd = games->add_subcommand("info", "Show one game profile.");
+        auto id = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->callback([&ctx, id] {
+            GameId gid;
+            if (!parseGameId(ctx, "games info", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games info", store.error());
+            storage::ProfileService svc(*store.value());
+            auto d = svc.get(gid);
+            if (!d) return fail(ctx, "games info", d.error());
+            ctx.exitCode = emitSuccess("games info", d.value());
+        });
+    }
+    // ---- rename ----
+    {
+        auto* cmd = games->add_subcommand("rename", "Rename a game profile.");
+        auto id = std::make_shared<std::string>();
+        auto name = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("name", *name)->required();
+        cmd->callback([&ctx, id, name] {
+            GameId gid;
+            if (!parseGameId(ctx, "games rename", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games rename", store.error());
+            storage::ProfileService svc(*store.value());
+            auto p = svc.rename(gid, *name);
+            if (!p) return fail(ctx, "games rename", p.error());
+            ctx.exitCode = emitSuccess("games rename", p.value());
+        });
+    }
+    // ---- relocate ----
+    {
+        auto* cmd = games->add_subcommand("relocate", "Point a game profile at a moved or reinstalled program.");
+        auto id = std::make_shared<std::string>();
+        auto path = std::make_shared<std::string>();
+        auto consent = std::make_shared<bool>(false);
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("path", *path)->required();
+        cmd->add_flag("--consent-save-path", *consent, "Allow Ludoris to remember the new path");
+        cmd->callback([&ctx, id, path, consent] {
+            GameId gid;
+            if (!parseGameId(ctx, "games relocate", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games relocate", store.error());
+            storage::ProfileService svc(*store.value());
+            auto r = svc.relocate(gid, pathFromUtf8(*path), *consent, ctx.stop);
+            if (!r) return fail(ctx, "games relocate", r.error());
+            if (r.value().buildChanged) hint("The program differs from the build that was inspected earlier (build_changed). Re-inspect before comparing results.");
+            ctx.exitCode = emitSuccess("games relocate", r.value());
+        });
+    }
+    // ---- remove ----
+    {
+        auto* cmd = games->add_subcommand("remove", "Remove a game profile (never touches the game's files).");
+        auto id = std::make_shared<std::string>();
+        auto retention = std::make_shared<std::string>("keep_reports");
+        auto confirm = std::make_shared<bool>(false);
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("--retention", *retention, "keep_reports (archive the profile, keep its reports) | delete_all (delete profile, reports and captured data)");
+        cmd->add_flag("--confirm", *confirm, "Required for delete_all");
+        cmd->callback([&ctx, id, retention, confirm] {
+            GameId gid;
+            if (!parseGameId(ctx, "games remove", *id, gid)) return;
+            Retention ret;
+            if (!parseEnumOption(ctx, "games remove", *retention, "retention", ret)) return;
+            if (ret == Retention::DeleteAll && !*confirm)
+                return fail(ctx, "games remove", makeError(ErrorCode::InvalidArgument, Subsystem::Cli,
+                                                           "delete_all permanently deletes this game's reports and captured data.", {}, false,
+                                                           "Re-run with --confirm to proceed."));
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games remove", store.error());
+            storage::ProfileService svc(*store.value());
+            auto r = svc.remove(gid, ret);
+            if (!r) return fail(ctx, "games remove", r.error());
+            ctx.exitCode = emitSuccess("games remove", r.value());
+        });
+    }
+    // ---- set-art ----
+    {
+        auto* cmd = games->add_subcommand("set-art", "Use a PNG or JPEG (10 MiB max) as the game's artwork.");
+        auto id = std::make_shared<std::string>();
+        auto image = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("image", *image)->required();
+        cmd->callback([&ctx, id, image] {
+            GameId gid;
+            if (!parseGameId(ctx, "games set-art", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games set-art", store.error());
+            storage::ProfileService svc(*store.value());
+            auto p = svc.setArtwork(gid, pathFromUtf8(*image));
+            if (!p) return fail(ctx, "games set-art", p.error());
+            ctx.exitCode = emitSuccess("games set-art", p.value());
+        });
+    }
+    // ---- validate ----
+    {
+        auto* cmd = games->add_subcommand("validate", "Check whether the saved program file is still present and unchanged.");
+        auto id = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->callback([&ctx, id] {
+            GameId gid;
+            if (!parseGameId(ctx, "games validate", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games validate", store.error());
+            storage::ProfileService svc(*store.value());
+            auto v = svc.validate(gid);
+            if (!v) return fail(ctx, "games validate", v.error());
+            ctx.exitCode = emitSuccess("games validate", v.value());
+        });
+    }
+}
+
+}  // namespace ludoris::cli

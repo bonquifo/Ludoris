@@ -49,9 +49,14 @@ struct MemoryInfo {
     ByteCount commitLimit;
     std::vector<MemoryModule> modules;
     Measured<std::string> channelMode;            // Unknown unless verifiable; never inferred from module count
+    // Additive (inventory H1). totalPhysical/available/commit* are valid only when countersStatus is Ok.
+    Measured<std::int64_t> installedPhysicalBytes;  // GetPhysicallyInstalledSystemMemory (firmware-reported; can exceed the usable total)
+    MetricStatus countersStatus = MetricStatus::NotCollected;
+    std::string countersReason;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MemoryInfo, totalPhysical, availablePhysical, commitTotal, commitLimit,
-                                                modules, channelMode)
+                                                modules, channelMode, installedPhysicalBytes, countersStatus,
+                                                countersReason)
 
 struct StorageInfo {
     std::string volume;                           // e.g. "D:"
@@ -65,10 +70,15 @@ struct StorageInfo {
     Measured<std::string> linkMaximum;
     MetricStatus mappingStatus = MetricStatus::NotCollected;  // Ambiguous for spanned/RAID/Storage Spaces
     std::string mappingNote;
+    // Additive (inventory H1). volumeTotalBytes/volumeFreeBytes are valid only when volumeSpaceStatus is Ok.
+    MetricStatus volumeSpaceStatus = MetricStatus::NotCollected;
+    std::string volumeSpaceReason;
+    Measured<int> physicalDriveNumber;            // N of PhysicalDriveN; absent when the mapping is ambiguous
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StorageInfo, volume, deviceModel, busType, mediaType,
                                                 deviceCapacityBytes, volumeTotalBytes, volumeFreeBytes, linkNegotiated,
-                                                linkMaximum, mappingStatus, mappingNote)
+                                                linkMaximum, mappingStatus, mappingNote, volumeSpaceStatus,
+                                                volumeSpaceReason, physicalDriveNumber)
 
 struct DisplayInfo {
     std::string deviceName;
@@ -105,11 +115,14 @@ struct GpuInfo {
     std::optional<std::string> nvmlUuid;          // internal only; redacted from exports
     AdapterMappingQuality mappingQuality = AdapterMappingQuality::NotNvidia;
     bool selectedForCapture = false;
+    // Additive (inventory H1).
+    std::optional<unsigned> nvmlIndex;            // session-local NVML device index when mapped
+    std::string mappingNote;                      // why the mapping quality is what it is
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GpuInfo, adapterKey, luid, name, vendorId, deviceId, subsystemId,
                                                 revision, isNvidia, isSoftware, dedicatedVramBytes, pciLocation,
                                                 driverVersion, pcieCurrent, pcieMaximum, nvmlUuid, mappingQuality,
-                                                selectedForCapture)
+                                                selectedForCapture, nvmlIndex, mappingNote)
 
 // Immutable once stored: editing a game profile must never alter a snapshot.
 struct HardwareSnapshot {

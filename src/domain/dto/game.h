@@ -31,7 +31,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GameProfile, id, displayName, se
 struct GameBuild {
     BuildId id;
     GameId gameId;
-    std::string sha256;                           // lowercase hex of the selected executable's content
+    std::optional<std::string> sha256;            // lowercase hex of the selected executable's content; absent = not hashed
     ByteCount fileSize;
     UtcMicros modifiedUtc;
     std::optional<std::string> fileVersion;

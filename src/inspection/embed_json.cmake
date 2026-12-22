@@ -1,0 +1,12 @@
+# Usage: cmake -DINPUT=<json> -DOUTPUT=<cpp> -P embed_json.cmake
+file(READ "${INPUT}" content)
+string(LENGTH "${content}" total)
+set(out "// Generated from inspection_rules.json. Do not edit.\nnamespace ludoris::inspection {\nextern const char* const kEmbeddedRulesJson;\nconst char* const kEmbeddedRulesJson =\n")
+set(pos 0)
+while(pos LESS total)
+  string(SUBSTRING "${content}" ${pos} 6000 chunk)
+  string(APPEND out "R\"RULES_JSON(${chunk})RULES_JSON\"\n")
+  math(EXPR pos "${pos} + 6000")
+endwhile()
+string(APPEND out ";\n}  // namespace ludoris::inspection\n")
+file(WRITE "${OUTPUT}" "${out}")

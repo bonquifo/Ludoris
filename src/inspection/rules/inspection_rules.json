@@ -1,0 +1,1212 @@
+{
+ "schema": "ludoris.inspection_rules/1.0",
+ "rulesetVersion": "1.0.0",
+ "description": "Static evidence rules. Each match is a clue, never proof of runtime behavior. No rule may conclude that a game is CPU, GPU or memory bound.",
+ "rules": [
+  {
+   "ruleId": "gfx.d3d9",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "d3d9.dll"
+    ]
+   },
+   "label": "Direct3D 9",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.d3d10",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "d3d10.dll",
+     "d3d10_1.dll",
+     "d3d10core.dll"
+    ]
+   },
+   "label": "Direct3D 10",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.d3d11",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "d3d11.dll"
+    ]
+   },
+   "label": "Direct3D 11",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.d3d12",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "d3d12.dll"
+    ]
+   },
+   "label": "Direct3D 12",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.dxgi",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "dxgi.dll"
+    ]
+   },
+   "label": "DXGI",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.vulkan",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "vulkan-1.dll"
+    ]
+   },
+   "label": "Vulkan",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.opengl",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "opengl32.dll"
+    ]
+   },
+   "label": "OpenGL",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "gfx.vulkan.file",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "vulkan-1.dll"
+    ],
+    "where": "root"
+   },
+   "label": "Vulkan loader shipped with the game",
+   "conclusion": "API referenced; the active renderer is unknown until corroborated by a capture trace."
+  },
+  {
+   "ruleId": "engine.unity.player",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "UnityPlayer.dll"
+    ],
+    "where": "root"
+   },
+   "label": "Unity player library",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unity.data",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "folder_present",
+    "folder": [
+     "*_Data"
+    ],
+    "where": "root"
+   },
+   "label": "Unity-style data folder (<name>_Data)",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unity.il2cpp",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "GameAssembly.dll"
+    ],
+    "where": "root"
+   },
+   "label": "IL2CPP game assembly",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unity.mono",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "folder_present",
+    "folder": [
+     "MonoBleedingEdge"
+    ],
+    "where": "root"
+   },
+   "label": "Mono runtime folder (often Unity)",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unreal.engine_binaries",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "folder_present",
+    "folder": [
+     "Engine\\Binaries"
+    ],
+    "where": "root"
+   },
+   "label": "Unreal-style Engine\\Binaries folder",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unreal.paks",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "folder_present",
+    "folder": [
+     "Content\\Paks"
+    ],
+    "where": "any"
+   },
+   "label": "Unreal-style Content\\Paks folder",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unreal.shipping_exe",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "*-Win64-Shipping.exe",
+     "*-WinGDK-Shipping.exe"
+    ],
+    "where": "any"
+   },
+   "label": "Unreal-style shipping executable name",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.unreal.prereq",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "UE4PrereqSetup_x64.exe",
+     "UEPrereqSetup_x64.exe",
+     "UnrealCEFSubProcess.exe"
+    ],
+    "where": "root"
+   },
+   "label": "Unreal-style helper executable",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.source",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "tier0.dll",
+     "vstdlib.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Source-engine-style runtime libraries",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.cryengine",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "CrySystem.dll"
+    ],
+    "where": "any"
+   },
+   "label": "CryEngine-style system library",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.godot",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "*.pck"
+    ],
+    "where": "root"
+   },
+   "label": "Godot-style .pck package (also used by other tools)",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "engine.gamemaker",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "data.win"
+    ],
+    "where": "root"
+   },
+   "label": "GameMaker-style data.win",
+   "conclusion": "Engine-related artifacts present; version and actual code use may be unknown."
+  },
+  {
+   "ruleId": "runtime.managed",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "strong",
+   "match": {
+    "type": "pe_field",
+    "field": "clr_header"
+   },
+   "label": "Managed (.NET) executable",
+   "conclusion": "The program contains a CLR header; it is a managed assembly."
+  },
+  {
+   "ruleId": "runtime.mono",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "mono-2.0-bdwgc.dll",
+     "mono-2.0-sgen.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Mono runtime library",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "runtime.coreclr",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "coreclr.dll",
+     "hostfxr.dll",
+     "hostpolicy.dll"
+    ],
+    "where": "root"
+   },
+   "label": ".NET runtime host libraries",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "mem.heap",
+   "version": "1.0.0",
+   "subsystem": "memory_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "HeapAlloc",
+     "HeapFree",
+     "HeapReAlloc",
+     "HeapCreate",
+     "HeapSize"
+    ]
+   },
+   "label": "Win32 heap API",
+   "conclusion": "Memory APIs referenced; allocation behavior, rates and any custom allocator are not measured."
+  },
+  {
+   "ruleId": "mem.virtual",
+   "version": "1.0.0",
+   "subsystem": "memory_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "VirtualAlloc",
+     "VirtualFree",
+     "VirtualAllocEx",
+     "VirtualProtect",
+     "VirtualQuery"
+    ]
+   },
+   "label": "Win32 virtual memory API",
+   "conclusion": "Memory APIs referenced; allocation behavior, rates and any custom allocator are not measured."
+  },
+  {
+   "ruleId": "mem.global_local",
+   "version": "1.0.0",
+   "subsystem": "memory_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "GlobalAlloc",
+     "LocalAlloc",
+     "GlobalFree",
+     "LocalFree"
+    ]
+   },
+   "label": "Legacy Global/Local allocation API",
+   "conclusion": "Memory APIs referenced; allocation behavior, rates and any custom allocator are not measured."
+  },
+  {
+   "ruleId": "mem.malloc",
+   "version": "1.0.0",
+   "subsystem": "memory_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "malloc",
+     "free",
+     "calloc",
+     "realloc",
+     "_aligned_malloc",
+     "_aligned_free"
+    ]
+   },
+   "label": "C runtime allocation API",
+   "conclusion": "Memory APIs referenced; allocation behavior, rates and any custom allocator are not measured."
+  },
+  {
+   "ruleId": "io.createfile",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateFileW",
+     "CreateFileA",
+     "CreateFile2",
+     "OpenFile"
+    ]
+   },
+   "label": "Win32 file open API",
+   "conclusion": "File and asset access is possible; latency and streaming behavior are not measured."
+  },
+  {
+   "ruleId": "io.read",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "ReadFile",
+     "ReadFileEx",
+     "ReadFileScatter",
+     "NtReadFile",
+     "GetOverlappedResult",
+     "GetOverlappedResultEx"
+    ]
+   },
+   "label": "Win32 file read API",
+   "conclusion": "File and asset access is possible; latency and streaming behavior are not measured."
+  },
+  {
+   "ruleId": "io.mapping",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateFileMappingW",
+     "CreateFileMappingA",
+     "MapViewOfFile",
+     "MapViewOfFileEx",
+     "UnmapViewOfFile"
+    ]
+   },
+   "label": "Win32 memory-mapped file API",
+   "conclusion": "File and asset access is possible; latency and streaming behavior are not measured."
+  },
+  {
+   "ruleId": "io.iocp",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateIoCompletionPort",
+     "GetQueuedCompletionStatus",
+     "GetQueuedCompletionStatusEx"
+    ]
+   },
+   "label": "I/O completion port API",
+   "conclusion": "File and asset access is possible; latency and streaming behavior are not measured."
+  },
+  {
+   "ruleId": "io.dstorage",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "dstorage.dll",
+     "dstoragecore.dll"
+    ]
+   },
+   "label": "DirectStorage",
+   "conclusion": "DirectStorage library referenced; streaming behavior and GPU decompression use are not measured."
+  },
+  {
+   "ruleId": "io.archives",
+   "version": "1.0.0",
+   "subsystem": "file_io_api",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "*.pak",
+     "*.utoc",
+     "*.ucas",
+     "*.ubulk",
+     "*.bundle",
+     "*.assets",
+     "*.resS",
+     "*.rpf",
+     "*.archive",
+     "*.vpk",
+     "*.wad",
+     "*.bnk",
+     "*.pck",
+     "*.bsa",
+     "*.ba2",
+     "*.cpk",
+     "*.forge",
+     "*.xp3",
+     "*.npk"
+    ],
+    "where": "any",
+    "maxEvidence": 3
+   },
+   "label": "Packaged asset archives present",
+   "conclusion": "File and asset access is possible; latency and streaming behavior are not measured."
+  },
+  {
+   "ruleId": "sync.srw",
+   "version": "1.0.0",
+   "subsystem": "sync_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "AcquireSRWLockExclusive",
+     "AcquireSRWLockShared",
+     "ReleaseSRWLockExclusive",
+     "ReleaseSRWLockShared",
+     "InitializeSRWLock",
+     "TryAcquireSRWLockExclusive",
+     "TryAcquireSRWLockShared"
+    ]
+   },
+   "label": "Slim reader/writer lock API",
+   "conclusion": "Synchronization APIs referenced; contention and CPU limits are unknown."
+  },
+  {
+   "ruleId": "sync.critical_section",
+   "version": "1.0.0",
+   "subsystem": "sync_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "EnterCriticalSection",
+     "LeaveCriticalSection",
+     "InitializeCriticalSection",
+     "InitializeCriticalSectionAndSpinCount",
+     "InitializeCriticalSectionEx",
+     "TryEnterCriticalSection"
+    ]
+   },
+   "label": "Critical section API",
+   "conclusion": "Synchronization APIs referenced; contention and CPU limits are unknown."
+  },
+  {
+   "ruleId": "sync.wait",
+   "version": "1.0.0",
+   "subsystem": "sync_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "WaitForSingleObject",
+     "WaitForSingleObjectEx",
+     "WaitForMultipleObjects",
+     "WaitForMultipleObjectsEx",
+     "WaitOnAddress",
+     "MsgWaitForMultipleObjects"
+    ]
+   },
+   "label": "Wait API",
+   "conclusion": "Synchronization APIs referenced; contention and CPU limits are unknown."
+  },
+  {
+   "ruleId": "sync.condvar",
+   "version": "1.0.0",
+   "subsystem": "sync_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "SleepConditionVariableSRW",
+     "SleepConditionVariableCS",
+     "WakeConditionVariable",
+     "WakeAllConditionVariable",
+     "WakeByAddressSingle",
+     "WakeByAddressAll"
+    ]
+   },
+   "label": "Condition variable / address wait API",
+   "conclusion": "Synchronization APIs referenced; contention and CPU limits are unknown."
+  },
+  {
+   "ruleId": "sync.event_mutex",
+   "version": "1.0.0",
+   "subsystem": "sync_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateEventW",
+     "CreateEventA",
+     "CreateEventExW",
+     "SetEvent",
+     "ResetEvent",
+     "CreateMutexW",
+     "CreateMutexA",
+     "ReleaseMutex",
+     "CreateSemaphoreW",
+     "ReleaseSemaphore"
+    ]
+   },
+   "label": "Event, mutex and semaphore API",
+   "conclusion": "Synchronization APIs referenced; contention and CPU limits are unknown."
+  },
+  {
+   "ruleId": "thread.create",
+   "version": "1.0.0",
+   "subsystem": "thread_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateThread",
+     "_beginthreadex",
+     "_beginthread",
+     "CreateRemoteThread"
+    ]
+   },
+   "label": "Thread creation API",
+   "conclusion": "Thread APIs referenced; thread counts and scheduling are not measured."
+  },
+  {
+   "ruleId": "thread.control",
+   "version": "1.0.0",
+   "subsystem": "thread_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "SetThreadAffinityMask",
+     "SetThreadPriority",
+     "SetThreadIdealProcessor",
+     "SetThreadIdealProcessorEx",
+     "SetThreadGroupAffinity",
+     "SetThreadDescription",
+     "SetProcessAffinityMask",
+     "SetPriorityClass"
+    ]
+   },
+   "label": "Thread/process scheduling control API",
+   "conclusion": "Thread APIs referenced; thread counts and scheduling are not measured."
+  },
+  {
+   "ruleId": "thread.pool",
+   "version": "1.0.0",
+   "subsystem": "thread_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "CreateThreadpool",
+     "CreateThreadpoolWork",
+     "SubmitThreadpoolWork",
+     "QueueUserWorkItem",
+     "CreateThreadpoolTimer"
+    ]
+   },
+   "label": "Thread pool API",
+   "conclusion": "Thread APIs referenced; thread counts and scheduling are not measured."
+  },
+  {
+   "ruleId": "thread.topology",
+   "version": "1.0.0",
+   "subsystem": "thread_api",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_fn",
+     "delay_import_fn"
+    ],
+    "fn": [
+     "GetLogicalProcessorInformation",
+     "GetLogicalProcessorInformationEx",
+     "GetSystemInfo",
+     "GetNativeSystemInfo",
+     "GetActiveProcessorCount"
+    ]
+   },
+   "label": "CPU topology query API",
+   "conclusion": "Thread APIs referenced; thread counts and scheduling are not measured."
+  },
+  {
+   "ruleId": "up.dlss",
+   "version": "1.0.0",
+   "subsystem": "upscaler",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "nvngx_dlss.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA DLSS super resolution library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "up.dlss.d",
+   "version": "1.0.0",
+   "subsystem": "upscaler",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "nvngx_dlssd.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA DLSS ray reconstruction library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "up.fsr",
+   "version": "1.0.0",
+   "subsystem": "upscaler",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "amd_fidelityfx_dx12.dll",
+     "amd_fidelityfx_vk.dll",
+     "ffx_fsr2_api_*.dll",
+     "ffx_fsr3upscaler_*.dll",
+     "amd_fidelityfx_upscaler_dx12.dll"
+    ],
+    "where": "any"
+   },
+   "label": "AMD FidelityFX upscaling library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "up.xess",
+   "version": "1.0.0",
+   "subsystem": "upscaler",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "libxess.dll",
+     "libxess_dx11.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Intel XeSS library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "up.streamline",
+   "version": "1.0.0",
+   "subsystem": "upscaler",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "sl.interposer.dll",
+     "sl.common.dll",
+     "sl.dlss.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA Streamline libraries",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "fg.dlssg",
+   "version": "1.0.0",
+   "subsystem": "frame_generation",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "nvngx_dlssg.dll",
+     "sl.dlss_g.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA DLSS frame generation library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "fg.fsr3",
+   "version": "1.0.0",
+   "subsystem": "frame_generation",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "ffx_fsr3_*.dll",
+     "amd_fidelityfx_framegeneration_dx12.dll",
+     "ffx_frameinterpolation_*.dll"
+    ],
+    "where": "any"
+   },
+   "label": "AMD FSR 3 frame generation library",
+   "conclusion": "Technology available in the installation, not necessarily enabled."
+  },
+  {
+   "ruleId": "ll.reflex",
+   "version": "1.0.0",
+   "subsystem": "low_latency",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "sl.reflex.dll",
+     "NvLowLatencyVk.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA Reflex library",
+   "conclusion": "NVIDIA Reflex library present; whether Reflex is enabled is unknown."
+  },
+  {
+   "ruleId": "ll.nvapi",
+   "version": "1.0.0",
+   "subsystem": "low_latency",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "nvapi64.dll",
+     "nvapi.dll"
+    ]
+   },
+   "label": "NVIDIA NvAPI",
+   "conclusion": "NvAPI referenced; this may or may not include Reflex use."
+  },
+  {
+   "ruleId": "ll.antilag",
+   "version": "1.0.0",
+   "subsystem": "low_latency",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "amd_ags_x64.dll",
+     "amd_ags_x86.dll"
+    ],
+    "where": "any"
+   },
+   "label": "AMD AGS library",
+   "conclusion": "AMD AGS library present; Anti-Lag use is unknown."
+  },
+  {
+   "ruleId": "audio.xaudio",
+   "version": "1.0.0",
+   "subsystem": "audio",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "xaudio2_7.dll",
+     "xaudio2_8.dll",
+     "xaudio2_9.dll",
+     "xaudio2_9redist.dll"
+    ]
+   },
+   "label": "XAudio2",
+   "conclusion": "Audio library referenced or present; usage and cost are not measured."
+  },
+  {
+   "ruleId": "audio.wasapi",
+   "version": "1.0.0",
+   "subsystem": "audio",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "audioses.dll",
+     "mmdevapi.dll",
+     "dsound.dll",
+     "winmm.dll"
+    ]
+   },
+   "label": "Windows audio API",
+   "conclusion": "Audio library referenced or present; usage and cost are not measured."
+  },
+  {
+   "ruleId": "audio.middleware",
+   "version": "1.0.0",
+   "subsystem": "audio",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "fmod*.dll",
+     "AkSoundEngine*.dll",
+     "OpenAL32.dll",
+     "mss64.dll",
+     "soft_oal.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Audio middleware library",
+   "conclusion": "Audio library referenced or present; usage and cost are not measured."
+  },
+  {
+   "ruleId": "ac.eac",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
+    "file": [
+     "EasyAntiCheat*.exe",
+     "EasyAntiCheat*.dll",
+     "EasyAntiCheat_EOS_Setup.exe"
+    ],
+    "folder": [
+     "EasyAntiCheat"
+    ],
+    "where": "any"
+   },
+   "label": "Easy Anti-Cheat",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.battleye",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
+    "file": [
+     "BEService*.exe",
+     "BEClient*.dll",
+     "BattlEye*"
+    ],
+    "folder": [
+     "BattlEye"
+    ],
+    "where": "any"
+   },
+   "label": "BattlEye",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.gameguard",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "npggNT.des",
+     "GameGuard.des",
+     "GameMon*.des"
+    ],
+    "where": "any"
+   },
+   "label": "nProtect GameGuard",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.xigncode",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "x3.xem",
+     "xigncode*.dll",
+     "xhunter*.sys"
+    ],
+    "where": "any"
+   },
+   "label": "XIGNCODE",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.vanguard",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "vgc.exe",
+     "vgk.sys"
+    ],
+    "where": "any"
+   },
+   "label": "Riot Vanguard component",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "runtime.vcrt",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": [
+     "import_dll",
+     "delay_import_dll"
+    ],
+    "dll": [
+     "vcruntime140.dll",
+     "vcruntime140_1.dll",
+     "msvcp140.dll",
+     "ucrtbase.dll",
+     "msvcr120.dll",
+     "msvcr110.dll",
+     "msvcr100.dll"
+    ]
+   },
+   "label": "Microsoft C/C++ runtime",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "runtime.steam",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "steam_api64.dll",
+     "steam_api.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Steamworks API library",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "runtime.epic",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "EOSSDK-Win64-Shipping.dll",
+     "EOSSDK-Win32-Shipping.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Epic Online Services SDK library",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "runtime.physx",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "PhysX3*.dll",
+     "PhysXCore*.dll",
+     "PhysX_*.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NVIDIA PhysX library",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "runtime.bink",
+   "version": "1.0.0",
+   "subsystem": "runtime",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "bink2w64.dll",
+     "binkw32.dll",
+     "binkw64.dll"
+    ],
+    "where": "any"
+   },
+   "label": "Bink video library",
+   "conclusion": "Runtime or platform library referenced or present."
+  },
+  {
+   "ruleId": "prot.section_markers",
+   "version": "1.0.0",
+   "subsystem": "protection",
+   "strength": "weak",
+   "match": {
+    "type": "pe_field",
+    "field": "protector_section"
+   },
+   "label": "Packer/protector section name",
+   "conclusion": "Section name associated with a packer or protector (weak evidence). Deep analysis is disabled for this build."
+  }
+ ]
+}

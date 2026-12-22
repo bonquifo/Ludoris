@@ -30,6 +30,12 @@ int main(int argc, char** argv) {
     app.add_flag("-v,--verbose", ctx.verbose, "Include technical detail in errors.");
 
     registerDoctor(app, ctx);
+    registerHardware(app, ctx);
+    registerHardwareStore(app, ctx);
+    registerGames(app, ctx);
+    registerInspect(app, ctx);
+    registerPrefs(app, ctx);
+    registerMaintenance(app, ctx);
 
     try {
         argv = app.ensure_utf8(argv);

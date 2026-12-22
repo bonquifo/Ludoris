@@ -1,0 +1,81 @@
+#pragma once
+// S1: read-only static inspection of a user-selected executable and its install folder. Produces evidence rows,
+// each with a source, location and rule version. Never launches, maps or modifies the program.
+#include "../domain/dto/game.h"
+#include "../domain/dto/inspection.h"
+#include "../storage/store.h"
+#include "folder_scan.h"
+#include "rules.h"
+#include "version_info.h"
+
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stop_token>
+
+namespace ludoris::inspection {
+
+inline constexpr const char* kInspectorVersion = "ludoris-inspector/1.0.0";
+
+struct InspectOptions {
+    bool hash = true;                   // streaming SHA-256 of the chosen executable only
+    bool folderScan = true;
+    bool deep = false;                  // optional offline analysis (needs the deep adapter and explicit authorization)
+    bool confirmAuthorized = false;     // the user confirms they are authorized to analyze this build
+    std::optional<std::filesystem::path> pathOverride;   // for games whose path was not saved
+    FolderScanLimits folderLimits;
+    std::function<void(std::uint64_t hashedBytes, std::uint64_t totalBytes)> onHashProgress;
+};
+
+struct InspectionRecord {
+    InspectionId id;
+    BuildId buildId;
+    GameId gameId;
+    InspectionStatus status = InspectionStatus::Running;
+    bool historical = false;
+    UtcMicros startedUtc;
+    std::optional<UtcMicros> completedUtc;
+    std::string inspectorVersion;
+    std::string rulesetVersion;
+    nlohmann::json facts = nlohmann::json::object();   // file, pe, folder, signing, summary, notes, deep
+};
+void to_json(nlohmann::json& j, const InspectionRecord& r);
+
+struct InspectionResult {
+    InspectionRecord record;
+    GameBuild build;
+    std::vector<InspectionEvidence> evidence;
+};
+void to_json(nlohmann::json& j, const InspectionResult& r);
+
+// Optional deep analyzer (e.g. Ghidra). Implementations live outside this library's core and must obey the
+// refusal rules enforced by the service before they are ever called.
+class IDeepAnalyzer {
+public:
+    virtual ~IDeepAnalyzer() = default;
+    virtual MetricStatus capabilityStatus(std::string& reason) const = 0;
+    virtual Result<std::vector<InspectionEvidence>> analyze(const std::filesystem::path& executable, const std::string& sha256,
+                                                            std::stop_token stop) = 0;
+};
+
+struct EvidenceFilter {
+    std::optional<EvidenceArea> area;
+};
+
+class InspectionService {
+public:
+    explicit InspectionService(storage::Store& store, IDeepAnalyzer* deep = nullptr) : store_(store), deep_(deep) {}
+
+    Result<InspectionResult> inspect(const GameId& game, const InspectOptions& options, std::stop_token stop = {});
+    Result<std::optional<InspectionResult>> latest(const GameId& game);
+    Result<std::vector<InspectionEvidence>> evidence(const InspectionId& id, const EvidenceFilter& filter = {});
+
+    // Derived, evidence-linked summary (also embedded in the record's facts).
+    static nlohmann::json summarize(const std::vector<InspectionEvidence>& evidence);
+
+private:
+    storage::Store& store_;
+    IDeepAnalyzer* deep_;
+};
+
+}  // namespace ludoris::inspection

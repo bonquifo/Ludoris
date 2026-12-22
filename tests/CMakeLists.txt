@@ -11,7 +11,7 @@ endfunction()
 
 add_subdirectory(unit)
 foreach(_dir IN ITEMS storage inventory static capture metrics diagnostics prediction e2e)
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/CMakeLists.txt")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/CMakeLists.txt" AND NOT _dir IN_LIST LUDORIS_SKIP_DIRS)
     add_subdirectory(${_dir})
   endif()
 endforeach()
