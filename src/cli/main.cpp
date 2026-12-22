@@ -34,6 +34,8 @@ int main(int argc, char** argv) {
     registerHardwareStore(app, ctx);
     registerGames(app, ctx);
     registerInspect(app, ctx);
+    registerCapture(app, ctx);
+    registerSessions(app, ctx);
     registerPrefs(app, ctx);
     registerMaintenance(app, ctx);
 

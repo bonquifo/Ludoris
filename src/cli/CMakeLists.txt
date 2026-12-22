@@ -1,5 +1,5 @@
 file(GLOB_RECURSE cli_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 add_executable(ludoris-cli ${cli_sources})
 target_link_libraries(ludoris-cli PRIVATE ludoris_options ludoris_domain ludoris_platform ludoris_storage ludoris_inspection CLI11::CLI11)
-target_link_libraries(ludoris-cli PRIVATE ludoris_inventory)
+target_link_libraries(ludoris-cli PRIVATE ludoris_inventory ludoris_capture)
 set(LUDORIS_BACKEND_TARGETS ${LUDORIS_BACKEND_TARGETS} ludoris-cli CACHE INTERNAL "")

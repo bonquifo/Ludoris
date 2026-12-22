@@ -137,6 +137,11 @@ Status insert(Connection& db, const SessionRow& s);
 Result<SessionRow> get(Connection& db, const SessionId& id);
 Status setState(Connection& db, const SessionId& id, CaptureState state, StopReason reason, std::optional<UtcMicros> endUtc,
                 UtcMicros now);
+// Rewrites every mutable column (state, times, target, adapter, JSON blobs, counters, stop reason, completeness, owner,
+// label). id, game, origin and created time never change.
+Status update(Connection& db, const SessionRow& s);
+// Surrogate integer key of the session (used by the detail tables).
+Result<std::int64_t> sid(Connection& db, const SessionId& id);
 Result<std::vector<SessionRow>> forGame(Connection& db, const GameId& id);
 Result<std::vector<SessionRow>> withStates(Connection& db, const std::vector<CaptureState>& states);
 Result<std::int64_t> countForGame(Connection& db, const GameId& id);
@@ -144,6 +149,57 @@ Result<std::int64_t> countForGame(Connection& db, const GameId& id);
 // Returns the owned relative paths of the session's artifacts (rows are removed; delete the files after commit).
 Result<std::vector<std::string>> deleteWithDependents(Connection& db, const SessionId& id);
 }  // namespace sessions
+
+// ---- capture detail rows (written once, in one transaction, when a session is finalized) ----
+struct StreamRow {
+    std::string id;                 // UUID text
+    nlohmann::json process = nlohmann::json::object();
+    std::string swapchainKey;
+    FrameDomain domain = FrameDomain::AppFrame;
+    nlohmann::json attribution = nlohmann::json::object();
+};
+struct FrameRow {
+    std::int64_t seq = 0;
+    std::int64_t elapsedNs = 0;
+    std::optional<std::int64_t> qpcTicks;
+    double durationMs = 0;
+    FrameType frameType = FrameType::Unknown;
+    DisplayOutcome displayResult = DisplayOutcome::Unknown;
+    std::optional<double> cpuBusyMs, cpuWaitMs, gpuBusyMs, gpuWaitMs;
+    std::int64_t flags = 0;
+};
+struct ChannelRow {
+    std::int64_t channelId = 0;
+    MetricScope scope = MetricScope::System;
+    std::string entityId, metric, unit, source;
+};
+struct SensorRow {
+    std::int64_t channelId = 0;
+    std::int64_t seq = 0;
+    std::int64_t startNs = 0;
+    std::int64_t endNs = 0;
+    std::optional<double> value;    // present exactly when status == ok
+    MetricStatus status = MetricStatus::NotCollected;
+    std::string reason;
+};
+struct EventRow {
+    std::string id;
+    std::string kind;
+    std::int64_t startNs = 0;
+    std::int64_t endNs = 0;
+    nlohmann::json value = nlohmann::json::object();
+    std::string quality = "ok";
+};
+
+namespace capture_rows {
+Result<std::int64_t> insertStream(Connection& db, const SessionId& session, const StreamRow& s);   // returns stream sid
+Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f);
+Status insertChannel(Connection& db, std::int64_t sessionSid, const ChannelRow& c);
+Status insertSensor(Connection& db, std::int64_t sessionSid, const SensorRow& s);
+Status insertEvent(Connection& db, const SessionId& session, const EventRow& e);
+Result<std::int64_t> frameCount(Connection& db, const SessionId& session);
+Result<std::int64_t> sensorCount(Connection& db, const SessionId& session);
+}  // namespace capture_rows
 
 // ---- artifacts ----
 struct ArtifactRow {

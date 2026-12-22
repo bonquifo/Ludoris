@@ -608,6 +608,41 @@ Status setState(Connection& db, const SessionId& id, CaptureState state, StopRea
     return Ok();
 }
 
+Status update(Connection& db, const SessionRow& r) {
+    LUDORIS_TRY(c1, checkedJson(r.conditions));
+    LUDORIS_TRY(c2, checkedJson(r.captureProfile));
+    LUDORIS_TRY(c3, checkedJson(r.providerVersions));
+    LUDORIS_TRY(c4, checkedJson(r.clock));
+    LUDORIS_TRY(st, db.prepare(
+        "UPDATE sessions SET build_id = ?, hardware_snapshot_id = ?, kind = ?, state = ?, start_utc = ?, end_utc = ?, "
+        "target_pid = ?, target_creation_filetime = ?, adapter_key = ?, conditions_json = ?, capture_profile_json = ?, "
+        "provider_versions_json = ?, clock_json = ?, active_duration_ns = ?, frames_received = ?, frames_lost = ?, "
+        "frames_dropped = ?, stop_reason = ?, completeness = ?, owner_pid = ?, owner_creation_filetime = ?, label = ?, "
+        "updated_utc = ? WHERE id = ?;"));
+    auto& s = st.value();
+    if (r.buildId) s.bind(1, r.buildId->toString()); else s.bindNull(1);
+    if (r.snapshotId) s.bind(2, r.snapshotId->toString()); else s.bindNull(2);
+    s.bind(3, str(toString(r.kind))).bind(4, str(toString(r.state)));
+    if (r.startUtc) s.bind(5, r.startUtc->value); else s.bindNull(5);
+    if (r.endUtc) s.bind(6, r.endUtc->value); else s.bindNull(6);
+    s.bind(7, r.targetPid).bind(8, r.targetCreationFiletime).bind(9, r.adapterKey).bind(10, c1.value()).bind(11, c2.value())
+        .bind(12, c3.value()).bind(13, c4.value()).bind(14, r.activeDurationNs).bind(15, r.framesReceived)
+        .bind(16, r.framesLost).bind(17, r.framesDropped).bind(18, str(toString(r.stopReason))).bind(19, r.completeness)
+        .bind(20, r.ownerPid).bind(21, r.ownerCreationFiletime).bind(22, r.label).bind(23, r.updatedUtc.value)
+        .bind(24, r.id.toString());
+    LUDORIS_CHECK(s.run());
+    if (db.changes() != 1) return notFound("session", r.id.toString());
+    return Ok();
+}
+
+Result<std::int64_t> sid(Connection& db, const SessionId& id) {
+    LUDORIS_TRY(st, db.prepare("SELECT sid FROM sessions WHERE id = ?;"));
+    st.value().bind(1, id.toString());
+    LUDORIS_TRY(row, st.value().step());
+    if (!row.value()) return notFound("session", id.toString());
+    return st.value().i64(0);
+}
+
 Result<std::vector<SessionRow>> forGame(Connection& db, const GameId& id) {
     LUDORIS_TRY(st, db.prepare(std::string("SELECT ") + kSessionCols +
                                " FROM sessions WHERE game_id = ? ORDER BY COALESCE(start_utc, created_utc) DESC, id;"));
@@ -659,6 +694,68 @@ Result<std::vector<std::string>> deleteWithDependents(Connection& db, const Sess
 }
 
 }  // namespace sessions
+
+namespace capture_rows {
+
+Result<std::int64_t> insertStream(Connection& db, const SessionId& session, const StreamRow& r) {
+    LUDORIS_TRY(p, checkedJson(r.process));
+    LUDORIS_TRY(a, checkedJson(r.attribution));
+    LUDORIS_TRY(st, db.prepare("INSERT INTO session_streams(id, session_id, process_json, swapchain_key, domain, attribution_json) VALUES(?,?,?,?,?,?);"));
+    st.value().bind(1, r.id).bind(2, session.toString()).bind(3, p.value()).bind(4, r.swapchainKey)
+        .bind(5, str(toString(r.domain))).bind(6, a.value());
+    LUDORIS_CHECK(st.value().run());
+    return db.lastInsertRowid();
+}
+
+Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO frame_intervals(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, "
+                               "display_result, cpu_busy_ms, cpu_wait_ms, gpu_busy_ms, gpu_wait_ms, flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?);"));
+    st.value().bind(1, sessionSid).bind(2, streamSid).bind(3, f.seq).bind(4, f.elapsedNs).bind(5, f.qpcTicks).bind(6, f.durationMs)
+        .bind(7, str(toString(f.frameType))).bind(8, str(toString(f.displayResult))).bind(9, f.cpuBusyMs).bind(10, f.cpuWaitMs)
+        .bind(11, f.gpuBusyMs).bind(12, f.gpuWaitMs).bind(13, f.flags);
+    return st.value().run();
+}
+
+Status insertChannel(Connection& db, std::int64_t sessionSid, const ChannelRow& c) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO sensor_channels(session_sid, channel_id, scope, entity_id, metric, unit, source) VALUES(?,?,?,?,?,?,?);"));
+    st.value().bind(1, sessionSid).bind(2, c.channelId).bind(3, str(toString(c.scope))).bind(4, c.entityId).bind(5, c.metric)
+        .bind(6, c.unit).bind(7, c.source);
+    return st.value().run();
+}
+
+Status insertSensor(Connection& db, std::int64_t sessionSid, const SensorRow& s) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO sensor_samples(session_sid, channel_id, seq, start_ns, end_ns, value, status, reason) VALUES(?,?,?,?,?,?,?,?);"));
+    st.value().bind(1, sessionSid).bind(2, s.channelId).bind(3, s.seq).bind(4, s.startNs).bind(5, s.endNs).bind(6, s.value)
+        .bind(7, str(toString(s.status)));
+    if (s.reason.empty()) st.value().bindNull(8); else st.value().bind(8, s.reason);
+    return st.value().run();
+}
+
+Status insertEvent(Connection& db, const SessionId& session, const EventRow& e) {
+    LUDORIS_TRY(v, checkedJson(e.value));
+    LUDORIS_TRY(st, db.prepare("INSERT INTO events(id, session_id, kind, start_ns, end_ns, value_json, quality) VALUES(?,?,?,?,?,?,?);"));
+    st.value().bind(1, e.id).bind(2, session.toString()).bind(3, e.kind).bind(4, e.startNs).bind(5, e.endNs).bind(6, v.value())
+        .bind(7, e.quality);
+    return st.value().run();
+}
+
+Result<std::int64_t> frameCount(Connection& db, const SessionId& session) {
+    LUDORIS_TRY(st, db.prepare("SELECT COUNT(*) FROM frame_intervals WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?);"));
+    st.value().bind(1, session.toString());
+    LUDORIS_TRY(row, st.value().step());
+    (void)row;
+    return st.value().i64(0);
+}
+
+Result<std::int64_t> sensorCount(Connection& db, const SessionId& session) {
+    LUDORIS_TRY(st, db.prepare("SELECT COUNT(*) FROM sensor_samples WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?);"));
+    st.value().bind(1, session.toString());
+    LUDORIS_TRY(row, st.value().step());
+    (void)row;
+    return st.value().i64(0);
+}
+
+}  // namespace capture_rows
 
 // ================= artifacts =================
 namespace artifacts {
