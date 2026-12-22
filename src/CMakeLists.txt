@@ -12,4 +12,10 @@ endfunction()
 
 add_subdirectory(domain)
 add_subdirectory(platform)
+# Phase libraries are picked up automatically once their directory has a CMakeLists.txt (order matters: dependencies first).
+foreach(_dir IN ITEMS storage inventory inspection capture analysis application)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/CMakeLists.txt")
+    add_subdirectory(${_dir})
+  endif()
+endforeach()
 add_subdirectory(cli)

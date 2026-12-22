@@ -10,3 +10,8 @@ function(ludoris_add_test name)
 endfunction()
 
 add_subdirectory(unit)
+foreach(_dir IN ITEMS storage inventory static capture metrics diagnostics prediction e2e)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/CMakeLists.txt")
+    add_subdirectory(${_dir})
+  endif()
+endforeach()
