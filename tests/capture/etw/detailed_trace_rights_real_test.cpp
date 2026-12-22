@@ -144,6 +144,29 @@ TEST_F(EtwRightsRealTest, TierUAttributesKnownFileIoToTheTargetOnly) {
 
     const std::string self = "pid:" + std::to_string(GetCurrentProcessId());
     const double expected = static_cast<double>(kFileBytes);
+
+    // Observed on the development host (Windows 11 build 26300) with Performance Log Users membership and no elevation:
+    // StartTraceW succeeds but EnableTraceEx2 for Microsoft-Windows-Kernel-File, -Disk and -Process fails with
+    // ERROR_ACCESS_DENIED (5); only Kernel-Memory is accepted. The plan's "Tier U probably works" is therefore only
+    // partly true. When the file provider could not be enabled the contract is explicit degradation: the file and disk
+    // families are non-ok samples with no value and a reason, never zeros, and nothing from other processes appears.
+    bool fileProviderEnabled = false;
+    for (const auto& stage : tiers["U"]["stages"])
+        if (stage["stage"] == "EnableTraceEx2" && stage["target"] == "Microsoft-Windows-Kernel-File" && stage["win32"] == 0) fileProviderEnabled = true;
+    if (!fileProviderEnabled) {
+        // The marker samples use the per-process family ids (no ".total."), the totals use the ".total." ids.
+        for (const char* id : {"etw.process.file_read_bytes", "etw.process.file_write_bytes", "etw.process.disk_read_bytes"}) {
+            EXPECT_FALSE(value(id, self).has_value()) << id << " must not carry a value when its provider was denied";
+            bool marker = false;
+            for (const auto& smp : sink_.byMetric(id))
+                if (smp.entityId == self && smp.status != MetricStatus::Ok && !smp.value.has_value() && !smp.reason.empty()) marker = true;
+            EXPECT_TRUE(marker) << id << " needs an explicit non-ok marker with a reason";
+        }
+        for (const auto& smp : sink_.samples())
+            if (smp.entityId.rfind("pid:", 0) == 0) EXPECT_EQ(smp.entityId, self) << smp.metricId;
+        std::cout << "[observed] Tier U file/disk providers denied without elevation; degradation markers verified\n";
+        return;
+    }
     const auto fileRead = value("etw.process.total.file_read_bytes", self);
     const auto fileWrite = value("etw.process.total.file_write_bytes", self);
     ASSERT_TRUE(fileRead && fileWrite) << "file families are missing (see non-ok markers in the sink)";

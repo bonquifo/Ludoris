@@ -85,7 +85,14 @@ TEST_F(PresentMonRightsTest, ForcedStopFallbackLeavesNoSession) {
     const auto stop = session.stop();
     ASSERT_TRUE(stop.ok());
     std::cout << "[  RESULT ] forced stop: kind=" << toString(stop.value().kind) << " latency_ms=" << stop.value().shutdownLatency.count() << "\n";
-    EXPECT_TRUE(stop.value().forced() || stop.value().kind == StopKind::Graceful) << "the helper either exited within 1 ms or the stop was forced";
+    // Stopping a few milliseconds after start races PresentMon's own initialisation. Three honest outcomes exist: the stop was
+    // forced, PresentMon finished within the 1 ms grace, or PresentMon had not finished starting and exited non-zero by
+    // itself once its trace session was stopped, which is reported as provider_failed (seen about one run in ten on the
+    // development host). A real forced stop is covered by ExplicitForcedStopTerminatesTheHelperAndStopsTheNamedSession. What
+    // this test guarantees in every case is cleanup, below.
+    EXPECT_TRUE(stop.value().forced() || stop.value().kind == StopKind::Graceful || stop.value().kind == StopKind::ProviderFailed)
+        << "unexpected stop kind " << toString(stop.value().kind);
+    if (stop.value().kind == StopKind::ProviderFailed) EXPECT_TRUE(stop.value().exitCode.has_value()) << "a failed helper must report its exit code";
     EXPECT_FALSE(stop.value().etwSessionLeftOver);
     expectNoLudorisSession();
 }

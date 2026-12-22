@@ -280,7 +280,7 @@ The research checked primary sources: GitHub release APIs, tagged source code, a
 
 #### 3.4c ETW rights tiers for detailed tracing (B3.9)
 
-- **Tier U: manifest providers in an ordinary real-time session.** Membership in Performance Log Users grants `TRACELOG_GUID_ENABLE`, so Tier U probably works without elevation. **Probe it per provider.** Providers:
+- **Tier U: manifest providers in an ordinary real-time session.** Membership in Performance Log Users grants `TRACELOG_GUID_ENABLE`, so Tier U probably works without elevation. **Probe it per provider.** *Probed 2026-12-22 (docs/validation/B3-real-capture.md): with the group and no elevation only `Kernel-Memory` can be enabled; `Kernel-File`, `Kernel-Disk` and `Kernel-Process` fail with ERROR_ACCESS_DENIED, so file/disk I/O attribution needs Tier K (elevated).* Providers:
   - `Microsoft-Windows-Kernel-File`: file create, read and write by PID and TID.
   - `Microsoft-Windows-Kernel-Disk`: disk I/O. Decode the fields with TDH; latency availability is to be probed.
   - `Microsoft-Windows-Kernel-Memory`.

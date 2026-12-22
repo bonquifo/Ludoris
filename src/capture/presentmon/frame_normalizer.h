@@ -5,7 +5,7 @@
 //   app_frame   MsBetweenAppStart (v2: FrameTime)           one sample per distinct present
 //   app_present MsBetweenPresents                           one sample per distinct present
 //   displayed   MsBetweenDisplayChange                      one sample per DISPLAYED row (display instances all count)
-// PresentMon's default mode writes one row per display instance, so rows sharing (SwapChainAddress, PresentId) are
+// PresentMon's default mode writes one row per display instance, so rows sharing (SwapChainAddress, PresentId, TimeInQPC) are
 // collapsed into ONE app-domain frame (the first row of the present is the one used) while the displayed domain keeps every
 // displayed row. Rows identical in (PresentId, display time, display source, layer) are exact duplicates: dropped and
 // counted. Equal durations are legitimate and never deduplicated.
@@ -80,8 +80,11 @@ public:
 private:
     struct StreamState {
         QpcMonitor monitor;
-        std::deque<std::uint64_t> presentOrder;
-        std::set<std::uint64_t> presents;
+        // A present is identified by (PresentId, present start QPC): PresentMon 2.6.1 writes PresentId 0 on every row of real
+        // captures, so the id alone cannot tell presents apart, while all display instances of one present share the QPC.
+        using PresentKey = std::pair<std::uint64_t, std::int64_t>;
+        std::deque<PresentKey> presentOrder;
+        std::set<PresentKey> presents;
         // present id, present QPC, display time known?, display time (ms after present start), display source, layer
         using DupKey = std::tuple<std::uint64_t, std::int64_t, bool, double, std::string, std::string>;
         std::deque<DupKey> dupOrder;

@@ -153,9 +153,10 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
     // Is this the first row of its present? Without PresentId every row is its own present.
     bool newPresent = true;
     if (presentId) {
-        newPresent = state->presents.insert(*presentId).second;
+        const StreamState::PresentKey presentKey{*presentId, *qpc};
+        newPresent = state->presents.insert(presentKey).second;
         if (newPresent) {
-            state->presentOrder.push_back(*presentId);
+            state->presentOrder.push_back(presentKey);
             if (state->presentOrder.size() > kPresentWindow) {
                 state->presents.erase(state->presentOrder.front());
                 state->presentOrder.pop_front();
@@ -176,7 +177,8 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
     base.process = config_.target;
     base.process.pid = pid;
     base.swapchainKey = swapChain;
-    base.providerSequence = presentId ? *presentId : sequence_;
+    // PresentId is 0 on every row of a real 2.6.1 capture; a zero id carries no identity, so the row counter stands in.
+    base.providerSequence = (presentId && *presentId != 0) ? *presentId : sequence_;
     base.frameType = FrameType::Unknown;   // frame-type tracking is not enabled (PresentMon bug #758)
     base.qpcTicks = *qpc;
     base.elapsed = elapsed.value();

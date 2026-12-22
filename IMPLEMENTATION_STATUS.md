@@ -17,7 +17,7 @@ Living record. Updated after every work package with commands run and actual res
 | B0 environment and domain | **complete** 2026-12-21 (see docs/validation/B0.md) |
 | B1 local state and inventory | **complete** 2026-12-22 (docs/validation/B1.md, B1-inventory.md) |
 | B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
-| B3 collection | **implemented; rights-gated validation pending** (docs/validation/B3.md). Next: user runs `tools/elevated-setup.ps1` once, signs out/in; then non-elevated real suites finish B3 |
+| B3 collection | **real PresentMon capture validated** non-elevated (docs/validation/B3-real-capture.md): frames match renderer ground truth, graceful stop 114 ms, clean ETW. Open: Tier K/P (needs an elevated run), Tier U file/disk/process providers are denied without elevation |
 | B4 analysis | **in progress**: B4.1 frame metrics, B4.2 downsampling, B4.3 hitch detector done (docs/validation/B4-metrics.md); B4.4-B4.8 not started |
 | B5 comparison, prediction, export | **in progress**: external PresentMon/FrameView log reader + `sessions crosscheck` done (docs/validation/B5-external-log.md); rest not started |
 | G1 backend gate | not started |
@@ -32,10 +32,16 @@ Living record. Updated after every work package with commands run and actual res
 | H1 | done | B1-inventory.md: 123 inventory tests incl. 20 on this host; RTX 5090 maps exact_pci, iGPU not_nvidia |
 | DB1 (storage part) | done | B1.md: 73 storage tests in Debug/Release/ASan |
 | S1 | done | B2.md: 65 static + 6 deep_real tests; real Ghidra 12.2 run; Debug/Release/ASan 318/318 |
-| C1, C2 | implemented, awaiting elevated validation | B3.md: Debug/Release/ASan 665 tests 0 failures, 9 rights-gated skips |
+| C1, C2 | validated for the baseline path | B3-real-capture.md; detailed Tier K/P and live-game cases still open |
 | A1 (metrics part) | partial | B4-metrics.md: 57 metrics tests (Debug/ASan); frame metrics + hitch + downsample; rules D01-D12 not started |
 | A2, P1 | not started | |
 | Cross-check (user addition 2026-12-22) | implemented, synthetic data only | B5-external-log.md: 43 parser + 9 cross-check tests; no real external log read yet |
+
+## Latest verification (2026-12-22, after the first real capture)
+- `x64-debug -Suite all`: 778 tests, 0 failures, 6 skipped (EtwNoRights x4 skip because the token now has the rights; TierK x2 need elevation).
+- `x64-release -Suite all`: 778 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 778 tests, 0 failures, 7 skipped (the same 6 plus the sampler CPU-overhead budget, skipped only in sanitizer builds because instrumentation inflated it to 0.62 % against 0.5 %; Debug and Release enforce it).
+- Real PresentMon capture of the self-owned renderer, non-elevated via Performance Log Users: matches ground truth (docs/validation/B3-real-capture.md; regression `CaptureGroundTruthRealTest`).
+- Tool evaluation (FrameView SDK rejected; PresentMon console stays the frame source): docs/dev/EXTERNAL_TOOLS_EVALUATION.md.
 
 ## Known limitations
 See MASTER_PLAN §11.

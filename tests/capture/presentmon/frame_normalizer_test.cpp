@@ -154,6 +154,31 @@ TEST(NormalizerReplayTest, NaAndBlankCellsBecomeNulloptNeverZero) {
     EXPECT_EQ(h.ingest->stats().naCounts.at("cpu_wait"), 1u);
 }
 
+// Found by the first real capture (PresentMon 2.6.1, DXGI flip, --write_display_metadata): PresentId is 0 on EVERY row, so
+// it cannot identify a present. Distinct present start times must stay distinct presents, while display instances of one
+// present (same PresentId and same present start QPC) still collapse.
+TEST(NormalizerReplayTest, AZeroPresentIdOnEveryRowDoesNotMergeDistinctPresents) {
+    Harness h;
+    std::string csv = defaultHeaderLine();
+    for (int i = 1; i <= 50; ++i)
+        csv += nsRow(std::to_string(i * 166'000), "0", {{"MsBetweenAppStart", "16.5000"}, {"MsBetweenPresents", "16.6000"}, {"MsBetweenDisplayChange", "16.6667"}});
+    h.feedAll(csv);
+    EXPECT_EQ(h.sink.frames(FrameDomain::AppFrame).size(), 50u);
+    EXPECT_EQ(h.sink.frames(FrameDomain::AppPresent).size(), 50u);
+    EXPECT_EQ(h.sink.frames(FrameDomain::Displayed).size(), 50u);
+    EXPECT_EQ(h.ingest->stats().presentsSeen, 50u);
+    EXPECT_EQ(h.ingest->stats().duplicateRowsDropped, 0u);
+}
+
+TEST(NormalizerReplayTest, DisplayInstancesOfOnePresentStillCollapseWhenThePresentIdIsZero) {
+    Harness h;
+    h.feedAll(defaultHeaderLine() +
+              nsRow("1000000", "0", {{"MsBetweenAppStart", "8.0000"}, {"MsUntilDisplayed", "10.0000"}, {"MsBetweenDisplayChange", "8.3000"}}) +
+              nsRow("1000000", "0", {{"MsBetweenAppStart", "8.0000"}, {"MsUntilDisplayed", "18.3000"}, {"MsBetweenDisplayChange", "8.3000"}}));
+    EXPECT_EQ(h.sink.frames(FrameDomain::AppFrame).size(), 1u);
+    EXPECT_EQ(h.sink.frames(FrameDomain::Displayed).size(), 2u);
+}
+
 TEST(NormalizerReplayTest, SimulationStartMarkerCellsAreCountedAsFactsNeverAsZero) {
     Harness h;
     h.feedAll(defaultHeaderLine() +

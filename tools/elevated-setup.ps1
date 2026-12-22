@@ -93,6 +93,11 @@ if (-not $SkipGroup) {
     }
 }
 
+# Native tools below write progress and failures to stderr. Under 'Stop', Windows PowerShell 5.1 turns that into a
+# terminating NativeCommandError, which aborted the first run right after the group change. From here on every native
+# exit code is checked explicitly instead.
+$ErrorActionPreference = 'Continue'
+
 # (b1) elevated tests ---------------------------------------------------------------------------------------------
 Add-Log ''
 Add-Log '== capture_real tests (elevated token) =='
