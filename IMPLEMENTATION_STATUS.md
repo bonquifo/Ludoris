@@ -18,8 +18,8 @@ Living record. Updated after every work package with commands run and actual res
 | B1 local state and inventory | **complete** 2026-12-22 (docs/validation/B1.md, B1-inventory.md) |
 | B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
 | B3 collection | **implemented; rights-gated validation pending** (docs/validation/B3.md). Next: user runs `tools/elevated-setup.ps1` once, signs out/in; then non-elevated real suites finish B3 |
-| B4 analysis | not started |
-| B5 comparison, prediction, export | not started |
+| B4 analysis | **in progress**: B4.1 frame metrics, B4.2 downsampling, B4.3 hitch detector done (docs/validation/B4-metrics.md); B4.4-B4.8 not started |
+| B5 comparison, prediction, export | **in progress**: external PresentMon/FrameView log reader + `sessions crosscheck` done (docs/validation/B5-external-log.md); rest not started |
 | G1 backend gate | not started |
 | U1 desktop UI | blocked until G1 |
 | U2 gameplay lifecycle | blocked until G1 |
@@ -33,7 +33,9 @@ Living record. Updated after every work package with commands run and actual res
 | DB1 (storage part) | done | B1.md: 73 storage tests in Debug/Release/ASan |
 | S1 | done | B2.md: 65 static + 6 deep_real tests; real Ghidra 12.2 run; Debug/Release/ASan 318/318 |
 | C1, C2 | implemented, awaiting elevated validation | B3.md: Debug/Release/ASan 665 tests 0 failures, 9 rights-gated skips |
-| A1, A2, P1 | not started | |
+| A1 (metrics part) | partial | B4-metrics.md: 57 metrics tests (Debug/ASan); frame metrics + hitch + downsample; rules D01-D12 not started |
+| A2, P1 | not started | |
+| Cross-check (user addition 2026-12-22) | implemented, synthetic data only | B5-external-log.md: 43 parser + 9 cross-check tests; no real external log read yet |
 
 ## Known limitations
 See MASTER_PLAN §11.

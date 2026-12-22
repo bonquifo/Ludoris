@@ -66,6 +66,7 @@ std::vector<Entry> entriesFor(CsvLayout layout) {
                     {&FieldMap::presentRuntime, {"PresentRuntime"}, false},
                     {&FieldMap::vidPnSourceId, {"VidPnSourceId"}, false},
                     {&FieldMap::layerIndex, {"LayerIndex"}, false},
+                    {&FieldMap::betweenSimulationStart, {"MsBetweenSimulationStart"}, false},
                     {&FieldMap::cpuBusy, {"MsCPUBusy"}, false},
                     {&FieldMap::cpuWait, {"MsCPUWait"}, false},
                     {&FieldMap::gpuBusy, {"MsGPUBusy"}, false},

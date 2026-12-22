@@ -10,7 +10,7 @@ function(ludoris_add_test name)
 endfunction()
 
 add_subdirectory(unit)
-foreach(_dir IN ITEMS storage inventory static deep_real capture renderer metrics diagnostics prediction e2e)
+foreach(_dir IN ITEMS storage inventory static deep_real capture renderer metrics external diagnostics prediction e2e)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_dir}/CMakeLists.txt" AND NOT _dir IN_LIST LUDORIS_SKIP_DIRS)
     add_subdirectory(${_dir})
   endif()

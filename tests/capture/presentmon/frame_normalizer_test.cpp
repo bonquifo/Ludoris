@@ -154,6 +154,25 @@ TEST(NormalizerReplayTest, NaAndBlankCellsBecomeNulloptNeverZero) {
     EXPECT_EQ(h.ingest->stats().naCounts.at("cpu_wait"), 1u);
 }
 
+TEST(NormalizerReplayTest, SimulationStartMarkerCellsAreCountedAsFactsNeverAsZero) {
+    Harness h;
+    h.feedAll(defaultHeaderLine() +
+              nsRow("1000000", "1", {{"MsBetweenSimulationStart", "NA"}}) +
+              nsRow("2000000", "2", {{"MsBetweenSimulationStart", "7.5000"}}) +
+              nsRow("3000000", "3", {{"MsBetweenSimulationStart", "0"}}) +
+              nsRow("4000000", "4", {{"MsBetweenSimulationStart", ""}}));
+    const auto st = h.ingest->stats();
+    EXPECT_EQ(st.rowsRead, 4u);
+    EXPECT_EQ(st.simulationStartNumeric, 2u);   // 7.5 and 0
+    EXPECT_EQ(st.simulationStartNonzero, 1u);   // only 7.5 is evidence of a marker
+    EXPECT_EQ(st.naCounts.at("between_simulation_start"), 2u);
+    nlohmann::json j = st;
+    EXPECT_EQ(j.at("simulation_start_numeric"), 2);
+    EXPECT_EQ(j.at("simulation_start_nonzero"), 1);
+    // The marker column never changes the frame samples themselves.
+    EXPECT_EQ(h.sink.frames(FrameDomain::AppPresent).size(), 4u);
+}
+
 TEST(NormalizerReplayTest, MissingFrameTimeEmitsNoAppFrameSampleButKeepsThePresentDomain) {
     Harness h;
     h.feedAll(defaultHeaderLine() + nsRow("1000000", "1", {{"MsBetweenAppStart", "NA"}}));

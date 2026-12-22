@@ -34,6 +34,8 @@ void to_json(nlohmann::json& j, const IngestStats& s) {
                        {"frames_displayed", s.framesDisplayed},
                        {"invalid_durations", s.invalidDurations},
                        {"zero_as_missing", s.zeroAsMissing},
+                       {"simulation_start_numeric", s.simulationStartNumeric},
+                       {"simulation_start_nonzero", s.simulationStartNonzero},
                        {"qpc_regressions", s.qpcRegressions},
                        {"oversized_records", s.oversizedRecords},
                        {"discarded_tail_records", s.discardedTailRecords},
@@ -99,6 +101,11 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
     const NumberCell presents = number(map_.betweenPresents, "between_presents");
     const NumberCell displayChange = number(map_.betweenDisplayChange, "between_display_change");
     const NumberCell until = number(map_.untilDisplayed, "until_displayed");
+    const NumberCell simulationStart = number(map_.betweenSimulationStart, "between_simulation_start");
+    if (simulationStart.kind == CellKind::Number) {
+        ++stats_.simulationStartNumeric;
+        if (simulationStart.value != 0.0) ++stats_.simulationStartNonzero;
+    }
     const NumberCell cpuBusy = number(map_.cpuBusy, "cpu_busy");
     const NumberCell cpuWait = number(map_.cpuWait, "cpu_wait");
     const NumberCell gpuBusy = number(map_.gpuBusy, "gpu_busy");

@@ -1,12 +1,14 @@
-// `capture preflight|start` and `sessions list|show|recover`. A capture only ever waits for the player's own game process;
+// `capture preflight|start` and `sessions list|show|recover|crosscheck`. A capture only ever waits for the player's own game process;
 // the CLI never launches anything. Ctrl+C stops the capture and saves what was recorded.
 #include "../commands.h"
 #include "../store_access.h"
 #include "../../capture/capture_service.h"
+#include "../../analysis/crosscheck/crosscheck.h"
 #include "../../capture/default_deps.h"
 #include "../../platform/qpc.h"
 #include "../../storage/preferences.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -240,6 +242,38 @@ void registerSessions(CLI::App& app, CliContext& ctx) {
             }
             j["streams"] = streams;
             ctx.exitCode = emitSuccess("sessions show", j);
+        });
+    }
+    {
+        auto* cmd = ses->add_subcommand("crosscheck", "Compare a session's frame statistics with a PresentMon or FrameView CSV log you recorded yourself (read-only, offline).");
+        auto sid = std::make_shared<std::string>();
+        auto file = std::make_shared<std::string>();
+        auto pid = std::make_shared<std::uint64_t>(0);
+        auto swapchain = std::make_shared<std::string>();
+        cmd->add_option("id", *sid, "Session id")->required();
+        cmd->add_option("--external", *file, "PresentMon or FrameView per-frame CSV log (never copied or stored)")->required();
+        cmd->add_option("--pid", *pid, "Process id of the stream to use in the external log (default: the stream with the most presents)");
+        cmd->add_option("--swapchain-key", *swapchain, "Swap-chain key of the Ludoris stream to use (default: the busiest stream of each domain)");
+        cmd->callback([&ctx, sid, file, pid, swapchain] {
+            constexpr const char* kName = "sessions crosscheck";
+            auto id = SessionId::parse(*sid);
+            if (!id) return fail(ctx, kName, makeError(ErrorCode::InvalidArgument, Subsystem::Cli, "'" + *sid + "' is not a valid session id."));
+            std::ifstream in(std::filesystem::path(*file), std::ios::binary);
+            if (!in) return fail(ctx, kName, makeError(ErrorCode::NotFound, Subsystem::Cli, "The external log file could not be opened."));
+            auto log = analysis::external::parseExternalFrameLog(in);
+            if (!log) return fail(ctx, kName, log.error());
+            auto store = openStore(ctx, storage::OpenMode::ReadOnlyExisting);
+            if (!store) return fail(ctx, kName, store.error());
+            analysis::crosscheck::CrosscheckOptions options;
+            if (*pid != 0) options.externalProcessId = *pid;
+            if (!swapchain->empty()) options.swapchainKey = *swapchain;
+            auto g = store.value()->lock();
+            auto result = analysis::crosscheck::crosscheckSession(g.db(), *id, log.value(), options);
+            if (!result) return fail(ctx, kName, result.error());
+            nlohmann::json out = result.value();
+            out["externalReport"] = log.value().report;
+            out["externalMetadata"] = log.value().metadata;
+            ctx.exitCode = emitSuccess(kName, out);
         });
     }
     {

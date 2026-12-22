@@ -53,6 +53,10 @@ struct IngestStats {
     std::uint64_t framesDisplayed = 0;
     std::uint64_t invalidDurations = 0;        // zero, negative or not finite
     std::uint64_t zeroAsMissing = 0;           // CPU/GPU 0 values treated as not available
+    // Rows whose MsBetweenSimulationStart cell holds a number / a non-zero number. A game that emits Reflex or PC Latency
+    // markers is expected to fill this column; the interpretation is recorded as a fact and validated against real logs.
+    std::uint64_t simulationStartNumeric = 0;
+    std::uint64_t simulationStartNonzero = 0;
     std::uint64_t qpcRegressions = 0;
     std::uint64_t oversizedRecords = 0;
     std::uint64_t discardedTailRecords = 0;    // a row cut off at end of stream

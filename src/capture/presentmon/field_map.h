@@ -39,6 +39,7 @@ struct FieldMap {
     int vidPnSourceId = kNoColumn;
     int layerIndex = kNoColumn;
     int droppedFlag = kNoColumn;      // v1 "Dropped" column (0/1)
+    int betweenSimulationStart = kNoColumn;   // app-emitted simulation-start marker interval (Default layout only)
     int cpuBusy = kNoColumn;
     int cpuWait = kNoColumn;
     int gpuBusy = kNoColumn;

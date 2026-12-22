@@ -299,6 +299,12 @@ TEST(SensorSamplerRealTest, SamplesThisTestProcessForFiveSecondsAtOneHertz) {
 }
 
 TEST(SensorSamplerRealTest, SteadyStateOverheadStaysBelowHalfAPercentOfOneCore) {
+#if defined(__SANITIZE_ADDRESS__)
+    // The budget is a claim about the shipped build. AddressSanitizer instruments every memory access and inflates the
+    // sampler's CPU time (0.62 % measured here against 0.5 %), so the number says nothing about the product. Debug and
+    // Release builds still enforce it.
+    GTEST_SKIP() << "CPU-overhead budget is not meaningful in an AddressSanitizer build";
+#endif
     const auto adapters = findAdapters();
     if (!adapters.rtx) GTEST_SKIP() << "no NVIDIA adapter mapped to NVML on this machine";
     HANDLE dup = nullptr;
