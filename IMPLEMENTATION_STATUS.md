@@ -14,7 +14,7 @@ Living record. Updated after every work package with commands run and actual res
 ## Phases
 | Phase | Status |
 |---|---|
-| B0 environment and domain | not started |
+| B0 environment and domain | **complete** 2026-12-21 (see docs/validation/B0.md) |
 | B1 local state and inventory | not started |
 | B2 static inspection | not started |
 | B3 collection | not started |
@@ -28,7 +28,20 @@ Living record. Updated after every work package with commands run and actual res
 ## Requirement matrix
 | Req | Status | Evidence |
 |---|---|---|
-| S1, H1, C1, C2, A1, A2, P1, DB1, T1 | not started | |
+| T1 (build/test harness part) | partial | B0: Debug/Release/ASan x 50 unit tests green; scripts in tools/ |
+| S1, H1, C1, C2, A1, A2, P1, DB1 | not started | |
 
 ## Known limitations
 See MASTER_PLAN §11.
+
+## Commands
+```
+powershell -File tools\bootstrap.ps1
+powershell -File tools\build.ps1 -Preset x64-release
+powershell -File tools\test.ps1 -Preset x64-release -Suite fast
+out\build\x64-release\bin\ludoris-cli.exe doctor
+```
+
+## Host capability state (from `ludoris-cli doctor`, 2026-12-21)
+- Not elevated; not in Performance Log Users -> real PresentMon/ETW capture is **blocked** until the user runs `tools/elevated-setup.ps1` (written at the end of B3).
+- RTX 5090 (driver 621.47) plus AMD iGPU present.

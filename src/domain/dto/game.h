@@ -1,0 +1,46 @@
+#pragma once
+#include "../enum_traits.h"
+#include "../units.h"
+#include "../uuid.h"
+
+#include <optional>
+#include <string>
+
+namespace ludoris {
+
+enum class Availability { Available, Missing, PathNotSaved, Archived };
+LUDORIS_ENUM(Availability, {Availability::Available, "available"}, {Availability::Missing, "missing"},
+             {Availability::PathNotSaved, "path_not_saved"}, {Availability::Archived, "archived"})
+
+// A game the player added. The selected path is stored only with consent (rememberPath).
+struct GameProfile {
+    GameId id;
+    std::string displayName;
+    std::optional<std::string> selectedPath;     // canonical path; absent when the user did not consent to saving it
+    std::optional<std::string> selectedFileId;   // file identity (volume serial + file id), hex
+    bool rememberPath = false;
+    Availability availability = Availability::Available;
+    std::optional<std::string> artworkRelpath;   // locally chosen artwork, relative to the data root
+    UtcMicros createdUtc;
+    UtcMicros updatedUtc;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GameProfile, id, displayName, selectedPath, selectedFileId, rememberPath,
+                                                availability, artworkRelpath, createdUtc, updatedUtc)
+
+// One specific executable (identified by content hash) of a game.
+struct GameBuild {
+    BuildId id;
+    GameId gameId;
+    std::string sha256;                           // lowercase hex of the selected executable's content
+    ByteCount fileSize;
+    UtcMicros modifiedUtc;
+    std::optional<std::string> fileVersion;
+    std::optional<std::string> architecture;      // x64 | x86 | arm64 | other
+    std::optional<std::string> inspectedPath;
+    std::optional<std::string> buildLabel;        // optional user label
+    int inspectionRevision = 0;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GameBuild, id, gameId, sha256, fileSize, modifiedUtc, fileVersion,
+                                                architecture, inspectedPath, buildLabel, inspectionRevision)
+
+}  // namespace ludoris

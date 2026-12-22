@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "ludoris",
+  "version-string": "0.1.0",
+  "builtin-baseline": "0cd8f102740ded67d1f23db399054666f3b95c90",
+  "dependencies": [
+    "sqlite3",
+    "nlohmann-json",
+    "cli11",
+    "vincentlaucsb-csv-parser"
+  ],
+  "features": {
+    "tests": {
+      "description": "Unit and integration tests",
+      "dependencies": [ "gtest" ]
+    },
+    "desktop": {
+      "description": "Qt 6 Widgets desktop shell (only after backend gate G1)",
+      "dependencies": [
+        { "name": "qtbase", "default-features": false, "features": [ "widgets", "png" ] },
+        "qtsvg"
+      ]
+    }
+  }
+}

@@ -1,0 +1,131 @@
+#pragma once
+#include "../measured.h"
+#include "../units.h"
+#include "../uuid.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ludoris {
+
+struct CpuInfo {
+    std::string brand;
+    std::string vendor;
+    int family = 0;
+    int model = 0;
+    int stepping = 0;
+    Measured<std::string> microarchitecture;      // from a versioned lookup table; Unknown when not listed
+    int packages = 0;
+    int physicalCores = 0;
+    int logicalProcessors = 0;
+    int processorGroups = 0;
+    Measured<std::int64_t> l1dBytes;
+    Measured<std::int64_t> l2Bytes;
+    Measured<std::int64_t> l3Bytes;
+    Measured<double> nominalMhz;                  // reported nominal, not a measured clock
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CpuInfo, brand, vendor, family, model, stepping, microarchitecture,
+                                                packages, physicalCores, logicalProcessors, processorGroups, l1dBytes,
+                                                l2Bytes, l3Bytes, nominalMhz)
+
+struct MemoryModule {
+    std::string locator;
+    Measured<std::int64_t> sizeBytes;
+    Measured<int> speedMtPerS;
+    Measured<int> configuredSpeedMtPerS;
+    Measured<std::string> type;                   // DDR4 / DDR5 ...
+    Measured<std::string> manufacturer;
+    Measured<std::string> partNumber;             // never the serial number
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MemoryModule, locator, sizeBytes, speedMtPerS, configuredSpeedMtPerS,
+                                                type, manufacturer, partNumber)
+
+struct MemoryInfo {
+    ByteCount totalPhysical;
+    ByteCount availablePhysical;
+    ByteCount commitTotal;
+    ByteCount commitLimit;
+    std::vector<MemoryModule> modules;
+    Measured<std::string> channelMode;            // Unknown unless verifiable; never inferred from module count
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MemoryInfo, totalPhysical, availablePhysical, commitTotal, commitLimit,
+                                                modules, channelMode)
+
+struct StorageInfo {
+    std::string volume;                           // e.g. "D:"
+    Measured<std::string> deviceModel;
+    Measured<std::string> busType;                // NVMe | SATA | USB | ...
+    Measured<std::string> mediaType;              // SSD | HDD | Unspecified
+    Measured<std::int64_t> deviceCapacityBytes;
+    ByteCount volumeTotalBytes;
+    ByteCount volumeFreeBytes;
+    Measured<std::string> linkNegotiated;         // e.g. "PCIe 4.0 x4"
+    Measured<std::string> linkMaximum;
+    MetricStatus mappingStatus = MetricStatus::NotCollected;  // Ambiguous for spanned/RAID/Storage Spaces
+    std::string mappingNote;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StorageInfo, volume, deviceModel, busType, mediaType,
+                                                deviceCapacityBytes, volumeTotalBytes, volumeFreeBytes, linkNegotiated,
+                                                linkMaximum, mappingStatus, mappingNote)
+
+struct DisplayInfo {
+    std::string deviceName;
+    int width = 0;
+    int height = 0;
+    Measured<double> refreshHz;
+    Measured<bool> hdrEnabled;
+    std::string adapterLuid;                      // owning adapter at snapshot time (hex)
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DisplayInfo, deviceName, width, height, refreshHz, hdrEnabled, adapterLuid)
+
+enum class AdapterMappingQuality { ExactPci, VendorDeviceUnique, Ambiguous, NvmlUnavailable, NotNvidia };
+LUDORIS_ENUM(AdapterMappingQuality, {AdapterMappingQuality::ExactPci, "exact_pci"},
+             {AdapterMappingQuality::VendorDeviceUnique, "vendor_device_unique"},
+             {AdapterMappingQuality::Ambiguous, "ambiguous"},
+             {AdapterMappingQuality::NvmlUnavailable, "nvml_unavailable"},
+             {AdapterMappingQuality::NotNvidia, "not_nvidia"})
+
+struct GpuInfo {
+    std::string adapterKey;                       // stable key: PCI address, e.g. "pci:0000:01:00.0"
+    std::string luid;                             // session-local; re-resolve by PCI address after reboot
+    std::string name;
+    unsigned vendorId = 0;
+    unsigned deviceId = 0;
+    unsigned subsystemId = 0;
+    unsigned revision = 0;
+    bool isNvidia = false;
+    bool isSoftware = false;
+    Measured<std::int64_t> dedicatedVramBytes;
+    Measured<std::string> pciLocation;            // bus:device.function
+    Measured<std::string> driverVersion;
+    Measured<std::string> pcieCurrent;            // "Gen5 x16" - current, power-state dependent
+    Measured<std::string> pcieMaximum;
+    std::optional<std::string> nvmlUuid;          // internal only; redacted from exports
+    AdapterMappingQuality mappingQuality = AdapterMappingQuality::NotNvidia;
+    bool selectedForCapture = false;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GpuInfo, adapterKey, luid, name, vendorId, deviceId, subsystemId,
+                                                revision, isNvidia, isSoftware, dedicatedVramBytes, pciLocation,
+                                                driverVersion, pcieCurrent, pcieMaximum, nvmlUuid, mappingQuality,
+                                                selectedForCapture)
+
+// Immutable once stored: editing a game profile must never alter a snapshot.
+struct HardwareSnapshot {
+    SnapshotId id;
+    UtcMicros collectedUtc;
+    std::string osBuild;                          // e.g. "10.0.26300.1234"
+    CpuInfo cpu;
+    MemoryInfo memory;
+    std::vector<StorageInfo> storage;
+    std::vector<DisplayInfo> displays;
+    std::vector<GpuInfo> gpus;
+    std::map<std::string, std::string> driverVersions;
+    std::map<std::string, MetricStatus> capabilityStatuses;
+    std::string freshnessNote;                    // sources and freshness of the collected fields
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HardwareSnapshot, id, collectedUtc, osBuild, cpu, memory, storage,
+                                                displays, gpus, driverVersions, capabilityStatuses, freshnessNote)
+
+}  // namespace ludoris

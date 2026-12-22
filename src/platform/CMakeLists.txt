@@ -1,0 +1,2 @@
+ludoris_add_library(ludoris_platform LINK ludoris_domain)
+target_link_libraries(ludoris_platform PUBLIC bcrypt advapi32)

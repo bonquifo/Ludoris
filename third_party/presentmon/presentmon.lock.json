@@ -1,0 +1,11 @@
+{
+  "name": "PresentMon console",
+  "version": "2.6.1",
+  "asset": "PresentMon-2.6.1-x64.exe",
+  "url": "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe",
+  "sha256": "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a",
+  "sha256Source": "GitHub release API asset digest, 2026-12-21; no upstream checksum file exists",
+  "license": "MIT",
+  "licenseBaseUrl": "https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6.1/",
+  "licenseFiles": ["LICENSE.txt", "THIRD_PARTY.txt"]
+}
