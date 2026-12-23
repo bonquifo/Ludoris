@@ -10,6 +10,11 @@ CMakeUserPresets.json
 /external/vcpkg/
 /third_party/presentmon/*.exe
 
+# REA and Node.js fetched by tools/bootstrap-rea.ps1
+/external/rea/
+/external/rea-full/
+/external/rea-download/
+
 # Local dev/test data stores (never commit session databases or traces)
 /.data/
 *.sqlite

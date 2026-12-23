@@ -1,4 +1,5 @@
-# Fetches build-time dependencies: a pinned vcpkg checkout and the pinned PresentMon console release.
+# Fetches build-time dependencies: a pinned vcpkg checkout, the pinned PresentMon console release, and the pinned REA
+# package with its Node.js (tools\bootstrap-rea.ps1).
 # Nothing here is needed at runtime. Re-running is safe (idempotent).
 [CmdletBinding()]
 param()
@@ -63,4 +64,6 @@ foreach ($f in $lock.licenseFiles) {
     }
 }
 Write-Host "PresentMon $($lock.version): SHA-256 verified ($($lock.sha256))"
+# ---------------- REA and Node.js ----------------
+& (Join-Path $PSScriptRoot 'bootstrap-rea.ps1')
 Write-Host 'bootstrap OK'

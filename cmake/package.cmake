@@ -37,6 +37,36 @@ install(FILES "${_presentmon}" "${CMAKE_SOURCE_DIR}/third_party/presentmon/prese
               "${CMAKE_SOURCE_DIR}/third_party/presentmon/LICENSE.txt" "${CMAKE_SOURCE_DIR}/third_party/presentmon/THIRD_PARTY.txt"
         DESTINATION collectors/PresentMon COMPONENT ludoris)
 
+# REA's two file readers, unmodified, on their own Node.js: exactly the files listed in third_party\rea\files.txt, each
+# checked against its hash. Ludoris verifies node.exe again before every use.
+set(_rea "${CMAKE_SOURCE_DIR}/external/rea")
+file(READ "${CMAKE_SOURCE_DIR}/third_party/rea/rea.lock.json" _rea_lock)
+string(JSON _node_sha GET "${_rea_lock}" node exeSha256)
+if(NOT EXISTS "${_rea}/node.exe")
+  message(FATAL_ERROR "REA is missing: run tools\\bootstrap.ps1")
+endif()
+file(SHA256 "${_rea}/node.exe" _actual)
+if(NOT _actual STREQUAL _node_sha)
+  message(FATAL_ERROR "node.exe does not match rea.lock.json: run tools\\bootstrap.ps1")
+endif()
+install(FILES "${_rea}/node.exe" "${_rea}/NODE_LICENSE.txt" "${CMAKE_SOURCE_DIR}/third_party/rea/rea.lock.json"
+        DESTINATION collectors/REA COMPONENT ludoris)
+file(STRINGS "${CMAKE_SOURCE_DIR}/third_party/rea/files.txt" _rea_files REGEX "^[0-9a-f]+  ")
+foreach(_line IN LISTS _rea_files)
+  string(SUBSTRING "${_line}" 0 64 _sha)
+  string(SUBSTRING "${_line}" 66 -1 _relative)
+  set(_from "${_rea}/package/${_relative}")
+  if(NOT EXISTS "${_from}")
+    message(FATAL_ERROR "REA file missing: ${_relative}: run tools\\bootstrap.ps1")
+  endif()
+  file(SHA256 "${_from}" _actual)
+  if(NOT _actual STREQUAL _sha)
+    message(FATAL_ERROR "REA file changed: ${_relative}: run tools\\bootstrap.ps1")
+  endif()
+  get_filename_component(_folder "${_relative}" DIRECTORY)
+  install(FILES "${_from}" DESTINATION "collectors/REA/package/${_folder}" COMPONENT ludoris)
+endforeach()
+
 install(FILES "${CMAKE_SOURCE_DIR}/src/inspection/deep/LudorisExport.java" DESTINATION ghidra COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/package/README.txt" DESTINATION . COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/user-guide.md" "${CMAKE_SOURCE_DIR}/docs/LIMITATIONS.md" "${CMAKE_SOURCE_DIR}/docs/cli.md"
@@ -48,6 +78,13 @@ set(_notices "${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES.txt")
 file(WRITE "${_notices}" "Ludoris third-party notices\n\n"
 "Ludoris uses the libraries below. PresentMon is included as a separate program in collectors\\PresentMon, with its own\n"
 "licence files there. The Microsoft Visual C++ runtime files are redistributed under the Visual Studio licence.\n\n"
+"REA and Node.js (both MIT licensed)\n"
+"  collectors\\REA holds the Node.js program (node.exe, licence and the notices of what it contains in\n"
+"  NODE_LICENSE.txt, source at https://nodejs.org/dist/v24.24.0/) and the parts of REA (https://github.com/morluto/rea)\n"
+"  that read .NET and IL2CPP files, unmodified, with the JavaScript libraries they use. REA's licence is\n"
+"  package\\LICENSE; each library keeps its licence in its own folder under package\\node_modules, and\n"
+"  package\\licenses\\npm-runtime-notices.txt holds every library's text, including those whose folder has none.\n"
+"  REA's notices also describe optional components that are not part of this copy.\n\n"
 "Qt (LGPL version 3)\n"
 "  Ludoris links the Qt libraries dynamically. You may replace the Qt6*.dll files and plugins with your own build.\n"
 "  Source: Qt 6.12.1 as built by vcpkg commit ${LUDORIS_VCPKG_PIN}\n"

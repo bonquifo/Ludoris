@@ -1,5 +1,6 @@
 #pragma once
-// B3.3: child processes that Ludoris owns (the PresentMon console helper, self-owned test helpers).
+// B3.3: child processes that Ludoris owns (the PresentMon console helper, the Node.js that runs REA, self-owned test
+// helpers).
 //
 // Rules this class enforces and its callers must keep:
 //  * Only helper processes are ever started through OwnedProcess. A game is never launched, and a game process is never
@@ -68,6 +69,9 @@ struct OwnedProcessOptions {
     // When set, the child is started with CreateProcessAsUserW and this primary token (for example a restricted copy of
     // our own token). Not owned; must stay valid for the duration of start().
     HANDLE primaryToken = nullptr;
+    // When set, the child gets exactly these "NAME=value" variables and nothing of ours.
+    std::optional<std::vector<std::wstring>> environment;
+    DWORD priorityClass = 0;                     // for example BELOW_NORMAL_PRIORITY_CLASS; 0 keeps the default
 };
 
 class OwnedProcess {
@@ -104,6 +108,8 @@ public:
     bool waitStderrDrained(std::chrono::milliseconds timeout);
     std::uint64_t stderrBytesDiscarded() const;
     std::uint64_t stderrBytesTotal() const;
+    // The most memory any process of the job has committed so far; 0 if Windows will not say.
+    std::uint64_t peakMemoryBytes() const;
 
 private:
     OwnedProcess() : stderrRing_(kMaxStderrBytes) {}

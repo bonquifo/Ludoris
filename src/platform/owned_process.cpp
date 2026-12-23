@@ -99,6 +99,24 @@ Error winError(ErrorCode code, const std::string& message, DWORD lastError, cons
     return makeError(code, Subsystem::Capture, message, what + " failed with Win32 error " + std::to_string(lastError));
 }
 
+// The block CreateProcess takes: sorted by name without regard to case, each entry and the block end with a null.
+std::wstring environmentBlock(std::vector<std::wstring> variables) {
+    std::sort(variables.begin(), variables.end(), [](const std::wstring& a, const std::wstring& b) {
+        const std::size_t na = a.find(L'=');
+        const std::size_t nb = b.find(L'=');
+        return CompareStringOrdinal(a.data(), static_cast<int>(na == std::wstring::npos ? a.size() : na), b.data(),
+                                    static_cast<int>(nb == std::wstring::npos ? b.size() : nb), TRUE) == CSTR_LESS_THAN;
+    });
+    std::wstring block;
+    for (const auto& v : variables) {
+        block += v;
+        block.push_back(L'\0');
+    }
+    if (variables.empty()) block.push_back(L'\0');
+    block.push_back(L'\0');
+    return block;
+}
+
 struct AttributeList {
     std::vector<unsigned char> storage;
     LPPROC_THREAD_ATTRIBUTE_LIST list = nullptr;
@@ -173,15 +191,18 @@ Result<std::unique_ptr<OwnedProcess>> OwnedProcess::start(const OwnedProcessOpti
     std::wstring commandLine = buildCommandLine(options.executable, options.arguments);
     commandLine.push_back(L'\0');
     const wchar_t* cwd = options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str();
-    const DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT;
+    const DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
+                        CREATE_UNICODE_ENVIRONMENT | options.priorityClass;
+    std::wstring environment = options.environment ? environmentBlock(*options.environment) : std::wstring();
+    void* environmentPointer = options.environment ? environment.data() : nullptr;
     PROCESS_INFORMATION pi{};
     BOOL created = FALSE;
     if (options.primaryToken) {
         created = CreateProcessAsUserW(options.primaryToken, options.executable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, flags,
-                                       nullptr, cwd, &startup.StartupInfo, &pi);
+                                       environmentPointer, cwd, &startup.StartupInfo, &pi);
     } else {
-        created = CreateProcessW(options.executable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, flags, nullptr, cwd,
-                                 &startup.StartupInfo, &pi);
+        created = CreateProcessW(options.executable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, flags,
+                                 environmentPointer, cwd, &startup.StartupInfo, &pi);
     }
     if (!created) {
         const DWORD err = GetLastError();
@@ -300,6 +321,12 @@ Status OwnedProcess::killJob(std::uint32_t exitCodeValue) {
         return winError(ErrorCode::IoError, "The helper's job object could not be terminated.", err, "TerminateJobObject");
     }
     return Ok();
+}
+
+std::uint64_t OwnedProcess::peakMemoryBytes() const {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+    if (!QueryInformationJobObject(job_.get(), JobObjectExtendedLimitInformation, &info, sizeof(info), nullptr)) return 0;
+    return info.PeakProcessMemoryUsed;
 }
 
 std::string OwnedProcess::stderrTail() const {

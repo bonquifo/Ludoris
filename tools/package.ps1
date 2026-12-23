@@ -25,11 +25,31 @@ $files = Get-ChildItem $package -Recurse -File
 $problems = @()
 
 foreach ($required in 'ludoris.exe', 'ludoris-cli.exe', 'platforms\qwindows.dll', 'imageformats\qjpeg.dll', 'vcruntime140.dll',
-                      'collectors\PresentMon\presentmon.lock.json', 'docs\user-guide.md', 'docs\THIRD_PARTY_NOTICES.txt', 'README.txt') {
+                      'collectors\PresentMon\presentmon.lock.json', 'collectors\REA\node.exe', 'collectors\REA\NODE_LICENSE.txt',
+                      'collectors\REA\rea.lock.json', 'collectors\REA\package\scripts\rea.mjs', 'docs\user-guide.md', 'docs\THIRD_PARTY_NOTICES.txt', 'README.txt') {
     if (-not (Test-Path (Join-Path $package $required))) { $problems += "missing $required" }
 }
 foreach ($f in $files | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -match '^(gtest|gmock)' -or $_.Name -match 'test-renderer|_tests\.exe$' }) {
     $problems += "developer file in the package: $($f.Name)"
+}
+
+# REA and Node.js: node.exe as pinned, and exactly the listed REA files, unchanged.
+$reaHome = Join-Path $package 'collectors\REA'
+$reaLock = Get-Content (Join-Path $root 'third_party\rea\rea.lock.json') -Raw | ConvertFrom-Json
+if ((Test-Path "$reaHome\node.exe") -and (Get-FileHash "$reaHome\node.exe" -Algorithm SHA256).Hash.ToLowerInvariant() -cne $reaLock.node.exeSha256) {
+    $problems += 'node.exe does not match rea.lock.json'
+}
+$listed = @{}
+foreach ($line in Get-Content (Join-Path $root 'third_party\rea\files.txt')) {
+    if (-not $line -or $line.StartsWith('#')) { continue }
+    $hash, $relative = $line -split '  ', 2
+    $path = Join-Path "$reaHome\package" $relative.Replace('/', '\')
+    $listed[$path.ToLowerInvariant()] = $true
+    if (-not (Test-Path -LiteralPath $path)) { $problems += "missing REA file $relative" }
+    elseif ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { $problems += "changed REA file $relative" }
+}
+foreach ($f in $files | Where-Object { $_.FullName.StartsWith("$reaHome\package\", [StringComparison]::OrdinalIgnoreCase) }) {
+    if (-not $listed.ContainsKey($f.FullName.ToLowerInvariant())) { $problems += "unlisted file in REA: $($f.Name)" }
 }
 
 # Every imported DLL must be in the package or part of Windows. The Visual C++ runtime does not count as part of Windows.
@@ -52,7 +72,7 @@ foreach ($f in $files) {
     $text = $latin.GetString([IO.File]::ReadAllBytes($f.FullName))
     $wide = $text.Replace("`0", '')
     foreach ($needle in $needles) {
-        # The unmodified upstream collector is checked by its hash, not by content.
+        # The unmodified upstream collectors are checked by their hashes, not by content.
         if ($f.FullName -match '\\collectors\\') { continue }
         if ($text.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
             $wide.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
