@@ -283,7 +283,13 @@ void ReportPage::show(const application::ReportView& view) {
     chartTop->addStretch();
     chartTop->addWidget(makeTag(tr("Milliseconds")));
     chartLayout->addLayout(chartTop);
-    chartLayout->addWidget(new FrameChart(view.chart, view.spikes, view.targetFps, view.seconds), 1);
+    auto* frames = new FrameChart(view.chart, view.spikes, view.targetFps, view.seconds);
+    connect(frames, &FrameChart::picked, this, [this, game = view.game, session = view.session](double seconds) {
+        Destination d = to(Screen::Trace, game, session);
+        d.seconds = seconds;
+        emit navigate(d);
+    });
+    chartLayout->addWidget(frames, 1);
     auto* legend = new QHBoxLayout;
     legend->addWidget(makeLabel(view.targetFps ? tr("Dashed line \xC2\xB7 %1 ms target").arg(1000.0 / *view.targetFps, 0, 'f', 1)
                                                : tr("No frame rate target set"), "note"));

@@ -37,6 +37,9 @@ protected:
 private:
     void fill();
     void chooseArtwork();
+    void locateProgram();
+    void checkProgramFile();
+    void reloadCard();
     void removeGame();
     void addRow(const QString& label, const QString& value);
 
@@ -47,10 +50,12 @@ private:
     QLabel* title_ = nullptr;
     QLabel* executable_ = nullptr;
     QLabel* error_ = nullptr;
+    QLabel* notice_ = nullptr;
     QVBoxLayout* rows_ = nullptr;
     QPushButton* close_ = nullptr;
     QPushButton* report_ = nullptr;
     QPushButton* profile_ = nullptr;
+    QPushButton* locate_ = nullptr;
 };
 
 }  // namespace ludoris::desktop

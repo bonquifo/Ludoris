@@ -17,8 +17,13 @@ public:
                std::optional<double> targetFps, double seconds, QWidget* parent = nullptr);
     QSize minimumSizeHint() const override { return {320, 220}; }
 
+signals:
+    void picked(double seconds);   // a moment was clicked, or Enter pressed (the longest stall)
+
 protected:
     void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     std::vector<application::ChartBucket> buckets_;

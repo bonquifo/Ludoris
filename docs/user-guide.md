@@ -13,6 +13,9 @@
 3. The **game profile** shows what the files say (graphics API, engine, libraries) and what they cannot say.
 4. **My hardware** takes a snapshot of this PC when you ask.
 
+If a game is moved or reinstalled, open it in **My games** and choose **Locate the program…**. Its reports stay with it.
+Removing a game from the library never touches the game's files.
+
 ## Record a session
 1. Open **Capture**. Check the listed warnings.
 2. State the settings the game is running with (**Change test conditions**): resolution, preset, render scale,

@@ -33,12 +33,35 @@ FrameChart::FrameChart(std::vector<application::ChartBucket> buckets, std::vecto
     QString summary = tr("%n stall(s) marked.", nullptr, static_cast<int>(spikes_.size()));
     if (targetFps_) summary += " " + tr("Target %1 milliseconds.").arg(1000.0 / *targetFps_, 0, 'f', 1);
     setAccessibleDescription(summary);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::TabFocus);
+    setToolTip(tr("Click a moment to inspect it in the timeline (Enter opens the longest stall)."));
+}
+
+void FrameChart::mousePressEvent(QMouseEvent* event) {
+    const double width = this->width() - 46 - 18;   // the plot's margins, as painted
+    if (event->button() != Qt::LeftButton || width <= 0 || seconds_ <= 0 || buckets_.empty()) return;
+    emit picked(seconds_ * std::clamp((event->position().x() - 46) / width, 0.0, 1.0));
+}
+
+void FrameChart::keyPressEvent(QKeyEvent* event) {
+    if ((event->key() != Qt::Key_Return && event->key() != Qt::Key_Enter && event->key() != Qt::Key_Space) || buckets_.empty()) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    const auto longest = std::max_element(spikes_.begin(), spikes_.end(), [](const auto& a, const auto& b) { return a.ms < b.ms; });
+    emit picked(longest != spikes_.end() ? longest->seconds : seconds_ / 2);
 }
 
 void FrameChart::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF plot = QRectF(rect()).adjusted(46, 10, -18, -26);
+    if (hasFocus()) {
+        p.setPen(QPen(theme::kLime, 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 6, 6);
+    }
     if (buckets_.empty() || seconds_ <= 0) {
         p.setPen(theme::kSecondary);
         p.drawText(rect(), Qt::AlignCenter, tr("No frames were recorded."));
