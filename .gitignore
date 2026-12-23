@@ -21,3 +21,6 @@ CMakeUserPresets.json
 # Scratch
 /tmp/
 *.log
+
+# vcpkg binary cache: compiled third-party packages (they embed local build paths); never committed
+/external/vcpkg-binary-cache/

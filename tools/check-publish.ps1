@@ -19,6 +19,10 @@ $files = & git ls-files --cached --others --exclude-standard
 $skipExt = '\.(png|pdf|exe|dll|lib|pdb|zip|ico|bin)$'
 $bigHtml = 'docs/handoff/docs/ludoris/ui/Ludoris\.html$'
 $hits = @()
+# Compiled or archived files are never published: they can carry local paths that a text scan cannot see.
+foreach ($f in $files) {
+    if ($f -match '\.(exe|dll|lib|pdb|obj|zip|7z|nupkg|msi)$') { $hits += "${f}: binary or archive file" }
+}
 foreach ($f in $files) {
     if ($f -match $skipExt) { continue }
     if (-not (Test-Path $f)) { continue }
@@ -36,7 +40,7 @@ foreach ($f in $files) {
     }
 }
 if ($hits.Count -gt 0) {
-    Write-Host 'Personal-data patterns found; fix before pushing:' -ForegroundColor Red
+    Write-Host 'Files or patterns that must not be published were found; fix before pushing:' -ForegroundColor Red
     $hits | Select-Object -First 50 | ForEach-Object { Write-Host "  $_" }
     exit 1
 }
