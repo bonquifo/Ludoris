@@ -17,8 +17,8 @@ Living record. Updated after every work package with commands run and actual res
   docs/validation/ui-validation.md.
 - 2026-12-23: fixed while checking it: "frames received" counted timing samples (about three per frame), which also
   understated the lost-frame share. It now counts frames.
-- 2026-12-23: the user asked for REA to read a game's code structure and for plain-language summaries from a local AI
-  model. Deviations D-8 and D-9. **Planned, not started:** docs/plan/GAME_ANALYSIS_PLAN.md.
+- 2026-12-23: the user asked for REA, included in the main download, to read a game's code structure (deviation D-8), and
+  decided against any AI model: Ludoris writes the explanations. **Planned, not started:** docs/plan/GAME_ANALYSIS_PLAN.md.
 
 ## Phases
 | Phase | Status |
@@ -82,11 +82,10 @@ Living record. Updated after every work package with commands run and actual res
 | Work package | Status |
 |---|---|
 | WP1 make "Deeper analysis" usable | not started |
-| WP2 REA add-on and runner | not started |
+| WP2 ship REA, and its runner | not started |
 | WP3 results into evidence | not started |
-| WP4 app and command line | not started |
-| WP5 plain-language summary | not started |
-| WP6 documents, package, release check | not started |
+| WP4 explanations, app and command line | not started |
+| WP5 documents, package, release check | not started |
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.

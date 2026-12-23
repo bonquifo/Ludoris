@@ -5,7 +5,7 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 ## Where things are
 - **Spec (authoritative):** [docs/handoff/CLAUDE.md](docs/handoff/CLAUDE.md) and `docs\handoff\docs\ludoris\*.md`. This is a hash-verified verbatim copy of the original handoff. Never edit it.
 - **Execution plan:** [docs/plan/MASTER_PLAN.md](docs/plan/MASTER_PLAN.md). Follow its phases (B0 → B5 → G1 → U1 → U2 → R1) and work packages in order. All are complete.
-- **Current work:** [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (game code structure with REA, local AI summaries, "Deeper analysis" fixes). Do WP1 to WP6 in order.
+- **Current work:** [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (game code structure with REA, plain-word explanations, "Deeper analysis" fixes). Do WP1 to WP5 in order.
 - **Living status:** `IMPLEMENTATION_STATUS.md`. Read it first in every session, and update it after every work package with commands and actual results.
 - **Validation evidence:** `docs\validation\`.
 
@@ -16,9 +16,8 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
   - Fakes live only in `tests\`, behind interfaces.
   - `tools\check-placeholders.ps1` must pass.
 - **Runtime behavior:**
-  - No AI/ML, LLM, network or cloud at runtime, except as set out in GAME_ANALYSIS_PLAN.md: optional summaries from a
-    model on this PC through Ollama on 127.0.0.1, never used for findings (user decision 2026-12-23).
-  - From REA, only the two file-reading commands named in that plan (user decision 2026-12-23).
+  - No AI/ML, LLM, network or cloud at runtime.
+  - From REA, only the two file-reading commands named in GAME_ANALYSIS_PLAN.md (user decision 2026-12-23).
   - Monitor only after an explicit arm, or while the player has turned on "Watch for game launches" (off by default;
     user decision 2026-12-23).
   - No injection, hooks, debugger, game memory reads, focus stealing, input or screen recording, kernel drivers or anti-cheat bypass.
