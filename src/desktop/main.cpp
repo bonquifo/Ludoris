@@ -2,6 +2,7 @@
 // monitors nothing.
 #include "app_controller.h"
 #include "capture_controller.h"
+#include "library_page.h"
 #include "main_window.h"
 #include "theme.h"
 
@@ -10,6 +11,7 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyle>
+#include <QTimer>
 
 #ifdef LUDORIS_DEV_TOOLS
 #include "dev/lifecycle.h"
@@ -38,6 +40,9 @@ int main(int argc, char* argv[]) {
     parser.addHelpOption();
     const QCommandLineOption dataDir(QStringLiteral("data-dir"), QStringLiteral("Use this data folder."), QStringLiteral("dir"));
     parser.addOption(dataDir);
+    const QCommandLineOption smoke(QStringLiteral("smoke"),
+                                   QStringLiteral("Open the window, load the library and exit (package check; needs --data-dir)."));
+    parser.addOption(smoke);
 #ifdef LUDORIS_DEV_TOOLS
     const QCommandLineOption shots(QStringLiteral("dev-screenshots"),
                                    QStringLiteral("Render each screen to PNG without showing a window (developer builds)."),
@@ -57,6 +62,10 @@ int main(int argc, char* argv[]) {
     parser.process(app);
 
     const std::filesystem::path root(parser.value(dataDir).toStdWString());
+    if (parser.isSet(smoke) && root.empty()) {
+        qCritical("--smoke needs --data-dir, so it never touches real player data.");
+        return 2;
+    }
 #ifdef LUDORIS_DEV_TOOLS
     if ((parser.isSet(shots) || parser.isSet(lifecycle)) && root.empty()) {
         qCritical("The developer drivers need --data-dir, so real player data is never used.");
@@ -79,6 +88,11 @@ int main(int argc, char* argv[]) {
         return desktop::dev::runLifecycle(app, window, capture, parser.value(lifecycle), parser.value(recordSeconds).toInt(),
                                           parser.isSet(closeInstead));
 #endif
+    if (parser.isSet(smoke)) {   // exit code 0: shown and loaded; 1: the library failed; 3: it never finished
+        QObject::connect(&window.library(), &desktop::LibraryPage::loaded, &app,
+                         [&window] { QCoreApplication::exit(window.library().failedToLoad() ? 1 : 0); });
+        QTimer::singleShot(30000, &app, [] { QCoreApplication::exit(3); });
+    }
     window.show();
     return app.exec();
 }

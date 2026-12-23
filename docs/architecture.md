@@ -1,0 +1,47 @@
+# Architecture
+
+C++20, MSVC, CMake with vcpkg. One process (the app or the command line) plus PresentMon as a child process during a
+capture. No service, driver, network access or AI/ML at run time.
+
+## Modules (`src\`, each a static library `ludoris_<name>`)
+
+| Module | Responsibility |
+| --- | --- |
+| `domain` | Plain data types, `Result<T>`, the metric registry, test conditions. No Windows code. |
+| `platform` | Thin Windows helpers: paths and text, hashing, ids, clock, registry autostart. |
+| `storage` | SQLite (WAL) behind one locked connection, migrations, profiles, preferences, data-folder ownership, redaction. |
+| `inventory` | Read-only hardware and capability probing (DXGI, SMBIOS, NVML, storage, trust checks). |
+| `inspection` | Read-only PE and folder inspection; optional offline Ghidra analysis of a build you authorize. |
+| `capture` | `CaptureService`: waits for the chosen program, records frames (PresentMon), sensors and optional ETW detail, spools to disk, finalizes into the store. Never launches or touches the target. |
+| `analysis` | Frame metrics, hitches, sensor windows, diagnostic rules, comparison, prediction, report export, external-log cross-check. |
+| `application` | View models for each screen. No Qt, so they are unit tested directly. |
+| `cli` | `ludoris-cli.exe` over the services. |
+| `desktop` | `ludoris.exe` (Qt 6 Widgets). Draws view models; calls services on one worker thread; never runs SQL, parses CSV or calls vendor code. |
+
+The backend (everything except `application` and `desktop`) was built and gated first; a CMake check fails the build if
+a backend target links Qt when the desktop is off.
+
+## Capture, end to end
+1. The player arms: preflight (read-only checks), hardware snapshot, session row, staging directory.
+2. The service watches for the program (by file identity), then binds to that process.
+3. Frame and sensor records are spooled to disk on a session clock; status is published at most four times a second.
+4. On stop, game exit or a limit, providers stop and the spool is finalized into the database in one transaction.
+5. After a crash, `reconcileStaging` marks or recovers what was left.
+
+States: idle, preflight, armed, recording, stopping, finalizing, then completed, canceled, discarded, failed or
+interrupted.
+
+## Data
+`%LOCALAPPDATA%\Ludoris` (or `--data-dir`): `db`, `sessions` (staging and committed), `artwork`, `cache`, `logs`, `tmp`,
+`exports`. Deletion goes only through paths proven to be inside that folder. Missing values are stored as null with a
+status, never as zero.
+
+## Desktop
+`AppController` (store, hardware service, worker pool) and `CaptureController` (the single capture, its waiter thread)
+outlive `MainWindow`. Screens derive from `Page` and ask for navigation with a `Destination`; `MainWindow::go` is the
+only place that switches screens. `Tray` shows the capture state and never opens by itself.
+
+## Tests
+CTest labels per module; fakes exist only under `tests\`, behind the provider and probe interfaces. Real-capture tests
+use `ludoris-test-renderer.exe`, a small Direct3D 11 program with known timing. Scripts: `tools\test.ps1`, `e2e.ps1`,
+`overhead.ps1`, `ui-lifecycle.ps1`, `package.ps1`, `smoke.ps1`.

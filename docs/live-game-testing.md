@@ -1,0 +1,29 @@
+# Testing Ludoris with your own games
+
+Ludoris has only ever recorded its own test renderer. Your games are the first real test.
+
+## Before you start
+- Ludoris does not inject into games, hook them, read their memory or draw over them. It reads Windows frame-timing
+  events through PresentMon and hardware counters from Windows and the NVIDIA driver. It has **not** been tried with any
+  anti-cheat system; for online or anti-cheat protected games, decide for yourself, and start with single-player games.
+- Check that `ludoris-cli.exe doctor` runs and that the capture screen does not show limited mode.
+
+## Suggested order
+1. A single-player Direct3D 12 or Direct3D 11 game, borderless window, 3 to 5 minutes.
+2. The same route again (same settings). The two reports should be close; how far apart they are is your noise level.
+3. Lower only the render scale and run the route again. Open the retest comparison.
+4. A Vulkan game, if you have one; an exclusive-fullscreen game; a game with frame generation switched on.
+
+## What to check
+- Did the capture find the game without help? (A launcher that starts another program needs the real program chosen.)
+- Is the average frame rate close to the game's own counter or the NVIDIA overlay? Small differences are normal; note
+  large ones. You can also record a FrameView or PresentMon log at the same time and run
+  `ludoris-cli sessions crosscheck <session id> --external <log.csv>`.
+- Any stutter, focus change, window or sound from Ludoris while playing?
+- Did the report and findings make sense?
+
+## Reporting back
+In **Sessions**, export the recording as JSON (leave "Include file paths in exports" off). The export removes paths and
+your user and computer names; still read it before sharing. Note the game, what you saw, and what you expected.
+
+A log that helps with problems: `ludoris-cli.exe capture preflight --game <id>` (ids from `ludoris-cli.exe games list`).

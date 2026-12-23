@@ -67,6 +67,10 @@ if(LUDORIS_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
+if(LUDORIS_BUILD_DESKTOP AND NOT LUDORIS_DEV_TOOLS AND NOT LUDORIS_ASAN)
+  include(cmake/package.cmake)
+endif()
+
 # ---- Proof that the backend has no Qt dependency ----------------------------------------------------------------
 function(ludoris_collect_link_closure target out_var)
   set(visited "")

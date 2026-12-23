@@ -58,3 +58,4 @@ Commands are filled in during B0. Keep this section accurate.
 - End-to-end: `powershell -File tools\e2e.ps1`
 - UI capture lifecycle: `powershell -File tools\ui-lifecycle.ps1` (add `-CloseWhileRecording`; needs the `x64-desktop-dev` build)
 - Overhead: `powershell -File tools\overhead.ps1`
+- Package: `powershell -File tools\package.ps1` (ZIP under `out\package\`), then `powershell -File tools\smoke.ps1`

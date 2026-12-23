@@ -32,6 +32,7 @@ public:
     void setLayoutName(const QString& name);
     void setSearch(const QString& text);
     void setFilter(GameFilter filter);
+    bool failedToLoad() const;       // the library could not be read
     int shownGames() const;
 
 signals:

@@ -1,0 +1,19 @@
+Ludoris 0.1.0 (portable, unsigned)
+
+Ludoris records how a PC game you start yourself performs, and explains what held it back, using only measurements
+made on your PC. Nothing is uploaded and nothing about your game, driver or Windows settings is changed.
+
+Start:   ludoris.exe
+Guide:   docs\user-guide.md          Command line: docs\cli.md
+Limits:  docs\LIMITATIONS.md         Testing your games: docs\live-game-testing.md
+Licences: docs\THIRD_PARTY_NOTICES.txt
+
+Before the first recording
+  - Windows 11 x64 with an NVIDIA graphics card and a current driver.
+  - Your Windows account needs to be in the "Performance Log Users" group (then sign out and in). Without it Ludoris
+    cannot read frame timing and says so.
+
+The package is not code-signed, so Windows SmartScreen may warn when you first run it.
+
+Your data is stored in %LOCALAPPDATA%\Ludoris. To uninstall, turn "Start with Windows" off if you turned it on, delete
+this folder, and delete %LOCALAPPDATA%\Ludoris if you want the recordings gone too.

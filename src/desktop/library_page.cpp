@@ -256,6 +256,8 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
     page->addLayout(footer);
 }
 
+bool LibraryPage::failedToLoad() const { return stack_->currentWidget() == failed_; }
+
 bool LibraryPage::eventFilter(QObject* watched, QEvent* event) {
     if ((watched == grid_ || watched == list_) && event->type() == QEvent::KeyPress) {
         const auto key = static_cast<QKeyEvent*>(event)->key();
