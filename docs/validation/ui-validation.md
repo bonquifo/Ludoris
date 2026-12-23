@@ -89,6 +89,12 @@ therefore end the event loop with `exit()`.
 
 The command-line end-to-end run (`tools\e2e.ps1`) passed again with the same build of the services.
 
+Added after the runs above (2026-12-23):
+- The session report's frame chart opens the timeline at the clicked moment (Enter opens the longest stall). The report
+  screen and the accessibility pass were re-rendered; the click itself was not exercised.
+- The game drawer checks the saved program file when opened. With the file moved, it showed "File missing" and "Locate
+  the program…" (screenshot checked). The file picker step was not exercised; the relocate service has unit tests.
+
 Not done:
 - A paired frame-time overhead measurement with the interface open: `tools\overhead.ps1` needs the display on, and the
   monitor was off for this session. The command-line measurement in `overhead.md` uses the same capture service.
