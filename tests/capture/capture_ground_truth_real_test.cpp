@@ -257,6 +257,7 @@ TEST(CaptureGroundTruthRealTest, StoredFramesMatchTheRenderersOwnGroundTruth) {
     request.armTimeoutSeconds = 30;
     request.recordLimitSeconds = 12;
     request.scopes.hardwareCounters = false;   // only the frame provider is under test
+    request.retainRaw = true;                  // PresentMon's own rows, kept beside the build when this test fails
     const auto armStart = std::chrono::steady_clock::now();
     auto armed = svc.arm(request);
     ASSERT_TRUE(armed.ok()) << armed.error().userMessage << " | " << armed.error().technicalDetail;
@@ -432,4 +433,14 @@ TEST(CaptureGroundTruthRealTest, StoredFramesMatchTheRenderersOwnGroundTruth) {
               << " vs truth " << truthFps << "; stalls checked " << stallsChecked << "; window " << ticksToMs(firstQpc - rendererStartQpc, freq) / 1000.0
               << " s .. " << ticksToMs(lastQpc - rendererStartQpc, freq) / 1000.0 << " s after renderer start\n"
               << "[  RESULT ] provider_stopped: " << stopEvent.dump() << "\n";
+
+    if (::testing::Test::HasFailure()) {   // the temporary folder goes away with the test, so the evidence is copied out
+        const auto kept = std::filesystem::current_path() / ("ground-truth-failure-" + sessionId.toString());
+        std::error_code ignored;
+        std::filesystem::create_directories(kept, ignored);
+        std::filesystem::copy(truthCsv, kept, ignored);
+        std::filesystem::copy(store->root().dir(Dir::SessionsCommitted) / sessionId.toString(), kept,
+                              std::filesystem::copy_options::recursive, ignored);
+        std::cout << "[  RESULT ] raw PresentMon rows and ground truth kept in " << pathToUtf8(kept) << "\n";
+    }
 }
