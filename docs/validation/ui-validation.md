@@ -95,6 +95,19 @@ Added after the runs above (2026-12-23):
 - The game drawer checks the saved program file when opened. With the file moved, it showed "File missing" and "Locate
   the program…" (screenshot checked). The file picker step was not exercised; the relocate service has unit tests.
 
+Watch for game launches (2026-12-23), `tools\ui-lifecycle.ps1 -Watch` against the test renderer:
+- Nothing was armed and no window was created on screen. 156 outside samples: never foreground, no visible window.
+- The recording started by itself (18.4 s of a 20 s renderer run were recorded), ended with `target_exit`, and nothing
+  else started in the 20 s after. A second `ludoris.exe --background` exited with code 0.
+- Not exercised: the sign-in start itself, a second start that brings the window forward (the signal has a unit test),
+  and a game that was updated (the inspection and the watcher have unit tests, not a run through the interface).
+
+Found while adding it, and fixed:
+- **No on/off setting in Preferences was ever saved.** The window wrote text where the store requires a boolean, and
+  the error was ignored. Affected: all seven switches. Regression test: `Settings.EveryOnOffSettingSurvivesReopeningTheStore`.
+- **A game updated after it was added could not be recorded again,** even after inspecting it, because the profile kept
+  the old file's identity. Regression tests in `InspectionServiceTest`.
+
 Not done:
 - A paired frame-time overhead measurement with the interface open: `tools\overhead.ps1` needs the display on, and the
   monitor was off for this session. The command-line measurement in `overhead.md` uses the same capture service.

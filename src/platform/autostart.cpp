@@ -10,7 +10,7 @@ namespace {
 
 constexpr const wchar_t* kValue = L"Ludoris";
 
-std::wstring command(const std::filesystem::path& program) { return L"\"" + program.wstring() + L"\""; }
+std::wstring command(const std::filesystem::path& program) { return L"\"" + program.wstring() + L"\" --background"; }
 
 }  // namespace
 

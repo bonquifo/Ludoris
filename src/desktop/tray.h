@@ -27,6 +27,9 @@ public:
     // The panel for the current state, without showing it (used to render it in developer screenshots).
     QFrame* makePanel();
 
+    // While watching for game launches the idle tray says so, and says why the last automatic recording did not start.
+    void setWatching(bool watching, const QString& problem);
+
 signals:
     void openRequested();
     void reviewRequested();       // "Stop & review"
@@ -42,6 +45,8 @@ private:
     QPointer<QFrame> panel_;
     QPointer<QLabel> elapsed_;
     CaptureController::Phase shown_ = CaptureController::Phase::Idle;
+    bool watching_ = false;
+    QString problem_;
 };
 
 }  // namespace ludoris::desktop

@@ -55,6 +55,10 @@ session. Measuring it needs an elevated run, which has not been done. The same a
 a normal user: nothing beyond the lightweight capture, recorded as denied.
 
 ## Idle
+With "Watch for game launches" on (added later on 2026-12-23), the desktop app used 0.62 % of one core while only
+watching (one 20 s sample, `tools\ui-lifecycle.ps1 -Watch`). With the setting off, which is the default, its timer does
+not run.
+
 `ludoris-cli doctor --idle-check` reports no active capture. Ludoris has no background service; watcher and sampler
 threads exist only inside an armed capture.
 

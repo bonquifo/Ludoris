@@ -23,7 +23,9 @@ What this version cannot do, or has not been shown to do.
 - Board-level GPU sensors (power, temperature, clocks) describe the whole card, not only the game.
 - The memory channel mode cannot be verified, so it is shown as unknown.
 - Launchers are not followed: choose the game's own program, not the launcher.
-- Ludoris does not watch for games starting. It records only after you arm a capture.
+- "Watch for game launches" is off by default. When on, recording starts a few seconds after the game, covers one
+  recording per launch up to the time limit, states no test conditions, and needs Ludoris running in the tray.
+- Ludoris draws no on-screen overlay or live frame-rate counter.
 - Estimates come only from measured or imported runs. There is no specification-based frame rate for unseen hardware.
 - Game settings are what you type in; Ludoris does not read or write them.
 - NVIDIA graphics only for capture. Windows 11 x64 only.

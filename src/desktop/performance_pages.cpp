@@ -189,7 +189,7 @@ void HistoryPage::exportSession(const SessionId& session) {
     const auto format = path.endsWith(".json", Qt::CaseInsensitive) ? analysis::ExportFormat::Json
                         : path.endsWith(".csv", Qt::CaseInsensitive) ? analysis::ExportFormat::Csv
                                                                      : analysis::ExportFormat::Html;
-    const bool includePaths = controller_.preference("privacy.include_paths_in_exports", "false") == "true";
+    const bool includePaths = controller_.flag("privacy.include_paths_in_exports");
     setStatus(tr("Exporting\xE2\x80\xA6"));
     AppController* c = &controller_;
     controller_.run(

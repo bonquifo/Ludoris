@@ -60,7 +60,8 @@ nlohmann::json idleCheck(const CliContext& ctx) {
     }
     out["activeCaptureSessions"] = active;
     out["captureActive"] = active > 0;
-    out["note"] = "Ludoris has no background service; watcher and sampler threads exist only inside an armed capture.";
+    out["note"] = "Ludoris has no background service; watcher and sampler threads exist only inside an armed capture. "
+                      "The desktop app checks for game launches only while its watch setting is on.";
     return out;
 }
 }  // namespace

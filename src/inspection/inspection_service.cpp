@@ -7,6 +7,7 @@
 #include "../platform/uuid_gen.h"
 #include "../storage/maintenance.h"
 #include "../storage/preferences.h"
+#include "../storage/profile_service.h"
 #include "../storage/repositories.h"
 #include "byte_source.h"
 #include "pe_parser.h"
@@ -519,7 +520,12 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
             build = *match;
             if (!build.fileVersion && (vi.fileVersion || vi.fixedFileVersion)) build.fileVersion = vi.fileVersion ? vi.fileVersion : vi.fixedFileVersion;
             build.inspectionRevision += 1;
-            LUDORIS_CHECK(db.exec("UPDATE game_builds SET inspection_revision = inspection_revision + 1 WHERE id = '" + build.id.toString() + "';"));
+            // This is the build on disk now: it becomes the latest one, with the file time it has now.
+            build.modifiedUtc = UtcMicros(filetimeToUnixMicros(before.value().lastWriteFiletime));
+            LUDORIS_TRY(current, db.prepare("UPDATE game_builds SET inspection_revision = inspection_revision + 1, modified_utc = ?, "
+                                            "created_utc = ? WHERE id = ?;"));
+            current.value().bind(1, build.modifiedUtc.value).bind(2, result.record.startedUtc.value).bind(3, build.id.toString());
+            LUDORIS_CHECK(current.value().run());
         } else {
             build.id = newId<BuildTag>();
             build.inspectionRevision = 1;
@@ -549,6 +555,13 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
         }
         for (const auto& e : result.evidence) LUDORIS_CHECK(insertEvidence(db, result.record.id, e));
         LUDORIS_CHECK(tx.value().commit());
+    }
+    // An update or reinstall puts a different file at the saved path. The player asked for that path to be inspected, so
+    // the profile follows it; until then capture refuses it as changed.
+    if (!options.pathOverride && pe && game.profile.selectedFileId && *game.profile.selectedFileId != before.value().idString()) {
+        storage::ProfileService profiles(store_);
+        LUDORIS_TRY(moved, profiles.relocate(gameId, exe, false, stop));
+        (void)moved;
     }
     return result;   // a non-PE file is recorded as status=failed; facts explain why
 }

@@ -123,6 +123,7 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(boolPref("background.minimize_during_capture", "background", true, "Minimize Ludoris while recording"));
         v.push_back(boolPref("background.pause_analysis_during_play", "background", true, "Do not analyze while a game is being recorded"));
         v.push_back(boolPref("background.run_after_close", "background", false, "Keep running in the background after the window closes"));
+        v.push_back(boolPref("background.watch_for_games", "background", false, "Record games from the library when they start"));
         v.push_back(nullableStringPref("hardware.selected_adapter", "hardware", 128, "Preferred graphics adapter key (none = automatic)"));
         v.push_back(nullableStringPref("deep.ghidra_path", "deep", 1024, "Ghidra installation folder for deep analysis (none = not configured)"));
         return v;

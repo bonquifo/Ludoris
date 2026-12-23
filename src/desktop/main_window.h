@@ -34,6 +34,8 @@ class LibraryPage;
 class ProfilePage;
 class StructurePage;
 
+class AutoCapture;
+
 class MainWindow : public QWidget {
     Q_OBJECT
 public:
@@ -75,6 +77,9 @@ private:
     void loadGraphicsName();
     void connectPage(Page* page);
     void updateCaptureState();
+    void setWatching(bool on);
+    // Closing the window keeps Ludoris in the tray (asked for directly, or because it is watching for games).
+    bool staysInTray();
     void finishCapture(const SessionId& session, const GameId& game);
     // Stop & save, discard, keep running or stay: asked before anything would end a capture.
     void confirmEndCapture();
@@ -83,6 +88,7 @@ private:
     AppController& controller_;
     CaptureController& capture_;
     std::unique_ptr<Tray> tray_;
+    AutoCapture* watch_ = nullptr;
     CapturePage* capturePage_ = nullptr;
     HistoryPage* history_ = nullptr;
     ReportPage* report_ = nullptr;

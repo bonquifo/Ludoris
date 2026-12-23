@@ -65,7 +65,7 @@ With the window-based app recording, `ludoris.exe` itself used 0.2 to 0.5 % of o
 ## Deviations from the specification (MASTER_PLAN §3.3)
 | Id | Deviation |
 |---|---|
-| D-1 | "Watch for game launches" is shown disabled: Ludoris records only after you arm a capture |
+| D-1 | Changed by the owner: "Watch for game launches" now works (off by default) and records without arming |
 | D-2 | Launchers are not followed; choose the game's own program |
 | D-3 | Shader and pipeline compile stalls are always reported as unavailable |
 | D-4 | No clean virtual machine test; the smoke test uses a freshly unpacked ZIP instead |

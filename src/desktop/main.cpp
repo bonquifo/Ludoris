@@ -4,6 +4,7 @@
 #include "capture_controller.h"
 #include "library_page.h"
 #include "main_window.h"
+#include "platform/single_instance.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -11,7 +12,9 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyle>
+#include <QSystemTrayIcon>
 #include <QTimer>
+#include <QWinEventNotifier>
 
 #ifdef LUDORIS_DEV_TOOLS
 #include "dev/lifecycle.h"
@@ -43,6 +46,9 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption smoke(QStringLiteral("smoke"),
                                    QStringLiteral("Open the window, load the library and exit (package check; needs --data-dir)."));
     parser.addOption(smoke);
+    const QCommandLineOption background(QStringLiteral("background"),
+                                        QStringLiteral("Started at sign-in: stay in the tray while watching for games."));
+    parser.addOption(background);
 #ifdef LUDORIS_DEV_TOOLS
     const QCommandLineOption shots(QStringLiteral("dev-screenshots"),
                                    QStringLiteral("Render each screen to PNG without showing a window (developer builds)."),
@@ -58,6 +64,9 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption closeInstead(QStringLiteral("dev-close-while-recording"),
                                           QStringLiteral("End that recording by closing the window."));
     parser.addOption(closeInstead);
+    const QCommandLineOption watching(QStringLiteral("dev-watch"),
+                                      QStringLiteral("That recording is started by watching for the game, with no window."));
+    parser.addOption(watching);
 #endif
     parser.process(app);
 
@@ -77,6 +86,12 @@ int main(int argc, char* argv[]) {
         QMessageBox::critical(nullptr, QStringLiteral("Ludoris"), QString::fromStdString(store.error().userMessage));
         return 1;
     }
+    // One window per data folder: a second start brings the running one forward.
+    const auto instance = SingleInstance::claim(store.value()->root().root().wstring());
+    if (!instance.first()) {
+        if (!parser.isSet(background)) instance.askToShow();
+        return 0;
+    }
     desktop::AppController controller(std::move(store.value()));
     desktop::CaptureController capture(controller);
     desktop::MainWindow window(controller, capture);
@@ -86,13 +101,17 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(shots)) return desktop::dev::renderScreenshots(app, window, parser.value(shots));
     if (parser.isSet(lifecycle))
         return desktop::dev::runLifecycle(app, window, capture, parser.value(lifecycle), parser.value(recordSeconds).toInt(),
-                                          parser.isSet(closeInstead));
+                                          parser.isSet(closeInstead), parser.isSet(watching));
 #endif
     if (parser.isSet(smoke)) {   // exit code 0: shown and loaded; 1: the library failed; 3: it never finished
         QObject::connect(&window.library(), &desktop::LibraryPage::loaded, &app,
                          [&window] { QCoreApplication::exit(window.library().failedToLoad() ? 1 : 0); });
         QTimer::singleShot(30000, &app, [] { QCoreApplication::exit(3); });
     }
-    window.show();
+    QWinEventNotifier asked(instance.showRequested());
+    QObject::connect(&asked, &QWinEventNotifier::activated, &window, [&window] { window.reveal(); });
+    const bool startHidden = parser.isSet(background) && controller.flag("background.watch_for_games") &&
+                             QSystemTrayIcon::isSystemTrayAvailable();
+    if (!startHidden) window.show();
     return app.exec();
 }

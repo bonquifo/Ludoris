@@ -1,6 +1,7 @@
 #pragma once
 // "Start with Windows": one value in the current user's Run key, written only when the player turns the setting on and
-// removed when they turn it off. No elevation, no service, no scheduled task.
+// removed when they turn it off. No elevation, no service, no scheduled task. The value passes --background, so a
+// sign-in start can stay in the tray.
 #include "../domain/result.h"
 
 #include <filesystem>

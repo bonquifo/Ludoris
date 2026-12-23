@@ -28,6 +28,10 @@ TEST(Autostart, AddsAndRemovesOnlyItsOwnValue) {
     EXPECT_FALSE(startsWithWindows(program, key.path.c_str()));
     ASSERT_TRUE(setStartWithWindows(true, program, key.path.c_str()).ok());
     EXPECT_TRUE(startsWithWindows(program, key.path.c_str()));
+    wchar_t value[512]{};
+    DWORD bytes = sizeof value;
+    ASSERT_EQ(RegGetValueW(HKEY_CURRENT_USER, key.path.c_str(), L"Ludoris", RRF_RT_REG_SZ, nullptr, value, &bytes), ERROR_SUCCESS);
+    EXPECT_STREQ(value, L"\"C:\\Program Folder\\ludoris.exe\" --background");
     EXPECT_FALSE(startsWithWindows(L"C:\\Elsewhere\\ludoris.exe", key.path.c_str()));
     ASSERT_TRUE(setStartWithWindows(false, program, key.path.c_str()).ok());
     EXPECT_FALSE(startsWithWindows(program, key.path.c_str()));

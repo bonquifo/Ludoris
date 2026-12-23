@@ -11,6 +11,9 @@ public:
     PreferencesPage(AppController& controller, CaptureController& capture, QWidget* parent = nullptr);
     void open();
 
+signals:
+    void watchChanged(bool on);
+
 private:
     void showUsage();
     void deleteRecordings();

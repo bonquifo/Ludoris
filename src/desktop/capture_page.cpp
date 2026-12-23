@@ -117,7 +117,7 @@ void CapturePage::open(const std::optional<GameId>& game, const std::optional<Te
             setStatus(loaded.error);
             if (!loaded.view) return;
             setup_ = std::move(loaded.view);
-            setup_->minimize = controller_.preference("background.minimize_during_capture", "true") == "true";
+            setup_->minimize = controller_.flag("background.minimize_during_capture");
             check();
         });
 }

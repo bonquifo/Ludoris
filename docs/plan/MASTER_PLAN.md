@@ -186,7 +186,7 @@ This plan makes the spec concrete. It does not relax the spec. Where the two dis
 
 | # | Deviation | Reason |
 |---|---|---|
-| D-1 | The Preferences toggle **"Watch for game launches"** is shown **disabled**, with the explanation: "Ludoris records only after you arm a capture." | A non-negotiable rule says "Monitor only after an explicit arm/record request". An idle watcher conflicts with it. Disabling with a reason is the spec's sanctioned state for a control. |
+| D-1 | **Superseded by user decision 2026-12-23:** "Watch for game launches" works. It is off by default; when on, a library game is recorded as it starts. | The user asked for it to activate with the game, like the NVIDIA overlay. This replaces "Monitor only after an explicit arm/record request" for players who turn it on. No overlay is drawn. |
 | D-2 | No game/launcher relationship following in v1. Only the selected executable's verified identity is matched. | The spec allows following a launcher only "if verified". There is no supported, verifiable mechanism without process-tree heuristics. Users select the actual game executable. |
 | D-3 | **D08 (shader/pipeline compile stall)** always evaluates to `unavailable`, with the reason "no supported external provider for pipeline-creation events". | The spec requires verified provider events. A static d3d12 import or a CPU spike is explicitly not enough. |
 | D-4 | Release testing on a clean VM is not possible. Smoke tests run from a freshly extracted ZIP in a new temp dir with a fresh `--data-dir`. | The host is Windows 11 Home, which has no Sandbox or Hyper-V. |

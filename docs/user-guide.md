@@ -26,6 +26,21 @@ Removing a game from the library never touches the game's files.
 5. Quit the game, or click the tray icon and choose **Stop & review**. A recording also stops at its time limit
    (30 minutes).
 
+### Record automatically
+Turn on **Preferences → Watch for game launches** (off by default) and games in your library are recorded as they start,
+with nothing to arm. Turn on **Start with Windows** too if it should work from sign-in.
+
+- Ludoris stays in the system tray, also after you close its window. **Quit** from the tray icon ends it.
+- It checks the running programs every 2 seconds. Recording begins a few seconds after the game, so the very start of a
+  launch is missed. It records each launch once, ends when the game exits or at the time limit (30 minutes), and does
+  not restart if you stop it.
+- No window appears and nothing is drawn over the game.
+- Only games whose program path was saved are watched. Choose the game's own program, not its launcher.
+- A game that was updated is inspected again as it starts, which reads its files once.
+- Automatic recordings have no test conditions, so the settings are unknown. For comparisons and estimates, arm the
+  capture yourself and state them.
+- Recordings add up: roughly 160 MiB per hour of play at 190 frames per second, more at higher frame rates.
+
 "Detailed CPU and I/O tracing" adds per-process file and disk evidence and has its own overhead; use it for short
 follow-up runs. Per-thread CPU evidence additionally needs Ludoris itself to be started elevated.
 

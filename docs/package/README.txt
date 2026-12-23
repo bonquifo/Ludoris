@@ -13,6 +13,9 @@ Before the first recording
   - Your Windows account needs to be in the "Performance Log Users" group (then sign out and in). Without it Ludoris
     cannot read frame timing and says so.
 
+To record automatically, turn on Preferences -> "Watch for game launches" (off by default). Ludoris then waits in the
+system tray and records a game from your library when it starts. It draws nothing over the game.
+
 The package is not code-signed, so Windows SmartScreen may warn when you first run it.
 
 Your data is stored in %LOCALAPPDATA%\Ludoris. To uninstall, turn "Start with Windows" off if you turned it on, delete

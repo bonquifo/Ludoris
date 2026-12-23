@@ -37,6 +37,9 @@ public:
     // A stored preference as text, or `fallback`. Cheap; used while building the window.
     std::string preference(const std::string& key, const std::string& fallback);
     void setPreference(const std::string& key, const std::string& value);
+    // On/off settings, which the store keeps as booleans.
+    bool flag(const std::string& key);
+    void setFlag(const std::string& key, bool on);
 
 private:
     std::unique_ptr<storage::Store> store_;

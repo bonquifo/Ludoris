@@ -55,7 +55,7 @@ struct Run {
 }  // namespace
 
 int runLifecycle(QApplication& app, MainWindow& window, CaptureController& capture, const QString& outputDirectory, int recordSeconds,
-                 bool closeInstead) {
+                 bool closeInstead, bool watch) {
     if (!QDir().mkpath(outputDirectory)) return 1;
     const QDir out(outputDirectory);
     const auto mark = [out](const QString& name) {
@@ -88,6 +88,11 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
         switch (run->step) {
             case 0: {   // let the library load, then open the capture screen
                 if (run->since.elapsed() < 2000) return;
+                if (watch) {   // nothing to arm: the script may start the game
+                    mark("armed");
+                    next(3);
+                    return;
+                }
                 Destination d;
                 d.screen = Screen::Capture;
                 window.go(d);
@@ -114,7 +119,7 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
             case 3:
                 if (capture.phase() == Phase::Recording) {
                     mark("recording");
-                    next(4);
+                    next(watch ? 20 : 4);
                     run->process = processCpu();
                     run->ui = threadCpu();
                 } else if (run->since.elapsed() > 90000) {
@@ -163,6 +168,31 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
                 stop->click();
                 return;
             }
+            case 20: {   // watching: the game's exit has to end the recording
+                ++run->samples;
+                if (window.isVisible()) ++run->visibleSamples;
+                if (capture.phase() != Phase::Idle) {
+                    if (run->since.elapsed() > (recordSeconds + 90) * 1000LL) finish(QStringLiteral("the recording did not end"));
+                    return;
+                }
+                const double wall = static_cast<double>(run->since.elapsed()) / 1000.0;
+                run->result["recordingSeconds"] = wall;
+                run->result["processCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / wall;
+                run->result["uiThreadCpuPercentOfOneCore"] = 100.0 * (threadCpu() - run->ui) / wall;
+                run->process = processCpu();
+                next(21);
+                return;
+            }
+            case 21: {   // still watching, game gone: the idle cost, and that nothing else starts
+                if (window.isVisible()) ++run->visibleSamples;
+                if (capture.phase() != Phase::Idle) return finish(QStringLiteral("a second recording started"));
+                if (run->since.elapsed() < 20000) return;
+                run->result["watchingCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
+                run->result["windowVisibleSamples"] = run->visibleSamples;
+                run->result["samples"] = run->samples;
+                finish({});
+                return;
+            }
             case 5:
                 if (capture.phase() == Phase::Idle && window.isVisible()) next(6);
                 else if (run->since.elapsed() > 60000) finish(QStringLiteral("the report did not open"));
@@ -176,7 +206,7 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
             default: return;
         }
     });
-    window.show();
+    if (!watch) window.show();
     timer.start(250);
     return app.exec();
 }

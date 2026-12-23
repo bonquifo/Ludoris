@@ -10,6 +10,8 @@ Living record. Updated after every work package with commands run and actual res
 - Installer deferred until the user reviews the finished product. R1 ships a portable ZIP.
 - The user tests live games personally. Claude never launches or captures a real game.
 - Spec deviations D-1 to D-6 (MASTER_PLAN §3.3) presented; no objection raised.
+- 2026-12-23: the user asked for recording to start with the game, like the NVIDIA overlay. "Watch for game launches"
+  works (off by default), replacing D-1.
 
 ## Phases
 | Phase | Status |

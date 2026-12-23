@@ -83,6 +83,43 @@ struct Env {
     }
 };
 
+// A game update replaces the program: the same path holds a different file. Inspecting again is how the profile follows it.
+TEST(InspectionServiceTest, InspectingAnUpdatedProgramMovesTheProfileToTheNewFile) {
+    Env env;
+    const auto exe = env.games / L"Up" / L"up.exe";
+    writeBytes(exe, gamePe(1).build());
+    const auto id = env.addGame(exe);
+    ASSERT_TRUE(env.service->inspect(id, {}).ok());
+    std::filesystem::rename(exe, env.games / L"Up" / L"up.previous");   // kept, so the new file cannot reuse its id
+    writeBytes(exe, gamePe(2).build());
+    ASSERT_EQ(env.profiles->validate(id).value().status, FileCheck::Changed);
+
+    ASSERT_TRUE(env.service->inspect(id, {}).ok());
+    EXPECT_EQ(env.profiles->validate(id).value().status, FileCheck::Available);
+}
+
+// Reinstalling a version seen before: the content matches an earlier build, the file on disk is new.
+TEST(InspectionServiceTest, ReturningToAnEarlierVersionIsNotLeftMarkedAsChanged) {
+    Env env;
+    const auto exe = env.games / L"Back" / L"back.exe";
+    writeBytes(exe, gamePe(1).build());
+    const auto id = env.addGame(exe);
+    const auto first = env.service->inspect(id, {});
+    ASSERT_TRUE(first.ok());
+    int moved = 0;
+    const auto replaceWith = [&](std::uint32_t salt) {
+        std::filesystem::rename(exe, env.games / L"Back" / (L"back." + std::to_wstring(moved++)));
+        writeBytes(exe, gamePe(salt).build());
+        std::filesystem::last_write_time(exe, std::filesystem::file_time_type::clock::now() + std::chrono::hours(moved));
+    };
+    for (const std::uint32_t salt : {2u, 1u, 1u}) {   // updated, rolled back, reinstalled
+        replaceWith(salt);
+        ASSERT_TRUE(env.service->inspect(id, {}).ok());
+        EXPECT_EQ(env.profiles->validate(id).value().status, FileCheck::Available) << "version " << salt;
+    }
+    EXPECT_EQ(env.service->latest(id).value()->build.id, first.value().build.id) << "the same content is the same build";
+}
+
 TEST(InspectionServiceTest, InspectsAndPersistsEvidenceWithProvenance) {
     Env env;
     const auto exe = env.games / L"Space" / L"space.exe";

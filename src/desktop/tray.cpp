@@ -43,9 +43,9 @@ QIcon stateIcon(CaptureController::Phase phase) {
 
 namespace {
 
-QString stateName(CaptureController::Phase phase) {
+QString stateName(CaptureController::Phase phase, bool watching) {
     switch (phase) {
-        case CaptureController::Phase::Idle: return QObject::tr("Capture off");
+        case CaptureController::Phase::Idle: return watching ? QObject::tr("Watching for games") : QObject::tr("Capture off");
         case CaptureController::Phase::Starting: return QObject::tr("Arming");
         case CaptureController::Phase::Armed: return QObject::tr("Waiting for the game");
         case CaptureController::Phase::Recording: return QObject::tr("Recording");
@@ -66,7 +66,7 @@ Tray::Tray(CaptureController& capture, QObject* parent) : QObject(parent), captu
     });
     connect(&capture_, &CaptureController::changed, this, &Tray::refresh);
     icon_.setIcon(stateIcon(capture_.phase()));
-    icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(capture_.phase())));
+    icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(capture_.phase(), watching_)));
     icon_.show();
 }
 
@@ -76,11 +76,18 @@ void Tray::refresh() {
     if (capture_.phase() != shown_) {
         shown_ = capture_.phase();
         icon_.setIcon(stateIcon(shown_));
-        icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(shown_)));
+        icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(shown_, watching_)));
         if (panel_) panel_->close();   // its buttons belong to the state it was opened in
     } else if (elapsed_) {
         elapsed_->setText(qs(application::clock(static_cast<double>(capture_.status().elapsed.value) / 1e9)));
     }
+}
+
+void Tray::setWatching(bool watching, const QString& problem) {
+    if (watching_ == watching && problem_ == problem) return;
+    watching_ = watching;
+    problem_ = problem;
+    icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(capture_.phase(), watching_)));
 }
 
 QFrame* Tray::makePanel() {
@@ -100,7 +107,7 @@ QFrame* Tray::makePanel() {
     top->addWidget(makeLabel(QStringLiteral("Ludoris"), "h2"));
     top->addStretch();
     const bool recording = phase == CaptureController::Phase::Recording;
-    top->addWidget(makeTag(stateName(phase), recording ? "good" : ""));
+    top->addWidget(makeTag(stateName(phase, watching_), recording ? "good" : ""));
     layout->addLayout(top);
     layout->addWidget(makeRule());
 
@@ -119,7 +126,10 @@ QFrame* Tray::makePanel() {
                                                            : tr("Stops at %1").arg(length), "note"));
         layout->addWidget(makeRule());
     } else {
-        layout->addWidget(makeLabel(tr("Nothing is being recorded or watched."), "secondary", true));
+        layout->addWidget(makeLabel(watching_ ? tr("Recording starts when a game in your library runs.")
+                                              : tr("Nothing is being recorded or watched."), "secondary", true));
+        if (watching_ && !problem_.isEmpty())
+            layout->addWidget(makeLabel(tr("The last automatic recording did not start: %1").arg(problem_), "note", true));
     }
 
     auto* buttons = new QHBoxLayout;

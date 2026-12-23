@@ -2,13 +2,16 @@
 # ludoris.exe (developer build) arms from its capture screen and stops from its tray panel; this script starts the
 # renderer and watches from outside: Ludoris must never be the foreground window and must show no window while recording.
 # -CloseWhileRecording checks the other way out: closing the window asks first, saves the recording and ends Ludoris.
+# -Watch turns on "Watch for game launches" instead: nothing is armed, no window may appear at any time, the recording
+# starts when the renderer runs, ends when it exits and does not start again; a second start of Ludoris just leaves.
 # Needs real capture rights, an NVIDIA GPU and an unlocked desktop. All data goes under .data\ui-lifecycle-<utc>\.
 [CmdletBinding()]
 param(
     [string]$Preset = 'x64-desktop-dev',
     [int]$RecordSeconds = 20,
     [int]$GpuLoad = 40000,
-    [switch]$CloseWhileRecording    # end the recording with the window's close button and "Stop & save" instead
+    [switch]$CloseWhileRecording,   # end the recording with the window's close button and "Stop & save" instead
+    [switch]$Watch                  # let Ludoris start the recording by itself
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -49,10 +52,16 @@ New-Item -ItemType Directory -Force $work, $out | Out-Null
 $added = & $cli --data-dir $data games add $renderer --title 'Test renderer' --consent-save-path
 Assert-That ($LASTEXITCODE -eq 0) "could not add the renderer: $added"
 
+if ($Watch) {
+    $set = & $cli --data-dir $data prefs set background.watch_for_games true
+    Assert-That ($LASTEXITCODE -eq 0) "could not turn watching on: $set"
+}
+
 $started = @()
 try {
     $appArgs = @('--data-dir', "`"$data`"", '--dev-lifecycle', "`"$out`"", '--dev-record-seconds', $RecordSeconds)
     if ($CloseWhileRecording) { $appArgs += '--dev-close-while-recording' }
+    if ($Watch) { $appArgs += '--dev-watch' }
     $ui = Start-Process -FilePath $app -PassThru -ArgumentList $appArgs
     $null = $ui.Handle
     $started += $ui
@@ -62,7 +71,14 @@ try {
         Assert-That ((Get-Date) -lt $deadline) 'the interface did not arm in time'
         Start-Sleep -Milliseconds 200
     }
-    $duration = $RecordSeconds + 25
+    if ($Watch) {
+        $second = Start-Process -FilePath $app -PassThru -ArgumentList @('--data-dir', "`"$data`"", '--background')
+        $null = $second.Handle
+        $started += $second
+        Assert-That ($second.WaitForExit(20000)) 'a second start did not leave'
+        Assert-That ($second.ExitCode -eq 0) "the second start exited with $($second.ExitCode)"
+    }
+    $duration = if ($Watch) { $RecordSeconds } else { $RecordSeconds + 25 }
     $game = Start-Process -FilePath $renderer -PassThru -ArgumentList @('--duration-s', $duration, '--adapter-vendor', 'nvidia',
         '--width', '1280', '--height', '720', '--seed', '1', '--gpu-load', $GpuLoad) `
         -RedirectStandardOutput (Join-Path $work 'renderer.json') -RedirectStandardError (Join-Path $work 'renderer.stderr.txt')
@@ -74,8 +90,8 @@ try {
     while (-not $ui.HasExited) {
         Assert-That ((Get-Date) -lt $deadline) 'the interface did not finish in time'
         # While recording only: after "Stop & review" the window is meant to come back.
-        if (-not $CloseWhileRecording -and (Test-Path (Join-Path $out 'recording')) -and
-            -not (Test-Path (Join-Path $out 'tray-recording.png'))) {
+        if ($Watch -or (-not $CloseWhileRecording -and (Test-Path (Join-Path $out 'recording')) -and
+            -not (Test-Path (Join-Path $out 'tray-recording.png')))) {
             $samples++
             if ([Windows]::ForegroundProcess() -eq $ui.Id) { $foreground++ }
             if ([Windows]::VisibleWindows($ui.Id) -gt 0) { $visible++ }
@@ -84,7 +100,7 @@ try {
     }
     $result = Get-Content (Join-Path $out 'result.json') -Raw | ConvertFrom-Json
     Assert-That ($ui.ExitCode -eq 0) "ludoris exit code $($ui.ExitCode): $($result.error)"
-    Assert-That ($result.hiddenOnArm) 'the window did not go to the tray when armed'
+    if (-not $Watch) { Assert-That ($result.hiddenOnArm) 'the window did not go to the tray when armed' }
     $gameId = ($added | ConvertFrom-Json).data.profile.id
     $sessions = (& $cli --data-dir $data sessions list --game $gameId | ConvertFrom-Json).data
     if ($CloseWhileRecording) {
@@ -95,6 +111,20 @@ try {
         return
     }
     Assert-That ($result.windowVisibleSamples -eq 0) 'the window was shown while recording'
+    if ($Watch) {
+        Assert-That ($samples -gt 20) "only $samples outside samples"
+        Assert-That ($foreground -eq 0) "Ludoris was the foreground window in $foreground of $samples samples"
+        Assert-That ($visible -eq 0) "Ludoris had a visible window in $visible of $samples samples"
+        Assert-That ($sessions.items.Count -eq 1) "expected one recording, got $($sessions.items.Count)"
+        Assert-That ($sessions.items[0].state -eq 'completed') "the session is $($sessions.items[0].state)"
+        Write-Host "UI watch passed: recorded by itself, ended with the game, showed no window."
+        Write-Host ("  {0} frames, {1:N1} s after detection, stop reason {2}; {3} outside samples" -f `
+            $sessions.items[0].framesReceived, $result.recordingSeconds, $sessions.items[0].stopReason, $samples)
+        Write-Host ("  ludoris.exe CPU {0:N2} % of one core while recording, {1:N2} % while only watching" -f `
+            $result.processCpuPercentOfOneCore, $result.watchingCpuPercentOfOneCore)
+        Write-Host "  results: .data\ui-lifecycle-$stamp\out"
+        return
+    }
     Assert-That ($samples -gt 20) "only $samples outside samples"
     Assert-That ($foreground -eq 0) "Ludoris was the foreground window in $foreground of $samples samples"
     Assert-That ($visible -eq 0) "Ludoris had a visible window in $visible of $samples samples"

@@ -1,5 +1,7 @@
 #include "app_controller.h"
 
+#include "application/settings.h"
+
 #include "storage/preferences.h"
 
 namespace ludoris::desktop {
@@ -26,6 +28,13 @@ void AppController::setPreference(const std::string& key, const std::string& val
     storage::PreferenceService preferences(*store_);
     // A preference that cannot be saved only means the choice is not remembered next time.
     (void)preferences.set(key, nlohmann::json(value));
+}
+
+bool AppController::flag(const std::string& key) { return application::flag(*store_, key); }
+
+void AppController::setFlag(const std::string& key, bool on) {
+    // As with other preferences, a failed write only means the choice is not remembered.
+    (void)application::setFlag(*store_, key, on);
 }
 
 }  // namespace ludoris::desktop

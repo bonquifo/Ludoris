@@ -14,7 +14,10 @@ Ludoris has only ever recorded its own test renderer. Your games are the first r
 3. Lower only the render scale and run the route again. Open the retest comparison.
 4. A Vulkan game, if you have one; an exclusive-fullscreen game; a game with frame generation switched on.
 
+Then try automatic recording: turn on **Preferences → Watch for game launches**, close the window and start a game.
+
 ## What to check
+- With watching on: did the recording start without you doing anything, and stop when you quit the game?
 - Did the capture find the game without help? (A launcher that starts another program needs the real program chosen.)
 - Is the average frame rate close to the game's own counter or the NVIDIA overlay? Small differences are normal; note
   large ones. You can also record a FrameView or PresentMon log at the same time and run

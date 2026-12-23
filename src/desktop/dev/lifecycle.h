@@ -16,7 +16,9 @@ namespace ludoris::desktop::dev {
 // Writes armed, recording (marker files), tray-recording.png, report.png and result.json into `outputDirectory`.
 // With `closeInstead` the recording is ended by closing the window and choosing "Stop & save" (close-dialog.png), after
 // which Ludoris must exit by itself.
+// With `watch` (the "Watch for game launches" setting is already on) nothing is clicked and no window is shown: the
+// recording has to start when the game runs, end when it exits, and not start again.
 int runLifecycle(QApplication& app, MainWindow& window, CaptureController& capture, const QString& outputDirectory, int seconds,
-                 bool closeInstead);
+                 bool closeInstead, bool watch);
 
 }  // namespace ludoris::desktop::dev

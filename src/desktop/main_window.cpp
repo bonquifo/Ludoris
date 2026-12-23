@@ -8,6 +8,7 @@
 #include "performance_pages.h"
 #include "preferences_page.h"
 #include "tray.h"
+#include "auto_capture.h"
 #include "drawer.h"
 #include "hardware_page.h"
 #include "library_page.h"
@@ -151,6 +152,9 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     connect(&capture_, &CaptureController::ended, this, [this] {
         if (quitWhenSaved_) QCoreApplication::exit(0);
     });
+    watch_ = new AutoCapture(controller_, capture_, this);
+    connect(preferences_, &PreferencesPage::watchChanged, this, &MainWindow::setWatching);
+    connect(&capture_, &CaptureController::changed, this, [this] { tray_->setWatching(watch_->enabled(), watch_->problem()); });
     // Leftovers of an earlier run: cut-off captures are reconciled and temporary recordings removed.
     AppController* c = &controller_;
     controller_.run(
@@ -158,7 +162,11 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
             (void)capture::reconcileStaging(c->store());
             return application::removeTemporary(c->store());
         },
-        [this](Result<int>) { library_->reload(); });
+        [this](Result<int>) {
+            library_->reload();
+            // Watching starts after that, so it never meets the leftovers of an earlier capture.
+            setWatching(controller_.flag("background.watch_for_games"));
+        });
 
     // Never larger than the screen: at 150 % a 1920 x 1080 display offers only 1280 x 680 to a window.
     const QRect available = screen()->availableGeometry();
@@ -434,22 +442,34 @@ void MainWindow::reveal() {
     }
 }
 
+void MainWindow::setWatching(bool on) {
+    watch_->setEnabled(on);
+    tray_->setWatching(on, watch_->problem());
+    captureText_->clear();   // the footer's idle text depends on it
+    updateCaptureState();
+}
+
+bool MainWindow::staysInTray() {
+    return controller_.flag("background.run_after_close") || controller_.flag("background.watch_for_games");
+}
+
 void MainWindow::updateCaptureState() {
     using Phase = CaptureController::Phase;
     const Phase phase = capture_.phase();
     const QString text = phase == Phase::Recording ? tr("Recording") : phase == Phase::Armed ? tr("Waiting for game")
-                         : phase == Phase::Starting ? tr("Arming") : phase == Phase::Finishing ? tr("Saving") : tr("Capture off");
+                         : phase == Phase::Starting ? tr("Arming") : phase == Phase::Finishing ? tr("Saving")
+                         : watch_ && watch_->enabled() ? tr("Watching for games") : tr("Capture off");
     const QColor dot = phase == Phase::Recording ? theme::kLime : phase == Phase::Armed || phase == Phase::Starting ? theme::kBlue
                        : phase == Phase::Finishing ? theme::kViolet : theme::kSecondary;
     if (captureText_->text() == text) return;
     captureText_->setText(text);
     captureDot_->setStyleSheet(QStringLiteral("color:%1;").arg(dot.name()));
     // Out of the way while the player plays; the tray icon stays.
-    if (phase == Phase::Armed && controller_.preference("background.minimize_during_capture", "true") == "true") hide();
+    if (phase == Phase::Armed && controller_.flag("background.minimize_during_capture")) hide();
 }
 
 void MainWindow::finishCapture(const SessionId& session, const GameId& game) {
-    if (controller_.preference("privacy.save_summaries", "true") != "true")
+    if (!controller_.flag("privacy.save_summaries"))
         (void)application::markTemporary(controller_.store(), session);
     chooseGame(game);
     session_ = session;
@@ -501,9 +521,9 @@ void MainWindow::quit() {
 void MainWindow::closeEvent(QCloseEvent* event) {
     event->ignore();
     if (capture_.active()) {
-        if (controller_.preference("background.run_after_close", "false") == "true") hide();
+        if (staysInTray()) hide();
         else confirmEndCapture();
-    } else if (controller_.preference("background.run_after_close", "false") == "true") {
+    } else if (staysInTray()) {
         hide();
     } else {
         quit();

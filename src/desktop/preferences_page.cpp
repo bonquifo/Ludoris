@@ -55,12 +55,9 @@ void PreferencesPage::open() {
     Destination library;
     addAction(tr("Return to library") + QStringLiteral("  \u2192"), "link", {}, library);
 
-    const auto stored = [this](const char* key, bool fallback) {
-        return controller_.preference(key, fallback ? "true" : "false") == "true";
-    };
+    const auto stored = [this](const char* key) { return controller_.flag(key); };
     const auto bind = [this](ToggleSwitch* toggle, const char* key) {
-        connect(toggle, &ToggleSwitch::toggled, this,
-                [this, key](bool on) { controller_.setPreference(key, on ? "true" : "false"); });
+        connect(toggle, &ToggleSwitch::toggled, this, [this, key](bool on) { controller_.setFlag(key, on); });
     };
 
     auto* columns = new QHBoxLayout;
@@ -68,7 +65,7 @@ void PreferencesPage::open() {
     auto* behaviour = makePanel();
     auto* left = panelLayout(behaviour);
     left->addWidget(makeLabel(tr("Background behavior"), "h2"));
-    auto* startup = row(left, tr("Start with Windows"), tr("Open Ludoris when you sign in."),
+    auto* startup = row(left, tr("Start with Windows"), tr("Open Ludoris when you sign in, in the tray while watching."),
                         startsWithWindows(program()));
     connect(startup, &ToggleSwitch::toggled, this, [this, startup](bool on) {
         if (const auto status = setStartWithWindows(on, program()); !status) {
@@ -77,17 +74,22 @@ void PreferencesPage::open() {
             startup->setChecked(!on);
             return;
         }
-        controller_.setPreference("background.start_with_windows", on ? "true" : "false");
+        controller_.setFlag("background.start_with_windows", on);
     });
-    auto* watch = row(left, tr("Watch for game launches"), tr("Not offered: Ludoris records only after you arm a capture."), false);
-    watch->setEnabled(false);
-    bind(row(left, tr("Minimize during capture"), tr("Keep controls in the system tray."), stored("background.minimize_during_capture", true)),
+    auto* watch = row(left, tr("Watch for game launches"),
+                      tr("Record library games as they start. Ludoris stays in the tray and checks running programs every 2 seconds."),
+                      stored("background.watch_for_games"));
+    connect(watch, &ToggleSwitch::toggled, this, [this](bool on) {
+        controller_.setFlag("background.watch_for_games", on);
+        emit watchChanged(on);
+    });
+    bind(row(left, tr("Minimize during capture"), tr("Keep controls in the system tray."), stored("background.minimize_during_capture")),
          "background.minimize_during_capture");
     bind(row(left, tr("Pause file analysis during play"), tr("Defer heavy work until the game closes."),
-             stored("background.pause_analysis_during_play", true)),
+             stored("background.pause_analysis_during_play")),
          "background.pause_analysis_during_play");
     bind(row(left, tr("Run in background after closing"), tr("Keep Ludoris active when the window closes."),
-             stored("background.run_after_close", false)),
+             stored("background.run_after_close")),
          "background.run_after_close");
     left->addStretch();
     columns->addWidget(behaviour, 1);
@@ -101,12 +103,12 @@ void PreferencesPage::open() {
     right->addLayout(top);
     bind(row(right, tr("Save session summaries"),
              tr("Keep results on this PC. When off, new recordings are deleted when Ludoris closes."),
-             stored("privacy.save_summaries", true)),
+             stored("privacy.save_summaries")),
          "privacy.save_summaries");
-    bind(row(right, tr("Keep raw traces"), tr("Raw data may include paths and process names."), stored("capture.retain_raw", false)),
+    bind(row(right, tr("Keep raw traces"), tr("Raw data may include paths and process names."), stored("capture.retain_raw")),
          "capture.retain_raw");
     bind(row(right, tr("Include file paths in exports"), tr("Off by default for shared reports."),
-             stored("privacy.include_paths_in_exports", false)),
+             stored("privacy.include_paths_in_exports")),
          "privacy.include_paths_in_exports");
 
     right->addWidget(makeLabel(tr("Capture safeguards"), "h3"));

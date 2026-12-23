@@ -43,7 +43,7 @@ Result<CaptureRequest> captureRequest(storage::Store& store, inventory::Hardware
     const CaptureLimits limits = captureLimits(store);
     request.sampleIntervalMs = limits.sampleIntervalMs;
     request.recordLimitSeconds = limits.recordLimitSeconds;
-    request.armTimeoutSeconds = limits.armTimeoutSeconds;
+    request.armTimeoutSeconds = choices.armTimeoutSeconds.value_or(limits.armTimeoutSeconds);
     request.maxSpoolBytes = limits.maxSpoolBytes;
     request.retainRaw = limits.retainRaw;
     request.scopes.hardwareCounters = choices.hardwareCounters;

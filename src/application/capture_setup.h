@@ -4,6 +4,7 @@
 #include "../inventory/hardware_service.h"
 #include "../storage/store.h"
 
+#include <optional>
 #include <string>
 
 namespace ludoris::application {
@@ -15,6 +16,7 @@ struct CaptureChoices {
     bool detailedTrace = false;
     bool acceptedDisclosure = false;    // of the system-wide listening a detailed trace needs
     bool stopOnExit = true;
+    std::optional<int> armTimeoutSeconds;   // instead of the saved limit: a game already seen running is not waited for long
 };
 
 struct CaptureLimits {
