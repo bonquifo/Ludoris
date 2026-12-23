@@ -28,13 +28,19 @@
     {
       "name": "x64-release-desktop", "inherits": "x64-release", "displayName": "x64 Release + Qt desktop (post-G1)",
       "cacheVariables": { "VCPKG_MANIFEST_FEATURES": "tests;desktop", "LUDORIS_BUILD_DESKTOP": "ON" }
+    },
+    {
+      "name": "x64-desktop-dev", "inherits": "x64-release-desktop",
+      "displayName": "x64 Release + Qt desktop with the developer screenshot harness (never packaged)",
+      "cacheVariables": { "LUDORIS_DEV_TOOLS": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "x64-debug", "configurePreset": "x64-debug" },
     { "name": "x64-release", "configurePreset": "x64-release" },
     { "name": "x64-asan", "configurePreset": "x64-asan" },
-    { "name": "x64-release-desktop", "configurePreset": "x64-release-desktop" }
+    { "name": "x64-release-desktop", "configurePreset": "x64-release-desktop" },
+    { "name": "x64-desktop-dev", "configurePreset": "x64-desktop-dev" }
   ],
   "testPresets": [
     { "name": "x64-debug", "configurePreset": "x64-debug", "output": { "outputOnFailure": true } },

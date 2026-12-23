@@ -30,6 +30,8 @@ Record every tool installed on this machine here with version, source and date.
 ## Reproducing the build
 ```
 powershell -File tools\bootstrap.ps1            # vcpkg checkout at the pin + PresentMon 2.6.1 (hash-verified)
+# Desktop presets only: vcpkg also builds Qt 6.12.1 (qtbase with widgets, png, jpeg; qtsvg) on first configure.
+# The binary cache it leaves in external\vcpkg-binary-cache\ is local only and ignored by git.
 powershell -File tools\build.ps1 -Preset x64-release
 powershell -File tools\test.ps1 -Preset x64-release -Suite fast
 ```

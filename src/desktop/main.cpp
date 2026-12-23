@@ -1,0 +1,66 @@
+// ludoris.exe: the desktop shell over the backend services. It launches no game and, until the player arms a capture,
+// monitors nothing.
+#include "app_controller.h"
+#include "main_window.h"
+#include "theme.h"
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QMessageBox>
+#include <QPalette>
+#include <QStyle>
+
+#ifdef LUDORIS_DEV_TOOLS
+#include "dev/screenshots.h"
+#endif
+
+int main(int argc, char* argv[]) {
+    using namespace ludoris;
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("Ludoris"));
+    app.setStyle(QStringLiteral("Fusion"));
+    QPalette palette = app.palette();
+    palette.setColor(QPalette::Window, desktop::theme::kBg);
+    palette.setColor(QPalette::Base, desktop::theme::kPanel);
+    palette.setColor(QPalette::Button, desktop::theme::kPanel);
+    palette.setColor(QPalette::Text, desktop::theme::kText);
+    palette.setColor(QPalette::WindowText, desktop::theme::kText);
+    palette.setColor(QPalette::ButtonText, desktop::theme::kText);
+    palette.setColor(QPalette::PlaceholderText, QColor(0x9a, 0xa4, 0xad));
+    palette.setColor(QPalette::Highlight, QColor(0x34, 0x3e, 0x30));
+    app.setPalette(palette);
+    app.setStyleSheet(desktop::theme::styleSheet());
+    app.setFont(desktop::theme::font(15));
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    const QCommandLineOption dataDir(QStringLiteral("data-dir"), QStringLiteral("Use this data folder."), QStringLiteral("dir"));
+    parser.addOption(dataDir);
+#ifdef LUDORIS_DEV_TOOLS
+    const QCommandLineOption shots(QStringLiteral("dev-screenshots"),
+                                   QStringLiteral("Render each screen to PNG without showing a window (developer builds)."),
+                                   QStringLiteral("outdir"));
+    parser.addOption(shots);
+#endif
+    parser.process(app);
+
+    const std::filesystem::path root(parser.value(dataDir).toStdWString());
+#ifdef LUDORIS_DEV_TOOLS
+    if (parser.isSet(shots) && root.empty()) {
+        qCritical("--dev-screenshots needs --data-dir, so real player data is never rendered.");
+        return 2;
+    }
+#endif
+    auto store = storage::Store::open(root);
+    if (!store) {
+        QMessageBox::critical(nullptr, QStringLiteral("Ludoris"), QString::fromStdString(store.error().userMessage));
+        return 1;
+    }
+    desktop::AppController controller(std::move(store.value()));
+    desktop::MainWindow window(controller);
+#ifdef LUDORIS_DEV_TOOLS
+    if (parser.isSet(shots)) return desktop::dev::renderScreenshots(app, window, parser.value(shots));
+#endif
+    window.show();
+    return app.exec();
+}

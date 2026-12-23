@@ -1,0 +1,89 @@
+#pragma once
+// "Game profile" (file inspection, screen 04) and "Structure and evidence" (screen 16).
+#include "app_controller.h"
+#include "application/game_profile.h"
+
+#include <QWidget>
+
+#include <optional>
+#include <stop_token>
+
+class QButtonGroup;
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QStackedWidget;
+class QVBoxLayout;
+
+namespace ludoris::desktop {
+
+class ProfilePage : public QWidget {
+    Q_OBJECT
+public:
+    ProfilePage(AppController& controller, QWidget* parent = nullptr);
+    ~ProfilePage() override;
+
+    void setGame(const std::optional<GameId>& game);
+    void reload();
+
+signals:
+    void loaded(const ludoris::application::GameProfileView& view);
+    void structureRequested();
+    void libraryRequested();
+    void libraryChanged();
+
+private:
+    void show(const application::GameProfileView& view);
+    void inspect(bool deep);
+    void askDeepAnalysis();
+    void updateActions();
+
+    AppController& controller_;
+    std::optional<GameId> game_;
+    std::optional<application::GameProfileView> view_;
+    bool busy_ = false;
+    std::stop_source operation_;
+    quint64 generation_ = 0;
+
+    QStackedWidget* stack_ = nullptr;
+    QWidget* noGame_ = nullptr;
+    QWidget* content_ = nullptr;
+    QLabel* subtitle_ = nullptr;
+    QLabel* status_ = nullptr;
+    QPushButton* inspect_ = nullptr;
+    QPushButton* deep_ = nullptr;
+    QLabel* deepReason_ = nullptr;
+    QVBoxLayout* rows_ = nullptr;
+    QPushButton* structure_ = nullptr;
+    QWidget* graphicsCard_ = nullptr;
+    QLabel* graphicsTitle_ = nullptr;
+    QLabel* graphicsModules_ = nullptr;
+};
+
+class StructurePage : public QWidget {
+    Q_OBJECT
+public:
+    explicit StructurePage(QWidget* parent = nullptr);
+
+    void show(const application::GameProfileView& view);
+    void select(int area);
+
+signals:
+    void backRequested();
+
+private:
+    void showArea(int index);
+
+    std::optional<application::GameProfileView> view_;
+    QLabel* subtitle_ = nullptr;
+    QLabel* coverage_ = nullptr;
+    QVBoxLayout* list_ = nullptr;
+    QButtonGroup* group_ = nullptr;
+    QLabel* eyebrow_ = nullptr;
+    QLabel* heading_ = nullptr;
+    QLabel* explain_ = nullptr;
+    QPlainTextEdit* references_ = nullptr;
+    QLabel* conclusion_ = nullptr;
+};
+
+}  // namespace ludoris::desktop

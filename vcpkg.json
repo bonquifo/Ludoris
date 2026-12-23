@@ -17,7 +17,7 @@
     "desktop": {
       "description": "Qt 6 Widgets desktop shell (only after backend gate G1)",
       "dependencies": [
-        { "name": "qtbase", "default-features": false, "features": [ "widgets", "png" ] },
+        { "name": "qtbase", "default-features": false, "features": [ "widgets", "png", "jpeg" ] },
         "qtsvg"
       ]
     }

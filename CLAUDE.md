@@ -53,6 +53,7 @@ Commands are filled in during B0. Keep this section accurate.
 - Environment: `powershell -File tools\dev-env.ps1`
 - Bootstrap dependencies: `powershell -File tools\bootstrap.ps1`
 - Build: `powershell -File tools\build.ps1 -Preset x64-debug` (also `x64-release`, `x64-asan`)
+- Desktop: `powershell -File tools\build.ps1 -Preset x64-release-desktop` (`x64-desktop-dev` adds the screenshot harness: `ludoris.exe --data-dir <dir> --dev-screenshots <outdir>`; never packaged)
 - Test: `powershell -File tools\test.ps1 -Preset x64-debug -Suite fast|real|all`
 - End-to-end: `powershell -File tools\e2e.ps1`
 - Overhead: `powershell -File tools\overhead.ps1`

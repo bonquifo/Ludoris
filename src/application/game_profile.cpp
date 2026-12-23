@@ -1,0 +1,232 @@
+#include "game_profile.h"
+
+#include "../inspection/inspection_service.h"
+#include "../inspection/rules.h"
+#include "format.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+namespace ludoris::application {
+
+const char* certaintyText(Certainty certainty) {
+    switch (certainty) {
+        case Certainty::Detected: return "Detected";
+        case Certainty::Possible: return "Possible";
+        case Certainty::Unknown: return "Unknown";
+    }
+    return "Unknown";
+}
+
+namespace {
+
+struct Area {
+    const char* key;
+    const char* icon;
+    const char* title;
+    std::vector<EvidenceArea> areas;
+    const char* noneFound;
+    const char* cannotShow;
+};
+
+const std::vector<Area>& areas() {
+    static const std::vector<Area> list{
+        {"rendering", "layers", "Rendering", {EvidenceArea::GraphicsApi}, "No graphics API reference found",
+         "Which API is used during play, and how hard it drives the graphics card, needs a recording."},
+        {"memory", "ram", "Memory allocation", {EvidenceArea::MemoryApi}, "No memory API reference found",
+         "Imports alone cannot reveal a custom pool, an allocation rate or a leak."},
+        {"streaming", "folder", "Asset streaming", {EvidenceArea::FileIoApi}, "No file I/O reference found",
+         "Read sizes, latency and streaming stalls are not visible in the files."},
+        {"threads", "chip", "Thread scheduling", {EvidenceArea::ThreadApi}, "Worker roles unresolved",
+         "How many threads run, and where they wait, needs a trace."},
+        {"sync", "trace", "Synchronization", {EvidenceArea::SyncApi}, "No wait operation reference found",
+         "Contention and time spent waiting need a trace."},
+        {"engine", "pc", "Engine", {EvidenceArea::Engine}, "No engine evidence found",
+         "Finding no engine marker is not evidence that the game has none."},
+        {"features", "scan", "Upscaling and latency",
+         {EvidenceArea::Upscaler, EvidenceArea::FrameGeneration, EvidenceArea::LowLatency},
+         "No upscaling or latency library found",
+         "Whether a feature is switched on depends on the game\xE2\x80\x99s settings."},
+        {"protection", "shield", "Anti-cheat and protection", {EvidenceArea::AntiCheat, EvidenceArea::Protection},
+         "No anti-cheat or protector marker found",
+         "Ludoris never works around protection. If it blocks a recording, that is reported as unavailable."},
+    };
+    return list;
+}
+
+std::map<std::string, std::string> ruleLabels() {
+    std::map<std::string, std::string> labels;
+    for (const auto& rule : inspection::embeddedRuleSet().rules) labels[rule.ruleId] = rule.label;
+    return labels;
+}
+
+std::string join(const std::vector<std::string>& values, const char* separator) {
+    std::string out;
+    for (const auto& value : values) out += (out.empty() ? "" : separator) + value;
+    return out;
+}
+
+CodeArea makeCodeArea(const Area& area, const std::vector<InspectionEvidence>& evidence,
+                        const std::map<std::string, std::string>& labels) {
+    constexpr std::size_t kMaxItems = 40;
+    CodeArea s;
+    s.key = area.key;
+    s.icon = area.icon;
+    s.title = area.title;
+    s.cannotShow = area.cannotShow;
+
+    std::vector<std::string> strong, weak;
+    std::map<std::string, std::set<std::string>> groups;
+    std::set<std::string> conclusions;
+    for (const auto& e : evidence) {
+        if (std::find(area.areas.begin(), area.areas.end(), e.area) == area.areas.end()) continue;
+        const auto label = labels.find(e.ruleId);
+        const std::string name = label == labels.end() ? e.ruleId : label->second;
+        auto& list = e.strength == EvidenceStrength::Strong ? strong : weak;
+        if (std::find(list.begin(), list.end(), name) == list.end()) list.push_back(name);
+        conclusions.insert(e.conclusion);
+        if (e.source == "pe_import" || e.source == "pe_delay_import") {
+            const auto bang = e.observed.find('!');
+            groups[e.moduleName.value_or("Imports")].insert(
+                bang == std::string::npos ? std::string("imported library") : e.observed.substr(bang + 1));
+        } else if (e.source == "file_scan") {
+            groups["Files in the game folder"].insert(e.fileRelpath.value_or(e.observed));
+        } else {
+            groups["Program header"].insert(e.observed);
+        }
+    }
+
+    s.certainty = !strong.empty() ? Certainty::Detected : !weak.empty() ? Certainty::Possible : Certainty::Unknown;
+    std::vector<std::string> named = strong;
+    for (const auto& name : weak)
+        if (std::find(named.begin(), named.end(), name) == named.end()) named.push_back(name);
+    if (named.size() > 2) {
+        const auto more = named.size() - 2;
+        named.resize(2);
+        s.summary = join(named, ", ") + " and " + std::to_string(more) + " more";
+    } else {
+        s.summary = named.empty() ? std::string(area.noneFound) : join(named, ", ");
+    }
+    std::size_t items = 0;
+    for (auto& [module, names] : groups) {
+        ReferenceGroup group;
+        group.module = module;
+        for (const auto& item : names) {
+            if (items >= kMaxItems) break;
+            group.items.push_back(item);
+            ++items;
+        }
+        if (!group.items.empty()) s.references.push_back(std::move(group));
+    }
+    s.conclusions.assign(conclusions.begin(), conclusions.end());
+    return s;
+}
+
+const CodeArea& byKey(const std::vector<CodeArea>& subsystems, const char* key) {
+    return *std::find_if(subsystems.begin(), subsystems.end(), [key](const CodeArea& s) { return s.key == key; });
+}
+
+std::string architectureText(const nlohmann::json& pe) {
+    const std::string machine = pe.value("machine", std::string());
+    if (machine == "x64") return "64-bit" + std::string(kDot) + "x86-64";
+    if (machine == "x86") return "32-bit" + std::string(kDot) + "x86";
+    if (machine == "arm64") return "64-bit" + std::string(kDot) + "ARM64";
+    return "Other architecture";
+}
+
+std::vector<ProfileRow> makeRows(const inspection::InspectionResult& result, const std::vector<CodeArea>& subsystems) {
+    const auto& facts = result.record.facts;
+    const auto object = [&facts](const char* key) {
+        const auto it = facts.find(key);
+        return it != facts.end() && it->is_object() ? *it : nlohmann::json::object();
+    };
+    const auto pe = object("pe");
+    const auto folder = object("folder");
+    const bool failed = result.record.status == InspectionStatus::Failed;
+
+    std::vector<ProfileRow> rows;
+    std::string program = failed ? std::string("Could not be read as a Windows executable") : architectureText(pe);
+    if (object("signing").value("status", std::string()) == "signed_valid") program += std::string(kDot) + "signed";
+    rows.push_back({"file", "Windows executable", program, failed ? Certainty::Unknown : Certainty::Detected});
+
+    const auto& rendering = byKey(subsystems, "rendering");
+    rows.push_back({"layers", "Graphics API", rendering.summary, rendering.certainty});
+
+    const auto& engine = byKey(subsystems, "engine");
+    rows.push_back({"pc", "Engine", engine.summary, engine.certainty});
+
+    ProfileRow archives{"folder", "Asset archives", "The install folder was not scanned", Certainty::Unknown};
+    if (folder.contains("archives") && folder.at("archives").is_object()) {
+        const auto count = folder.at("archives").value("count", std::int64_t{0});
+        const auto size = folder.at("archives").value("bytes", std::int64_t{0});
+        archives.detail = count == 0 ? "No archive files found in the selected folder"
+                                     : number(static_cast<double>(count), 0) + (count == 1 ? " archive file" : " archive files") +
+                                           " (" + bytes(size) + ") in the selected folder";
+        if (count > 0) archives.certainty = Certainty::Detected;
+    }
+    rows.push_back(archives);
+
+    // Features the player should know about are listed only when the files mention them.
+    for (const char* key : {"features", "protection"}) {
+        const auto& s = byKey(subsystems, key);
+        if (s.certainty != Certainty::Unknown) rows.push_back({s.icon, s.title, s.summary, s.certainty});
+    }
+
+    rows.push_back({"chip", "CPU scheduling", "Worker distribution requires a trace", Certainty::Unknown});
+    const bool memoryApi = byKey(subsystems, "memory").certainty != Certainty::Unknown;
+    rows.push_back({"ram", "Memory management",
+                    memoryApi ? "Memory APIs imported; allocator behavior requires a trace" : "Allocator behavior requires a trace",
+                    Certainty::Unknown});
+    return rows;
+}
+
+}  // namespace
+
+Result<GameProfileView> loadGameProfile(storage::Store& store, const GameId& game, const Now& now) {
+    GameProfileView view;
+    LUDORIS_TRY(card, loadCard(store, game, now));
+    view.game = std::move(card.value());
+
+    inspection::InspectionService service(store);
+    LUDORIS_TRY(latest, service.latest(game));
+    if (!latest.value()) return view;
+    const auto& result = *latest.value();
+    view.inspected = true;
+    view.failed = result.record.status == InspectionStatus::Failed;
+    view.partial = result.record.status == InspectionStatus::Partial;
+    view.inspectedWhen = day(result.record.completedUtc.value_or(result.record.startedUtc), now.utc, now.offsetMinutes);
+    if (const auto notes = result.record.facts.find("notes"); notes != result.record.facts.end() && notes->is_array())
+        for (const auto& note : *notes)
+            if (note.is_string()) view.notes.push_back(note.get<std::string>());
+
+    const auto labels = ruleLabels();
+    for (const auto& area : areas()) view.subsystems.push_back(makeCodeArea(area, result.evidence, labels));
+    view.rows = makeRows(result, view.subsystems);
+
+    // The highest Direct3D version or Vulkan first: DXGI alone says little.
+    std::vector<std::pair<int, const InspectionEvidence*>> graphics;
+    for (const auto& e : result.evidence) {
+        if (e.area != EvidenceArea::GraphicsApi) continue;
+        const int rank = e.ruleId == "gfx.d3d12"    ? 0
+                         : e.ruleId == "gfx.vulkan" ? 1
+                         : e.ruleId == "gfx.d3d11"  ? 2
+                         : e.ruleId == "gfx.dxgi"   ? 5
+                                                    : 3;
+        graphics.emplace_back(rank + (e.strength == EvidenceStrength::Strong ? 0 : 10), &e);
+    }
+    std::stable_sort(graphics.begin(), graphics.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    if (!graphics.empty()) {
+        const auto label = labels.find(graphics.front().second->ruleId);
+        view.graphicsTitle = label == labels.end() ? graphics.front().second->ruleId : label->second;
+        for (const auto& [rank, e] : graphics) {
+            const std::string module = e->moduleName.value_or(std::string());
+            if (!module.empty() &&
+                std::find(view.graphicsModules.begin(), view.graphicsModules.end(), module) == view.graphicsModules.end())
+                view.graphicsModules.push_back(module);
+        }
+    }
+    return view;
+}
+
+}  // namespace ludoris::application
