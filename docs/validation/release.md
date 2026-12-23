@@ -7,8 +7,8 @@ non-elevated, member of Performance Log Users.
 | Item | Value |
 |---|---|
 | File | `out\package\Ludoris-0.1.0-win64.zip` (14.4 MB, 34 files; built locally, not committed) |
-| Built from | commit `6151cd99c3a7` (`ludoris-cli doctor` from the unpacked ZIP reports it) |
-| SHA-256 | `5af6cc50d98c33e48a7461a490776d95efe0f7e70426dbcd49b587a24e2341ba` |
+| Built from | commit `7b274274b33d` (`ludoris-cli doctor` from the unpacked ZIP reports it) |
+| SHA-256 | `1848f644b28545b0780e75482ed1f3e0600ba98148955aac64f0c99fcbdcbf14` |
 | Signing | **Unsigned.** Windows may warn on first start |
 
 A rebuild produces a different hash.
@@ -21,11 +21,11 @@ name or profile path.
 
 - `ludoris-cli doctor`
 - `ludoris.exe --smoke` (window opened, library loaded, exited)
-- add the self-owned test renderer and record it: about 30,000 frames (printed then as 90,321; see below)
+- add the self-owned test renderer and record it: 77,650 timing samples stored (about 25,900 frames)
 - analyse and export HTML, with no file paths in the export
 - the real data folder was not created
 
-The unpacked package was also run with watching on and `--background`, as a sign-in start does: no window appeared, the
+The package built before the readout was also run with watching on and `--background`, as a sign-in start does: no window appeared, the
 test renderer was recorded without arming (about 1,770 frames, printed as 5,320, ended with the renderer), and a second start brought the running
 window forward. That was a one-off script, not part of the smoke test.
 

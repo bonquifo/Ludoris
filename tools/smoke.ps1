@@ -65,8 +65,8 @@ try {
     Assert-That ($capture.WaitForExit(($Seconds + 90) * 1000)) 'capture did not finish'
     $result = (Get-Content (Join-Path $work 'capture.json') -Raw | ConvertFrom-Json).data
     Assert-That ($capture.ExitCode -eq 0 -and $result.state -eq 'completed') "capture state $($result.state): $(Get-Content $errFile -Raw)"
-    Assert-That ($result.finalize.frames -gt 100) "only $($result.finalize.frames) frames"
-    Write-Host "  capture: completed, $($result.finalize.frames) frames"
+    Assert-That ($result.finalize.frames -gt 100) "only $($result.finalize.frames) timing samples"
+    Write-Host "  capture: completed, $($result.finalize.frames) timing samples stored"
 
     $report = Join-Path $work 'report.html'
     $null = & $cli --data-dir $data sessions analyze $result.sessionId
