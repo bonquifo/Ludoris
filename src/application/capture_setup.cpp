@@ -48,6 +48,7 @@ Result<CaptureRequest> captureRequest(storage::Store& store, inventory::Hardware
     request.retainRaw = limits.retainRaw;
     request.scopes.hardwareCounters = choices.hardwareCounters;
     request.scopes.stopOnTargetExit = choices.stopOnExit;
+    request.scopes.overlay = choices.overlay;
     if (choices.detailedTrace) {
         request.kind = SessionKind::Detailed;
         request.scopes.detailedTrace = true;

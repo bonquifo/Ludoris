@@ -125,6 +125,9 @@ std::string subtitleOf(const Loaded& l) {
     if (l.session.activeDurationNs) out += " / " + duration(l.session.activeDurationNs);
     const std::string settings = fullSettingsText(l.conditions);
     if (!settings.empty()) out += " / " + settings;
+    const nlohmann::json& profile = l.session.captureProfile;
+    if (profile.is_object() && profile.contains("scopes") && profile["scopes"].is_object() && profile["scopes"].value("overlay", false))
+        out += " / readout shown";
     return out;
 }
 

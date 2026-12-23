@@ -208,8 +208,14 @@ void CaptureService::emitStatus(bool force) {
     }
     if (spool_) {
         const auto c = spool_->counters();
-        copy.framesReceived = c.framesAccepted;
-        copy.framesDropped = c.framesQueueDropped;
+        copy.framesReceived = c.frames();
+        copy.framesDropped = c.framesDropped();
+    }
+    if (copy.state == CaptureState::Recording) {
+        if (const auto live = liveRate_.read()) {
+            copy.liveFps = live->fps;
+            copy.liveFrameMs = live->frameMs;
+        }
     }
     if (fn) fn(copy);
 }
@@ -551,7 +557,9 @@ void CaptureService::recordingPhase(const CaptureRequest& request, const Session
     ctx.process = bound.identity;
     ctx.processHandle = bound.handle.get();
     ctx.clock = &*clock_;
-    ctx.sink = spool_.get();
+    liveRate_.reset();
+    meteredSink_ = std::make_unique<MeteredSink>(*spool_, liveRate_);
+    ctx.sink = meteredSink_.get();
     ctx.adapterKey = request.adapterId;
     ctx.stagingDir = stagingDir;
     ctx.retainRaw = request.retainRaw;
@@ -668,9 +676,9 @@ void CaptureService::recordingPhase(const CaptureRequest& request, const Session
     spec.stopReason = reason;
     spec.endUtc = UtcMicros{utcNowMicros()};
     if (auto e = clock_->nowElapsed()) spec.activeDurationNs = e.value().value;
-    spec.framesReceived = counters.framesAccepted + counters.framesQueueDropped;
+    spec.framesReceived = counters.frames();   // frames, the unit framesLost is in
     if (lost >= 0) spec.framesLost = lost;
-    spec.framesDropped = counters.framesQueueDropped;
+    spec.framesDropped = counters.framesDropped();
     spec.clock = clock_->metadata();
     spec.providerVersions = providerVersions_;
     spec.captureProfile = {{"sampleIntervalMs", request.sampleIntervalMs}, {"recordLimitSeconds", request.recordLimitSeconds},

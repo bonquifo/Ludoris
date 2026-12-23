@@ -4,6 +4,11 @@
 # -CloseWhileRecording checks the other way out: closing the window asks first, saves the recording and ends Ludoris.
 # -Watch turns on "Watch for game launches" instead: nothing is armed, no window may appear at any time, the recording
 # starts when the renderer runs, ends when it exits and does not start again; a second start of Ludoris just leaves.
+# -Overlay (with or without -Watch) turns on the in-game readout: while recording it must be the only Ludoris window,
+# click-through, never focused, inside the renderer's window, and gone while the renderer is minimized. One picture of
+# it over the renderer is saved as readout.png.
+# -Borderless makes the renderer cover the primary monitor, on top of everything, and keeps the collector's raw rows, to
+# see how Windows presents it with and without the readout. The minimize check is left out so the rows stay undisturbed.
 # Needs real capture rights, an NVIDIA GPU and an unlocked desktop. All data goes under .data\ui-lifecycle-<utc>\.
 [CmdletBinding()]
 param(
@@ -11,7 +16,9 @@ param(
     [int]$RecordSeconds = 20,
     [int]$GpuLoad = 40000,
     [switch]$CloseWhileRecording,   # end the recording with the window's close button and "Stop & save" instead
-    [switch]$Watch                  # let Ludoris start the recording by itself
+    [switch]$Watch,                 # let Ludoris start the recording by itself
+    [switch]$Overlay,               # show the in-game readout and check how it behaves
+    [switch]$Borderless             # full-screen renderer, raw rows kept
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -26,6 +33,28 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public static class Windows {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect r);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int size);
+    public static uint ProcessAt(int x, int y) {
+        uint pid = 0; Point p = new Point { X = x, Y = y }; GetWindowThreadProcessId(WindowFromPoint(p), out pid); return pid;
+    }
+    // The first visible window of a process, or of it with this title when one is given.
+    public static IntPtr Find(uint process, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hwnd, l) => {
+            uint pid; GetWindowThreadProcessId(hwnd, out pid);
+            if (pid != process || !IsWindowVisible(hwnd)) return true;
+            var text = new System.Text.StringBuilder(128); GetWindowText(hwnd, text, text.Capacity);
+            if (title != null && text.ToString() != title) return true;
+            found = hwnd; return false; }, IntPtr.Zero);
+        return found;
+    }
     delegate bool Proc(IntPtr hwnd, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(Proc proc, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -57,6 +86,18 @@ if ($Watch) {
     Assert-That ($LASTEXITCODE -eq 0) "could not turn watching on: $set"
 }
 
+if ($Overlay) {
+    $null = [Windows]::SetProcessDPIAware()
+    Add-Type -AssemblyName System.Drawing
+    $set = & $cli --data-dir $data prefs set overlay.enabled true
+    Assert-That ($LASTEXITCODE -eq 0) "could not turn the readout on: $set"
+}
+
+if ($Borderless) {
+    $set = & $cli --data-dir $data prefs set capture.retain_raw true
+    Assert-That ($LASTEXITCODE -eq 0) "could not keep raw rows: $set"
+}
+
 $started = @()
 try {
     $appArgs = @('--data-dir', "`"$data`"", '--dev-lifecycle', "`"$out`"", '--dev-record-seconds', $RecordSeconds)
@@ -79,13 +120,15 @@ try {
         Assert-That ($second.ExitCode -eq 0) "the second start exited with $($second.ExitCode)"
     }
     $duration = if ($Watch) { $RecordSeconds } else { $RecordSeconds + 25 }
-    $game = Start-Process -FilePath $renderer -PassThru -ArgumentList @('--duration-s', $duration, '--adapter-vendor', 'nvidia',
-        '--width', '1280', '--height', '720', '--seed', '1', '--gpu-load', $GpuLoad) `
+    $size = if ($Borderless) { @('--borderless') } else { @('--width', '1280', '--height', '720') }
+    $game = Start-Process -FilePath $renderer -PassThru -ArgumentList (@('--duration-s', $duration, '--adapter-vendor', 'nvidia',
+        '--seed', '1', '--gpu-load', $GpuLoad) + $size) `
         -RedirectStandardOutput (Join-Path $work 'renderer.json') -RedirectStandardError (Join-Path $work 'renderer.stderr.txt')
     $null = $game.Handle
     $started += $game
 
     $samples = 0; $foreground = 0; $visible = 0
+    $shown = 0; $wrong = @(); $pictured = $false; $hiddenWhenMinimized = $null; $cameBack = $false
     $deadline = (Get-Date).AddSeconds($duration + 90)
     while (-not $ui.HasExited) {
         Assert-That ((Get-Date) -lt $deadline) 'the interface did not finish in time'
@@ -94,11 +137,55 @@ try {
             -not (Test-Path (Join-Path $out 'tray-recording.png')))) {
             $samples++
             if ([Windows]::ForegroundProcess() -eq $ui.Id) { $foreground++ }
-            if ([Windows]::VisibleWindows($ui.Id) -gt 0) { $visible++ }
+            $readout = if ($Overlay) { [Windows]::Find($ui.Id, 'Ludoris readout') } else { [IntPtr]::Zero }
+            if ([Windows]::VisibleWindows($ui.Id) -gt [int]($readout -ne [IntPtr]::Zero)) { $visible++ }
+            if ($readout -ne [IntPtr]::Zero) {
+                $shown++
+                $style = [Windows]::GetWindowLong($readout, -20)   # GWL_EXSTYLE
+                # WS_EX_TRANSPARENT, WS_EX_NOACTIVATE, WS_EX_TOPMOST
+                if (($style -band 0x20) -eq 0 -or ($style -band 0x08000000) -eq 0 -or ($style -band 0x8) -eq 0) { $wrong += "style $style" }
+                $r = New-Object Windows+Rect; $g = New-Object Windows+Rect
+                $gameWindow = [Windows]::Find($game.Id, 'Ludoris test renderer')
+                $null = [Windows]::GetWindowRect($readout, [ref]$r)
+                if ($gameWindow -ne [IntPtr]::Zero) {
+                    $null = [Windows]::GetWindowRect($gameWindow, [ref]$g)
+                    if ($r.Left -lt $g.Left -or $r.Top -lt $g.Top -or $r.Right -gt $g.Right -or $r.Bottom -gt $g.Bottom) { $wrong += 'outside the game window' }
+                    # A click in the middle of the readout must land in the game.
+                    $under = [Windows]::ProcessAt([int](($r.Left + $r.Right) / 2), [int](($r.Top + $r.Bottom) / 2))
+                    if ($under -ne $game.Id) { $wrong += "a click on it would not reach the game (process $under)" }
+                    if ($shown -eq 24 -and $under -eq $game.Id) {
+                        $bitmap = New-Object Drawing.Bitmap(($r.Right - $r.Left), ($r.Bottom - $r.Top))
+                        $canvas = [Drawing.Graphics]::FromImage($bitmap)
+                        $canvas.CopyFromScreen($r.Left, $r.Top, 0, 0, $bitmap.Size)
+                        $bitmap.Save((Join-Path $out 'readout.png'))
+                        $canvas.Dispose(); $bitmap.Dispose()
+                        $pictured = $true
+                    }
+                    if (-not $Borderless -and $shown -eq 28 -and $null -eq $hiddenWhenMinimized) {
+                        $null = [Windows]::ShowWindowAsync($gameWindow, 6)   # SW_MINIMIZE
+                        Start-Sleep -Milliseconds 1500
+                        $hiddenWhenMinimized = [Windows]::Find($ui.Id, 'Ludoris readout') -eq [IntPtr]::Zero
+                        $null = [Windows]::ShowWindowAsync($gameWindow, 4)   # SW_SHOWNOACTIVATE
+                        Start-Sleep -Milliseconds 1500
+                        $cameBack = [Windows]::Find($ui.Id, 'Ludoris readout') -ne [IntPtr]::Zero
+                    }
+                }
+            }
         }
         Start-Sleep -Milliseconds 250
     }
     $result = Get-Content (Join-Path $out 'result.json') -Raw | ConvertFrom-Json
+    if ($Overlay -and -not $CloseWhileRecording) {
+        Assert-That ($shown -ge 28) "the readout was seen in only $shown of $samples samples (is something covering the renderer?)"
+        Assert-That ($wrong.Count -eq 0) "the readout misbehaved: $(($wrong | Select-Object -Unique) -join '; ')"
+        if (-not $Borderless) {
+            Assert-That ($hiddenWhenMinimized) 'the readout stayed while the renderer was minimized'
+            Assert-That ($cameBack) 'the readout did not come back when the renderer did'
+        }
+        Assert-That ($pictured) 'no picture of the readout was taken'
+        $minimized = if ($Borderless) { '' } else { ', hidden while minimized' }
+        Write-Host "Readout checks passed: shown in $shown of $samples samples, click-through, never focused$minimized."
+    }
     Assert-That ($ui.ExitCode -eq 0) "ludoris exit code $($ui.ExitCode): $($result.error)"
     if (-not $Watch) { Assert-That ($result.hiddenOnArm) 'the window did not go to the tray when armed' }
     $gameId = ($added | ConvertFrom-Json).data.profile.id

@@ -115,3 +115,26 @@ Not done:
 - Not exercised by automation: file pickers, the test-conditions and delete confirmations, export and delete from
   session history, drag and drop, "Start with Windows" from the toggle (the registry write has a unit test), window
   snapping.
+
+## 2026-12-23: in-game readout
+
+Plates: none (the readout is not in the catalogue). Rendered by the harness as `22-readout` and `23-readout-no-frames`,
+and photographed over the running test renderer by `tools\ui-lifecycle.ps1 -Overlay`.
+
+| Check (seen from outside Ludoris) | Result |
+| --- | --- |
+| `-Overlay`: armed capture, windowed renderer | In all 64 samples while recording: the only visible Ludoris window, topmost, click-through, no-activate, inside the renderer's window, never foreground, a point in its middle belongs to the renderer. Hidden while the renderer was minimized, back after. |
+| `-Watch -Overlay`: automatic recording | Same checks passed. |
+| Number shown | 94 FPS, 10.6 ms at 6 s; the saved recording holds 1887 frames in about 20 s. |
+| Preferences | Switch and corner picker under "In-game readout". |
+
+Presentation, `tools\ui-lifecycle.ps1 -Watch -Borderless -GpuLoad 3000`, one run each, RTX 5090, 3840x2160 at 240 Hz:
+
+| | Without readout | With readout |
+| --- | --- | --- |
+| PresentMode | Hardware Composed: Independent Flip, 2596 of 2596 | Hardware Composed: Independent Flip, 2599 of 2599 |
+| MsBetweenPresents mean / P99 | 6.99 / 7.52 | 7.01 / 7.82 |
+| MsUntilDisplayed median | 27.7 | 27.7 |
+
+The renderer was borderless and topmost, not focused. Not checked: a real game, exclusive fullscreen, a second monitor,
+a card or display without hardware overlay planes, HDR, anti-cheat.

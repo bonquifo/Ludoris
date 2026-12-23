@@ -16,6 +16,7 @@ struct CaptureChoices {
     bool detailedTrace = false;
     bool acceptedDisclosure = false;    // of the system-wide listening a detailed trace needs
     bool stopOnExit = true;
+    bool overlay = false;                   // the live readout is shown over the game
     std::optional<int> armTimeoutSeconds;   // instead of the saved limit: a game already seen running is not waited for long
 };
 

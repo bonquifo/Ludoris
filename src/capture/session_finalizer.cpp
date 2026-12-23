@@ -252,7 +252,7 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
         if (spec.activeDurationNs) s.activeDurationNs = spec.activeDurationNs;
         if (spec.framesReceived) s.framesReceived = spec.framesReceived;
         if (spec.framesLost) s.framesLost = spec.framesLost;
-        s.framesDropped = spec.framesDropped ? spec.framesDropped : std::optional<std::int64_t>(counters.value("framesQueueDropped", std::int64_t{0}));
+        s.framesDropped = spec.framesDropped ? spec.framesDropped : std::optional<std::int64_t>(counters.value("framesDropped", std::int64_t{0}));
         if (spec.adapterKey) s.adapterKey = spec.adapterKey;
         if (spec.targetPid) s.targetPid = spec.targetPid;
         if (spec.targetCreationFiletime) s.targetCreationFiletime = spec.targetCreationFiletime;

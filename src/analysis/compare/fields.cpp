@@ -141,6 +141,7 @@ void addCollectorField(FieldMap& out, SessionKind kind, const nlohmann::json& pr
     if (profile.contains("scopes") && profile["scopes"].is_object()) {
         text += profile["scopes"].value("hardwareCounters", true) ? ", counters on" : ", counters off";
         text += profile["scopes"].value("detailedTrace", false) ? ", detailed trace" : "";
+        text += profile["scopes"].value("overlay", false) ? ", Ludoris readout on screen" : "";
     }
     if (providers.is_object())
         for (const auto& [name, v] : providers.items())

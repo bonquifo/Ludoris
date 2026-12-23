@@ -6,6 +6,7 @@
 #include "../hardware_page.h"
 #include "../library_page.h"
 #include "../main_window.h"
+#include "../overlay.h"
 #include "../profile_pages.h"
 #include "../tray.h"
 #include "application/estimate.h"
@@ -17,6 +18,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QHeaderView>
+#include <QImage>
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -193,6 +195,20 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
     settle();
     if (!panel->grab().save(out.filePath("08-tray.png"))) ++failures;
     audit(*panel, QStringLiteral("08-tray"), accessibility);
+
+    // The in-game readout over a plain dark backdrop, standing in for a game; the second shows it with no frames arriving.
+    const auto readout = [&](const std::optional<double>& fps, const std::optional<double>& frameMs, const QString& name) {
+        window.overlay().setAttribute(Qt::WA_DontShowOnScreen);
+        window.overlay().preview(fps, frameMs, 754);
+        settle();
+        QImage picture(window.overlay().size(), QImage::Format_ARGB32_Premultiplied);
+        picture.fill(QColor(0x20, 0x24, 0x2c));
+        window.overlay().render(&picture, {}, {}, QWidget::DrawChildren);
+        if (!picture.save(out.filePath(name + ".png"))) ++failures;
+        window.overlay().hide();
+    };
+    readout(143.6, 6.96, QStringLiteral("22-readout"));
+    readout(std::nullopt, std::nullopt, QStringLiteral("23-readout-no-frames"));
     QFile report(out.filePath("accessibility.txt"));
     if (report.open(QIODevice::WriteOnly)) report.write(accessibility.join('\n').toUtf8() + '\n');
     return failures == 0 ? 0 : 1;

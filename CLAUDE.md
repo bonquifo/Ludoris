@@ -18,7 +18,9 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
   - No AI/ML, LLM, network or cloud at runtime.
   - Monitor only after an explicit arm, or while the player has turned on "Watch for game launches" (off by default;
     user decision 2026-12-23).
-  - No injection, hooks, debugger, game memory reads, overlays, focus stealing, input or screen recording, kernel drivers or anti-cheat bypass.
+  - No injection, hooks, debugger, game memory reads, focus stealing, input or screen recording, kernel drivers or anti-cheat bypass.
+  - No overlays, except Ludoris's own optional in-game readout: off by default, a separate click-through window,
+    nothing injected into the game (user decision 2026-12-23).
   - Never change game, driver or OS settings.
 - **Launching:** never launch a game. Tests launch only the self-owned `ludoris-test-renderer.exe`. `CaptureService` never launches the target.
 - **Elevation:** never elevate, prompt for UAC, install services or grant privileges. Missing rights surface as explicit `denied` or `unsupported` states, with no retry loops.

@@ -165,6 +165,7 @@ TEST(CaptureSpoolTest, SpoolsFramesSensorsAndEventsAndWritesManifest) {
     ASSERT_TRUE(sp.value()->close());
     const auto c = sp.value()->counters();
     EXPECT_EQ(c.framesAccepted, 2000);
+    EXPECT_EQ(c.frames(), 1000);   // each frame has one sample in each of its series
     EXPECT_EQ(c.framesWritten, 2000);
     EXPECT_EQ(c.sensorsWritten, 11);
     EXPECT_EQ(c.eventsWritten, 1);
@@ -195,6 +196,8 @@ TEST(CaptureSpoolTest, QueueOverflowIsCountedAndReportedNeverSilent) {
     const auto c = sp.value()->counters();
     EXPECT_GT(c.framesQueueDropped, 0);
     EXPECT_EQ(c.framesAccepted + c.framesQueueDropped, 5000);
+    EXPECT_EQ(c.frames(), 5000);
+    EXPECT_EQ(c.framesDropped(), c.framesQueueDropped);
     EXPECT_EQ(c.framesWritten, c.framesAccepted);
     auto m = nlohmann::json::parse(readAll(dir.path() / kManifestName));
     EXPECT_EQ(m["incomplete"], true);

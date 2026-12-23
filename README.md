@@ -12,7 +12,8 @@ powershell -File tools\package.ps1     # portable ZIP in out\package
 ```
 
 ## Principles
-- Monitor only after you explicitly arm a capture. No injection, hooks, overlays, input or screen recording.
+- Monitor only after you explicitly arm a capture, or while you have "Watch for game launches" turned on. No injection,
+  hooks, input or screen recording. The optional in-game readout is Ludoris's own window, off by default.
 - Missing data is shown as unavailable, never as zero. Every finding carries its evidence and uncertainty.
 - No exact FPS promises from an executable. Estimates come only from comparable measured sessions.
 

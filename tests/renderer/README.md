@@ -49,6 +49,7 @@ Numbers outside a range are **clamped** (a `note: ... clamped` line goes to stde
 | `--adapter-luid <hex>` / `--adapter-index <n>` | explicit adapter (mutually exclusive) | index 0-63 |
 | `--adapter-vendor nvidia\|amd\|any` | vendor filter (also combinable with the two above) | `any` = DXGI high-performance order, never the software adapter |
 | `--width`, `--height` | window client size | 64-7680 x 64-4320, 1280x720 |
+| `--borderless` | a title-less topmost window covering the primary monitor, sized to it (overrides `--width`/`--height`); Esc only works after you click it | off |
 | `--render-scale` | offscreen size factor, then blit | 0.25-2.0, 1.0 |
 | `--present-interval 0\|1` | sync interval (0 uses `ALLOW_TEARING` when supported); note: on the development host `Present` did not block at vsync in windowed flip mode (presents ran at thousands per second even with 1), so use `--cap-fps` for pacing | 0 |
 | `--cap-fps <f>` | frame limiter on a high-resolution waitable timer (deadline-anchored, no spinning) | 0 (off) or 1-1000 |

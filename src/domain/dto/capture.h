@@ -43,9 +43,10 @@ struct CaptureScopes {
     bool detailedTrace = false;        // explicit opt-in; separate session kind
     bool stopOnTargetExit = true;
     bool acceptedSystemTraceDisclosure = false;  // must be true to start a detailed trace
+    bool overlay = false;              // Ludoris showed its readout over the game: kept so runs can be told apart
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CaptureScopes, frameTiming, hardwareCounters, detailedTrace,
-                                                stopOnTargetExit, acceptedSystemTraceDisclosure)
+                                                stopOnTargetExit, acceptedSystemTraceDisclosure, overlay)
 
 struct CaptureRequest {
     GameId gameId;
@@ -83,9 +84,12 @@ struct CaptureStatus {
     std::int64_t framesDropped = 0;            // dropped at the queue, not display drops
     std::map<std::string, MetricStatus> capabilityStatuses;
     StopReason stopReason = StopReason::None;
+    std::optional<double> liveFps;             // the last second, while recording; absent when no frames are arriving
+    std::optional<double> liveFrameMs;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CaptureStatus, sessionId, state, process, adapterAttribution, elapsed,
-                                                framesReceived, framesLost, framesDropped, capabilityStatuses, stopReason)
+                                                framesReceived, framesLost, framesDropped, capabilityStatuses, stopReason,
+                                                liveFps, liveFrameMs)
 
 // Frame-time metric semantics (never mixed within one result).
 enum class FrameDomain { AppFrame, AppPresent, Displayed, Generated };

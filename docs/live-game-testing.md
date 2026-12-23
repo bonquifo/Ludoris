@@ -16,7 +16,12 @@ Ludoris has only ever recorded its own test renderer. Your games are the first r
 
 Then try automatic recording: turn on **Preferences → Watch for game launches**, close the window and start a game.
 
+Then try the in-game readout: turn on **Preferences → In-game readout** and record a game in borderless mode. Check
+first that the game's rules allow third-party windows on top, especially with anti-cheat.
+
 ## What to check
+- With the readout on: is it in the chosen corner, do clicks and keys still reach the game, and does the game feel the
+  same as without it?
 - With watching on: did the recording start without you doing anything, and stop when you quit the game?
 - Did the capture find the game without help? (A launcher that starts another program needs the real program chosen.)
 - Is the average frame rate close to the game's own counter or the NVIDIA overlay? Small differences are normal; note

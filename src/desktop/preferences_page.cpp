@@ -5,6 +5,7 @@
 #include "storage/maintenance.h"
 #include "widgets.h"
 
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QMessageBox>
@@ -27,13 +28,14 @@ QVBoxLayout* panelLayout(QFrame* panel) {
     return layout;
 }
 
-ToggleSwitch* row(QVBoxLayout* list, const QString& title, const QString& text, bool on) {
+ToggleSwitch* row(QVBoxLayout* list, const QString& title, const QString& text, bool on, QWidget* below = nullptr) {
     auto* line = new QHBoxLayout;
     line->setContentsMargins(0, 6, 0, 6);
     auto* words = new QVBoxLayout;
     words->setSpacing(3);
     words->addWidget(makeLabel(title, "h3"));
     words->addWidget(makeLabel(text, "note", true));
+    if (below) words->addWidget(below, 0, Qt::AlignLeft);   // a choice that belongs to this switch
     line->addLayout(words, 1);
     auto* toggle = new ToggleSwitch(title);
     toggle->setChecked(on);
@@ -83,6 +85,20 @@ void PreferencesPage::open() {
         controller_.setFlag("background.watch_for_games", on);
         emit watchChanged(on);
     });
+    auto* corner = new QComboBox;
+    corner->setAccessibleName(tr("Readout corner"));
+    corner->addItem(tr("Top left corner"), "top_left");
+    corner->addItem(tr("Top right corner"), "top_right");
+    corner->addItem(tr("Bottom left corner"), "bottom_left");
+    corner->addItem(tr("Bottom right corner"), "bottom_right");
+    corner->setCurrentIndex(std::max(0, corner->findData(qs(controller_.preference("overlay.corner", "top_left")))));
+    connect(corner, &QComboBox::currentIndexChanged, this, [this, corner] {
+        controller_.setPreference("overlay.corner", corner->currentData().toString().toStdString());
+    });
+    bind(row(left, tr("In-game readout"),
+             tr("Frame rate and recording time in a corner of the game while recording. Not over exclusive fullscreen."),
+             stored("overlay.enabled"), corner),
+         "overlay.enabled");
     bind(row(left, tr("Minimize during capture"), tr("Keep controls in the system tray."), stored("background.minimize_during_capture")),
          "background.minimize_during_capture");
     bind(row(left, tr("Pause file analysis during play"), tr("Defer heavy work until the game closes."),
@@ -112,7 +128,7 @@ void PreferencesPage::open() {
          "privacy.include_paths_in_exports");
 
     right->addWidget(makeLabel(tr("Capture safeguards"), "h3"));
-    right->addWidget(makeLabel(tr("No injected code, automatic tuning, overlays or network uploads. Collection stops when a "
+    right->addWidget(makeLabel(tr("No injected code, automatic tuning or network uploads. Collection stops when a "
                                   "recording limit is reached."), "secondary", true));
     Destination limited;
     limited.screen = Screen::Limited;

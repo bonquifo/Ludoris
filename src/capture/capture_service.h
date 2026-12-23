@@ -6,6 +6,7 @@
 #include "../storage/profile_service.h"
 #include "capture_spool.h"
 #include "capture_state.h"
+#include "live_rate.h"
 #include "process_watcher.h"
 #include "providers.h"
 #include "session_finalizer.h"
@@ -134,6 +135,8 @@ private:
 
     // Per-capture state used only by the orchestrator thread.
     std::unique_ptr<CaptureSpool> spool_;
+    LiveRate liveRate_;
+    std::unique_ptr<MeteredSink> meteredSink_;
     std::unique_ptr<ICaptureProvider> frameProvider_;
     std::vector<std::unique_ptr<ICaptureProvider>> auxProviders_;
     nlohmann::json cleanup_ = nlohmann::json::object();

@@ -34,12 +34,25 @@ with nothing to arm. Turn on **Start with Windows** too if it should work from s
 - It checks the running programs every 2 seconds. Recording begins a few seconds after the game, so the very start of a
   launch is missed. It records each launch once, ends when the game exits or at the time limit (30 minutes), and does
   not restart if you stop it.
-- No window appears and nothing is drawn over the game.
+- No window appears, and nothing is drawn over the game unless you turn on the in-game readout.
 - Only games whose program path was saved are watched. Choose the game's own program, not its launcher.
 - A game that was updated is inspected again as it starts, which reads its files once.
 - Automatic recordings have no test conditions, so the settings are unknown. For comparisons and estimates, arm the
   capture yourself and state them.
 - Recordings add up: roughly 160 MiB per hour of play at 190 frames per second, more at higher frame rates.
+
+### In-game readout
+Turn on **Preferences → In-game readout** (off by default) to see the frame rate, frame time and recording time in a
+corner of the game while a recording runs. Choose the corner under **Readout corner**. Everything else is in the report
+afterwards.
+
+- It takes no clicks or keys and never takes focus. It is Ludoris's own window; nothing is added to the game.
+- It shows while the game's window is in view and disappears when you minimize the game or switch to something that
+  covers it.
+- It does not appear over exclusive fullscreen. Use the game's borderless or windowed mode.
+- The setting applies from the next recording, whether you arm it or it starts by itself.
+- A window over a game can change how Windows displays it. For comparisons, record both runs with the readout on, or
+  both with it off.
 
 "Detailed CPU and I/O tracing" adds per-process file and disk evidence and has its own overhead; use it for short
 follow-up runs. Per-thread CPU evidence additionally needs Ludoris itself to be started elevated.

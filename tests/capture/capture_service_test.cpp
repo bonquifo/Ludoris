@@ -339,6 +339,30 @@ TEST(CaptureServiceTest, ASuspendStopEndsTheRecordingAndKeepsTheData) {
     EXPECT_EQ(WaitForSingleObject(helper.pi.hProcess, 0), WAIT_TIMEOUT);
 }
 
+TEST(CaptureServiceTest, ARunningCapturePublishesTheLiveRate) {
+    Env env;
+    env.script.fps = 200;
+    HelperProcess game;
+    ASSERT_TRUE(game.start(20000));
+    CaptureService svc(env.deps());
+    std::mutex m;
+    std::optional<double> fps, frameMs;
+    svc.setStatusListener([&](const CaptureStatus& s) {
+        std::lock_guard lock(m);
+        if (s.liveFps) { fps = s.liveFps; frameMs = s.liveFrameMs; }
+    });
+    auto request = env.request();
+    request.attachPid = game.pi.dwProcessId;
+    ASSERT_TRUE(svc.arm(request).ok());
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    ASSERT_TRUE(svc.discard().ok());
+    ASSERT_TRUE(svc.wait().ok());
+    std::lock_guard lock(m);
+    ASSERT_TRUE(fps);
+    EXPECT_NEAR(*fps, 200.0, 0.5);       // the scripted frames are all 5 ms
+    EXPECT_NEAR(*frameMs, 5.0, 0.01);
+}
+
 TEST(CaptureServiceTest, ArmTimeoutCancelsAndLeavesNoStaging) {
     Env env;
     auto req = env.request();

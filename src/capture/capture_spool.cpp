@@ -41,9 +41,12 @@ Result<std::unique_ptr<CaptureSpool>> CaptureSpool::create(const std::filesystem
 CaptureSpool::~CaptureSpool() { (void)close(); }
 
 void CaptureSpool::onFrame(FrameSample&& frame) {
+    const auto series = static_cast<std::size_t>(frame.domain);
     const bool ok = frames_.push(std::move(frame));
     std::lock_guard lock(m_);
     if (ok) ++counters_.framesAccepted; else ++counters_.framesQueueDropped;
+    ++counters_.samplesBySeries.at(series);
+    if (!ok) ++counters_.droppedBySeries.at(series);
 }
 void CaptureSpool::onSensor(SensorSample&& sample) {
     const bool ok = sensors_.push(std::move(sample));
@@ -238,6 +241,7 @@ void CaptureSpool::writeManifest(const char* state) {
                    {"sensorQueue", options_.sensorQueueCapacity}};
     m["counters"] = {{"framesAccepted", c.framesAccepted},       {"framesQueueDropped", c.framesQueueDropped},
                      {"framesWritten", c.framesWritten},         {"sensorsAccepted", c.sensorsAccepted},
+                     {"frames", c.frames()},                     {"framesDropped", c.framesDropped()},
                      {"sensorsQueueDropped", c.sensorsQueueDropped}, {"sensorsWritten", c.sensorsWritten},
                      {"eventsAccepted", c.eventsAccepted},       {"eventsQueueDropped", c.eventsQueueDropped},
                      {"eventsWritten", c.eventsWritten},         {"recordsRefusedAfterLimit", c.recordsRefusedAfterLimit},

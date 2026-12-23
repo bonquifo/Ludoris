@@ -20,7 +20,7 @@ Error invalid(std::string message, std::string detail = {}) {
     return makeError(ErrorCode::InvalidArgument, Subsystem::Cli, std::move(message), std::move(detail));
 }
 
-const std::set<std::string_view> kFlags = {"list-adapters", "print-adapter-only", "help"};
+const std::set<std::string_view> kFlags = {"list-adapters", "print-adapter-only", "help", "borderless"};
 const std::set<std::string_view> kValued = {
     "adapter-luid", "adapter-index", "adapter-vendor", "width",       "height",     "render-scale", "present-interval",
     "cap-fps",      "duration-s",    "seed",           "gpu-load",    "cpu-work-ms", "worker-threads", "worker-load-ms",
@@ -177,6 +177,7 @@ std::string usageText() {
         "  --list-adapters | --print-adapter-only | --help\n"
         "  --adapter-luid <hex> | --adapter-index <n> | --adapter-vendor nvidia|amd|any\n"
         "  --width <px> --height <px> (default 1280x720)  --render-scale <0.25-2.0>\n"
+        "  --borderless (cover the primary monitor without a title bar)\n"
         "  --present-interval 0|1  --cap-fps <f> (0 = uncapped)  --duration-s <s> (<=1800, default 10)  --seed <n>\n"
         "  --gpu-load <iterations>  --cpu-work-ms <ms>  --worker-threads <k> --worker-load-ms <ms of every 20>\n"
         "  --io-dir <dir> --io-burst \"<t_s>:<MB>,...\"  --hitch \"<t_s>:<ms>,...\"\n"
@@ -246,6 +247,7 @@ Result<RendererOptions> parseCommandLine(const std::vector<std::string>& args) {
     }
 
     // Output
+    o.borderless = flags.count("borderless") != 0;
     if (has("width")) {
         LUDORIS_TRY(v, parseInt(val("width"), "--width"));
         o.width = static_cast<int>(clampNotedInt(v.value(), limits::kMinWindow, limits::kMaxWidth, "width", o.notes));

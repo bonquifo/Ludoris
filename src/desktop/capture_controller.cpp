@@ -36,9 +36,12 @@ void CaptureController::setPhase(Phase phase) {
     emit changed();
 }
 
-void CaptureController::arm(const application::CaptureChoices& choices, const QString& gameName) {
+void CaptureController::arm(const application::CaptureChoices& chosen, const QString& gameName) {
     if (active()) return;
     join();
+    application::CaptureChoices choices = chosen;
+    choices.overlay = controller_.flag("overlay.enabled");   // fixed for the whole recording, and saved with it
+    overlay_ = choices.overlay;
     game_ = choices.game;
     gameName_ = gameName;
     stopsOnExit_ = choices.stopOnExit;

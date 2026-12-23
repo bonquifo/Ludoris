@@ -58,7 +58,7 @@ void pumpMessages() {
     }
 }
 
-HWND createRendererWindow(int clientW, int clientH) {
+HWND createRendererWindow(int clientW, int clientH, bool borderless) {
     const wchar_t* kClass = L"LudorisTestRendererWindow";
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof wc;
@@ -67,10 +67,12 @@ HWND createRendererWindow(int clientW, int clientH) {
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = kClass;
     if (!RegisterClassExW(&wc)) return nullptr;
-    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;  // fixed size, no resize, no fullscreen
+    const DWORD style = borderless ? WS_POPUP : WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;  // never exclusive fullscreen
     RECT r{0, 0, clientW, clientH};
     AdjustWindowRect(&r, style, FALSE);
-    return CreateWindowExW(0, kClass, L"Ludoris test renderer", style, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
+    const int x = borderless ? 0 : CW_USEDEFAULT, y = borderless ? 0 : CW_USEDEFAULT;  // the primary monitor starts at 0,0
+    // Topmost so that it covers the taskbar without being given the focus, which the programs that start it cannot do.
+    return CreateWindowExW(borderless ? WS_EX_TOPMOST : 0, kClass, L"Ludoris test renderer", style, x, y, r.right - r.left, r.bottom - r.top,
                            nullptr, nullptr, wc.hInstance, nullptr);
 }
 
@@ -144,9 +146,14 @@ int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRen
     const RunPlan& plan = opt.plan;
     const std::int64_t freq = qpcFrequency();
 
-    HWND hwnd = createRendererWindow(opt.width, opt.height);
+    int width = opt.width, height = opt.height;
+    if (opt.borderless) {
+        width = GetSystemMetrics(SM_CXSCREEN);
+        height = GetSystemMetrics(SM_CYSCREEN);
+    }
+    HWND hwnd = createRendererWindow(width, height, opt.borderless);
     if (!hwnd) return fail(kExitRuntime, "cannot create the window");
-    if (auto st = gpu.attachWindow(hwnd, opt.width, opt.height, plan.phases.front().params.renderScale, opt.seed); !st)
+    if (auto st = gpu.attachWindow(hwnd, width, height, plan.phases.front().params.renderScale, opt.seed); !st)
         return fail(kExitRuntime, errorText(st.error()));
     double currentScale = plan.phases.front().params.renderScale;
 
@@ -170,7 +177,7 @@ int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRen
     pumpMessages();
 
     const std::int64_t startQpc = qpcNow();
-    printStartup(adapter.info, opt.width, opt.height, startQpc);
+    printStartup(adapter.info, width, height, startQpc);
     if (io) io->start(plan.bursts, startQpc);
 
     std::size_t phaseIdx = static_cast<std::size_t>(-1);

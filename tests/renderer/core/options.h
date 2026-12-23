@@ -61,6 +61,7 @@ struct RendererOptions {
     AdapterSelector adapter;
     int width = 1280;
     int height = 720;
+    bool borderless = false;  // a title-less window covering the primary monitor, as many games use; sets width and height
     std::uint64_t seed = 1;
     std::filesystem::path ioDir;
     std::filesystem::path groundTruth;

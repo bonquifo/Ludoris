@@ -14,7 +14,10 @@ Before the first recording
     cannot read frame timing and says so.
 
 To record automatically, turn on Preferences -> "Watch for game launches" (off by default). Ludoris then waits in the
-system tray and records a game from your library when it starts. It draws nothing over the game.
+system tray and records a game from your library when it starts.
+
+Preferences -> "In-game readout" (off by default) shows the frame rate, frame time and recording time in a corner of the
+game while recording. It does not appear over exclusive fullscreen.
 
 The package is not code-signed, so Windows SmartScreen may warn when you first run it.
 

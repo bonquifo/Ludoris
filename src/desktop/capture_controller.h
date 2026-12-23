@@ -28,6 +28,8 @@ public:
     const QString& gameName() const { return gameName_; }
     int recordLimitSeconds() const { return recordLimit_; }
     bool stopsOnExit() const { return stopsOnExit_; }
+    // Whether the capture now running was armed with the in-game readout.
+    bool showsOverlay() const { return overlay_; }
 
     void arm(const application::CaptureChoices& choices, const QString& gameName);
     void stop();       // while waiting this calls the capture off; while recording it saves it
@@ -58,6 +60,7 @@ private:
     QString gameName_;
     int recordLimit_ = 1800;
     bool stopsOnExit_ = true;
+    bool overlay_ = false;
     bool stopRequested_ = false;
 };
 

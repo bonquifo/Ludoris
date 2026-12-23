@@ -9,6 +9,7 @@
 #include "preferences_page.h"
 #include "tray.h"
 #include "auto_capture.h"
+#include "overlay.h"
 #include "drawer.h"
 #include "hardware_page.h"
 #include "library_page.h"
@@ -152,6 +153,7 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     connect(&capture_, &CaptureController::ended, this, [this] {
         if (quitWhenSaved_) QCoreApplication::exit(0);
     });
+    overlay_ = std::make_unique<Overlay>(controller_, capture_);
     watch_ = new AutoCapture(controller_, capture_, this);
     connect(preferences_, &PreferencesPage::watchChanged, this, &MainWindow::setWatching);
     connect(&capture_, &CaptureController::changed, this, [this] { tray_->setWatching(watch_->enabled(), watch_->problem()); });

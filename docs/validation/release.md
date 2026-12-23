@@ -21,24 +21,30 @@ name or profile path.
 
 - `ludoris-cli doctor`
 - `ludoris.exe --smoke` (window opened, library loaded, exited)
-- add the self-owned test renderer and record it: 90,321 frames
+- add the self-owned test renderer and record it: about 30,000 frames (printed then as 90,321; see below)
 - analyse and export HTML, with no file paths in the export
 - the real data folder was not created
 
 The unpacked package was also run with watching on and `--background`, as a sign-in start does: no window appeared, the
-test renderer was recorded without arming (5,320 frames, ended with the renderer), and a second start brought the running
+test renderer was recorded without arming (about 1,770 frames, printed as 5,320, ended with the renderer), and a second start brought the running
 window forward. That was a one-off script, not part of the smoke test.
+
+**Frame counts before the readout work were about three times too high.** The stored "frames received" counted timing
+samples, one per series for each frame. The capture screen showed that number, and the lost-frame share used by the
+background-load finding and by estimates was about a third of its true value. It now counts frames. Recordings made with
+the earlier package keep the old number.
 
 ## Tests
 | Command | Result |
 |---|---|
-| `tools\test.ps1 -Preset x64-release -Suite all` | 882 tests, 0 failures, 6 skipped |
-| `tools\test.ps1 -Preset x64-debug -Suite all` | 881 tests, 0 failures, 6 skipped |
-| `tools\test.ps1 -Preset x64-asan -Suite all` | 881 tests, 0 failures, 7 skipped (full rerun after the second failure below) |
+| `tools\test.ps1 -Preset x64-release -Suite all` | 889 tests, 0 failures, 6 skipped |
+| `tools\test.ps1 -Preset x64-debug -Suite all` | 888 tests, 0 failures, 6 skipped |
+| `tools\test.ps1 -Preset x64-asan -Suite all` | 888 tests, 0 failures, 7 skipped |
+| `tools\ui-lifecycle.ps1 -Overlay`, `-Watch -Overlay` | passed: the in-game readout was click-through, never focused, inside the game window |
 | `tools\ui-lifecycle.ps1 -Watch` | passed: recorded by itself, ended with the renderer, no window |
 | `tools\ui-lifecycle.ps1` | passed |
 | `tools\ui-lifecycle.ps1 -CloseWhileRecording` | passed: asked first, saved the recording, exited |
-| Screenshot and accessibility pass (`x64-desktop-dev`) | 21 screens rendered; every control reachable and named |
+| Screenshot and accessibility pass (`x64-desktop-dev`) | 23 images rendered (two of the readout); every control reachable and named |
 | `tools\check-placeholders.ps1`, `tools\check-publish.ps1` | OK |
 
 Release has one test more than the other presets: `cli_e2e`, the end-to-end script (`tools\e2e.ps1`).
@@ -74,6 +80,9 @@ and -2.5 % in 1% low, collector CPU about 0.01 logical cores, peak working set 7
 With the window-based app recording, `ludoris.exe` itself used 0.2 to 0.5 % of one core in most lifecycle runs and
 1.4 % in one. While only watching for games it used 0.62 % (one 20 s sample). The paired frame-rate measurement with the interface open has **not** been run.
 
+With the in-game readout shown, `ludoris.exe` used 0.8 to 1.8 % of one core while recording. Its effect on how the
+full-screen test renderer was presented is in `ui-validation.md`.
+
 ## Deviations from the specification (MASTER_PLAN §3.3)
 | Id | Deviation |
 |---|---|
@@ -83,9 +92,10 @@ With the window-based app recording, `ludoris.exe` itself used 0.2 to 0.5 % of o
 | D-4 | No clean virtual machine test; the smoke test uses a freshly unpacked ZIP instead |
 | D-5 | Custom frameless title bar matching the designs |
 | D-6 | Frame-generation frames cannot be classified with PresentMon 2.6.1 |
+| D-7 | Added at the owner's request: an optional in-game readout, off by default |
 
 ## Not checked
-- No real game has been recorded, and automatic recording has only seen the test renderer.
+- No real game has been recorded, and automatic recording and the readout have only seen the test renderer.
 - An actual sign-in start with Windows, and recording a game that had been updated through the interface.
 - No second PC, clean machine or second GPU; no build from a fresh clone.
 - No paired overhead run with the interface open.

@@ -25,7 +25,13 @@ What this version cannot do, or has not been shown to do.
 - Launchers are not followed: choose the game's own program, not the launcher.
 - "Watch for game launches" is off by default. When on, recording starts a few seconds after the game, covers one
   recording per launch up to the time limit, states no test conditions, and needs Ludoris running in the tray.
-- Ludoris draws no on-screen overlay or live frame-rate counter.
+- The optional in-game readout cannot appear over a game in exclusive fullscreen; use borderless or windowed mode. Its
+  numbers cover the last second of frames received from the collector, so they trail the game slightly, and they show a
+  dash when no frames are arriving.
+- A window over a game can change how Windows presents it, which can change latency and frame pacing. Recordings store
+  whether the readout was on. In one test on the development PC the full-screen test renderer stayed in independent flip
+  with the readout shown; other games, graphics cards and displays may differ. It has not been tried with a real game or
+  with anti-cheat software.
 - Estimates come only from measured or imported runs. There is no specification-based frame rate for unseen hardware.
 - Game settings are what you type in; Ludoris does not read or write them.
 - NVIDIA graphics only for capture. Windows 11 x64 only.

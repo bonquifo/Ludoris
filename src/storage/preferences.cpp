@@ -124,6 +124,9 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(boolPref("background.pause_analysis_during_play", "background", true, "Do not analyze while a game is being recorded"));
         v.push_back(boolPref("background.run_after_close", "background", false, "Keep running in the background after the window closes"));
         v.push_back(boolPref("background.watch_for_games", "background", false, "Record games from the library when they start"));
+        v.push_back(boolPref("overlay.enabled", "overlay", false, "Show a small frame rate readout over the game while recording"));
+        v.push_back(enumPref("overlay.corner", "overlay", "top_left", {"top_left", "top_right", "bottom_left", "bottom_right"},
+                             "Corner of the game window the readout sits in"));
         v.push_back(nullableStringPref("hardware.selected_adapter", "hardware", 128, "Preferred graphics adapter key (none = automatic)"));
         v.push_back(nullableStringPref("deep.ghidra_path", "deep", 1024, "Ghidra installation folder for deep analysis (none = not configured)"));
         return v;

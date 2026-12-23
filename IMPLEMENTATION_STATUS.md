@@ -12,6 +12,11 @@ Living record. Updated after every work package with commands run and actual res
 - Spec deviations D-1 to D-6 (MASTER_PLAN §3.3) presented; no objection raised.
 - 2026-12-23: the user asked for recording to start with the game, like the NVIDIA overlay. "Watch for game launches"
   works (off by default), replacing D-1.
+- 2026-12-23: the user asked for an optional in-game overlay with minimal information. Added as deviation D-7 (off by
+  default, separate click-through window, no injection). Checks and the presentation measurement are in
+  docs/validation/ui-validation.md.
+- 2026-12-23: fixed while checking it: "frames received" counted timing samples (about three per frame), which also
+  understated the lost-frame share. It now counts frames.
 
 ## Phases
 | Phase | Status |
@@ -42,7 +47,8 @@ Living record. Updated after every work package with commands run and actual res
 
 ## Latest verification (2026-12-23, watch for game launches)
 - Added "Watch for game launches" (off by default), one instance per data folder, hidden sign-in start. Fixed: Preferences on/off settings were never saved; an updated game could not be recorded again.
-- `x64-release -Suite all`: 882 tests, 0 failures, 6 skipped. `x64-debug`: 881, 0, 6. `x64-asan`: 881, 0, 7 (full rerun; the first run failed the ground-truth capture test with most frames not shown on screen, cause unknown, see docs/validation/release.md).
+- With the in-game readout (2026-12-23): `x64-release -Suite all`: 889 tests, 0 failures, 6 skipped. `x64-debug`: 888, 0, 6. `x64-asan`: 888, 0, 7.
+- An earlier ASan run failed the ground-truth capture test with most frames not shown on screen; cause unknown, see docs/validation/release.md.
 - `tools\ui-lifecycle.ps1 -Watch` passed; the packaged app recorded the test renderer from a hidden start. ZIP rebuilt from `6151cd9`, smoke test passed.
 
 ## Latest verification (2026-12-23, release)

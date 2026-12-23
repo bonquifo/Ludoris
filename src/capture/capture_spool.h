@@ -4,6 +4,8 @@
 #include "capture_events.h"
 #include "spool_format.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -33,6 +35,12 @@ struct SpoolCounters {
     std::int64_t framesAccepted = 0;       // queued by the sink
     std::int64_t framesQueueDropped = 0;   // refused because the queue was full (never silent)
     std::int64_t framesWritten = 0;
+    // The counts above are timing samples. One game frame gives a sample to each series (app_frame, app_present,
+    // displayed), so frame counts come from the fullest series. Indexed by FrameDomain.
+    std::array<std::int64_t, 4> samplesBySeries{};   // accepted and dropped
+    std::array<std::int64_t, 4> droppedBySeries{};
+    std::int64_t frames() const { return *std::max_element(samplesBySeries.begin(), samplesBySeries.end()); }
+    std::int64_t framesDropped() const { return *std::max_element(droppedBySeries.begin(), droppedBySeries.end()); }
     std::int64_t sensorsAccepted = 0;
     std::int64_t sensorsQueueDropped = 0;
     std::int64_t sensorsWritten = 0;

@@ -35,6 +35,7 @@ class ProfilePage;
 class StructurePage;
 
 class AutoCapture;
+class Overlay;
 
 class MainWindow : public QWidget {
     Q_OBJECT
@@ -63,6 +64,7 @@ public:
     HistoryPage& history() { return *history_; }
     ReportPage& report() { return *report_; }
     Tray& tray() { return *tray_; }
+    Overlay& overlay() { return *overlay_; }
     // Puts the window on screen (from the tray). Never called while a recording is running unless the player asked.
     void reveal();
 
@@ -89,6 +91,7 @@ private:
     CaptureController& capture_;
     std::unique_ptr<Tray> tray_;
     AutoCapture* watch_ = nullptr;
+    std::unique_ptr<Overlay> overlay_;   // a window of its own, so it can sit over the game while this one is hidden
     CapturePage* capturePage_ = nullptr;
     HistoryPage* history_ = nullptr;
     ReportPage* report_ = nullptr;
