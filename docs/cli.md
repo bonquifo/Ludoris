@@ -39,5 +39,27 @@ These names are stable. The mapping to exit codes is in `src/cli/exit_codes.h` a
 | `inspect --game ID [--path P] [--no-hash] [--no-folder-scan] [--deep --confirm-authorized]` | B2 | read-only static inspection (PE structure, imports, version resource, Authenticode, install folder); never starts the game |
 | `prefs list|get|set|reset` | B1 | 18 validated preferences |
 | `maintenance usage|purge|check|recover` | B1 | `purge` is a dry run unless `--confirm`, and is refused (`session_conflict`) while a capture is active |
+| `capture preflight|start --game ID [--conditions JSON|@file] [--route R] [--attach-pid P] [--limit-seconds N] [--detailed --accept-system-trace]` | B3 | waits for a game you start yourself; never launches it; Ctrl+C stops and saves |
+| `sessions list|show|recover|crosscheck` | B3-B5 | `crosscheck --external <csv>` compares with a PresentMon or FrameView log you recorded |
+| `sessions analyze|metrics|timeline|findings|explain|evidence|delete` | B4 | offline analysis; `delete` needs `--yes` |
+| `sessions retest-plan <id>` | B5 | what to keep the same, what to state and which reversible change to try |
+| `sessions export <id> --format json|csv|html --out P [--include-paths]` | B5 | redacted by default; CSV writes frames and `<name>.sensors.csv`; never overwrites; never writes into a game folder |
+| `compare --baseline ID --candidate ID [--out P --format F]` | B5 | measured deltas and a field-by-field mismatch matrix; no causal claim from one pair |
+| `estimate --config JSON|@file --conditions JSON|@file [--target-fps N] [--out P --format F]` | B5 | see "Estimates" below |
+| `estimate show|reproduce <id>` | B5 | `reproduce` recomputes from the stored source runs |
+| `references list --target ID | --game ID` / `references export <id> --out P` | B5 | `ludoris.reference/1.0` records |
+| `import --file P [--game ID]` | B5 | stored as imported and unverified; all or nothing; 64 MiB cap |
+| `doctor --idle-check` | B5 | also lists this process's threads and whether any capture is active |
 
-More commands are listed here as each phase implements them.
+## Estimates
+`--config` is `{"game": id, "baselineSession"?: id, "method"?: "auto"|"observed"|"paired_scaling", "hardware"?: {...}}`.
+`hardware` starts from the baseline run (or the newest local run); `"fromSession": id` takes another run's hardware, and single values (`gpu`, `gpu_vram`, `cpu`, `ram_capacity`, `ram_speed`, `ram_modules`, `storage_class`, `storage_link`, `form_factor`) can be overridden with text. `--conditions` is a `ludoris.conditions/1.0` object.
+
+| Status | Meaning |
+|---|---|
+| `measured_reference` | runs of exactly this configuration exist: 1-2 are shown as points, 3 or more as median and range |
+| `estimated` | one component change, scaled from at least 3 training pairs and checked on at least 1 held-out pair |
+| `mismatch` | the closest runs differ in version, collector or hardware variant |
+| `insufficient_evidence` | no number; `missingEvidence` lists what to record |
+
+No status ever derives a frame rate from hardware specifications.

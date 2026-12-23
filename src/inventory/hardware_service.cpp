@@ -1,5 +1,8 @@
 #include "hardware_service.h"
 
+#include "form_factor.h"
+#include "smbios_parser.h"
+
 #include "../platform/qpc.h"
 #include "../platform/uuid_gen.h"
 #include "capability_probes.h"
@@ -50,6 +53,7 @@ HardwareProviders HardwareService::makeSystemProviders(const EnvironmentConfig& 
     p.dxgi = std::make_shared<DxgiAdapterProvider>();
     p.nvml = std::make_shared<nvml::NvmlProvider>();
     p.environment = std::make_shared<SystemCapabilityEnvironment>(config);
+    p.power = std::make_shared<SystemPowerProbe>();
     return p;
 }
 
@@ -109,6 +113,17 @@ Result<HardwareSnapshot> HardwareService::snapshot(const SnapshotOptions& option
         std::string smbiosNote;
         s.memory = buildMemoryInfo(counters, raw, smbiosNote);
         addNote(note, "Memory: GlobalMemoryStatusEx/GetPerformanceInfo at snapshot time (volatile); " + smbiosNote + "; channel mode is not verifiable");
+    }
+
+    // Desktop or laptop.
+    {
+        std::optional<std::uint8_t> chassis;
+        if (const auto raw = providers_.smbios->readRawTable()) {
+            if (const auto parsed = parseSmbiosRawFirmwareTable(raw.value())) chassis = parsed.value().chassisType;
+        }
+        const auto battery = providers_.power ? providers_.power->batteryPresent()
+                                              : Measured<bool>::missing(MetricStatus::NotCollected, "no power probe");
+        s.formFactor = formFactorFrom(chassis, battery);
     }
 
     // Storage.

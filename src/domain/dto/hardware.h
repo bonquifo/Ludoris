@@ -137,8 +137,10 @@ struct HardwareSnapshot {
     std::map<std::string, std::string> driverVersions;
     std::map<std::string, MetricStatus> capabilityStatuses;
     std::string freshnessNote;                    // sources and freshness of the collected fields
+    Measured<std::string> formFactor;             // desktop | laptop (SMBIOS chassis type and battery)
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HardwareSnapshot, id, collectedUtc, osBuild, cpu, memory, storage,
-                                                displays, gpus, driverVersions, capabilityStatuses, freshnessNote)
+                                                displays, gpus, driverVersions, capabilityStatuses, freshnessNote,
+                                                formFactor)
 
 }  // namespace ludoris

@@ -359,6 +359,25 @@ TEST(FrameMetricsTest, ExplicitWindowSelectsWholeIntervalsOnly) {
     EXPECT_FALSE(computeFrameMetrics(s, o).ok());
 }
 
+TEST(FrameMetricsTest, OpenEndedWindowEndsAtTheLastRecordedFrame) {
+    const FrameSeries s = makeSeries({10, 10, 10, 10, 10, 10, 10, 10, 10, 10});   // timestamps 10..100 ms
+    MetricsOptions o;
+    o.window = SelectionWindow{50 * kMs, kOpenEndNs};
+    const auto m = computeFrameMetrics(s, o);
+    ASSERT_TRUE(m.ok()) << m.error().technicalDetail;
+    EXPECT_EQ(m.value().windowEndNs, 100 * kMs);
+    EXPECT_EQ(m.value().eligibleCount, 5);
+    ASSERT_TRUE(m.value().coverage.hasValue());
+    EXPECT_DOUBLE_EQ(*m.value().coverage.value, 1.0);
+
+    o.window = SelectionWindow{500 * kMs, kOpenEndNs};   // the warmup is longer than the recording
+    const auto empty = computeFrameMetrics(s, o);
+    ASSERT_TRUE(empty.ok()) << empty.error().technicalDetail;
+    EXPECT_EQ(empty.value().eligibleCount, 0);
+    EXPECT_FALSE(empty.value().coverage.hasValue());
+    EXPECT_FALSE(empty.value().avgFps.hasValue());
+}
+
 TEST(FrameMetricsTest, DomainRulesKeepFrameTypesAndDisplayOutcomesApart) {
     auto rows = makeRows({10, 10, 10, 10, 10, 10});
     rows[1].frameType = FrameType::Generated;

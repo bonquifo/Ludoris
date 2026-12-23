@@ -133,7 +133,8 @@ TEST(MigrationTest, RefusesSchemaNewerThanApp) {
     {
         auto root = DataRoot::open(dir.path());
         auto conn = Connection::open(root.value().dbFile());
-        std::vector<Migration> list = {builtInMigrations().front(), Migration{2, "future", "CREATE TABLE future_thing(x);"}};
+        std::vector<Migration> list = builtInMigrations();
+        list.push_back(Migration{latestSchemaVersion() + 1, "future", "CREATE TABLE future_thing(x);"});
         ASSERT_TRUE(migrate(*conn.value(), list).ok());
     }
     auto store = Store::open(dir.path());
@@ -142,7 +143,21 @@ TEST(MigrationTest, RefusesSchemaNewerThanApp) {
     // Nothing was modified.
     auto root = DataRoot::open(dir.path(), false);
     auto conn = Connection::open(root.value().dbFile(), OpenOptions{false, true});
-    EXPECT_EQ(currentSchemaVersion(*conn.value()).value(), 2);
+    EXPECT_EQ(currentSchemaVersion(*conn.value()).value(), latestSchemaVersion() + 1);
+}
+
+// The real upgrade from the first schema keeps working and the estimate roles of schema 2 are accepted afterwards.
+TEST(MigrationTest, UpgradesTheFirstSchemaToTheCurrentOne) {
+    TempDir dir("v1-current");
+    auto root = DataRoot::open(dir.path());
+    auto conn = Connection::open(root.value().dbFile());
+    Connection& db = *conn.value();
+    ASSERT_TRUE(migrate(db, {builtInMigrations().front()}).ok());
+    auto report = migrate(db, builtInMigrations());
+    ASSERT_TRUE(report.ok()) << report.error().technicalDetail;
+    EXPECT_EQ(report.value().toVersion, latestSchemaVersion());
+    EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM pragma_table_info('estimate_sources');").value(), 3);
+    EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE name='estimate_sources' AND sql LIKE '%holdout_b%';").value(), 1);
 }
 
 TEST(MigrationTest, DetectsTamperedHistory) {

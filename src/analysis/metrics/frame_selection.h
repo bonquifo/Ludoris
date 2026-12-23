@@ -9,6 +9,7 @@
 #include "frame_series.h"
 
 #include <array>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,10 @@ enum class ExcludeReason {
 };
 inline constexpr std::size_t kExcludeReasonCount = 5;
 std::string_view excludeReasonName(ExcludeReason r);
+
+// A window end meaning "to the end of the recording" (used when only a warmup is skipped). The selection reports the last
+// recorded timestamp as its end, so durations and coverage never include time that was not recorded.
+inline constexpr std::int64_t kOpenEndNs = std::numeric_limits<std::int64_t>::max();
 
 struct SelectionWindow {
     std::int64_t startNs = 0;

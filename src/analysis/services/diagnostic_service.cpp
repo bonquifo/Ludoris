@@ -127,6 +127,9 @@ struct Computed {
 Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig& config) {
     LUDORIS_TRY(session, storage::sessions::get(db, id));
     const auto& s = session.value();
+    if (s.origin == SessionOrigin::Imported)
+        return makeError(ErrorCode::InvalidState, Subsystem::Analysis,
+                         "An imported record holds only summary figures, so it cannot be analysed again.");
     if (s.state != CaptureState::Completed) {
         return makeError(ErrorCode::InvalidState, Subsystem::Analysis,
                          "Only a finished session can be analysed (run `sessions recover` for an interrupted one).",
@@ -145,7 +148,7 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
         selection = SelectionWindow{static_cast<std::int64_t>(conditions.selectedSegment->startSeconds * 1e9),
                                     static_cast<std::int64_t>(conditions.selectedSegment->endSeconds * 1e9)};
     } else if (conditions.warmupSeconds > 0) {
-        selection = SelectionWindow{static_cast<std::int64_t>(conditions.warmupSeconds * 1e9), INT64_MAX};
+        selection = SelectionWindow{static_cast<std::int64_t>(conditions.warmupSeconds * 1e9), kOpenEndNs};
     }
 
     LUDORIS_TRY(streams, busiestStreams(db, id));

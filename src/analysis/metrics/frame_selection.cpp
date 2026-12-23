@@ -47,6 +47,10 @@ Result<FrameSelection> selectFrames(const FrameSeries& series, const std::option
         }
         sel.windowStartNs = window->startNs;
         sel.windowEndNs = window->endNs;
+        if (window->endNs == kOpenEndNs) {
+            sel.windowEndNs = window->startNs;   // stays empty when the recording is shorter than the skipped part
+            for (const FrameRecord& f : frames) sel.windowEndNs = std::max(sel.windowEndNs, f.elapsedNs);
+        }
     } else if (!frames.empty()) {
         std::int64_t lo = std::numeric_limits<std::int64_t>::max();
         std::int64_t hi = std::numeric_limits<std::int64_t>::min();

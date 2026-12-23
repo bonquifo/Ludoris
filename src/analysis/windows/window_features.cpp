@@ -144,7 +144,11 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
     };
 
     const std::int64_t origin = selection.value().windowStartNs;
-    const std::int64_t end = selection.value().windowEndNs;
+    // A selected segment may reach past the recording; windows never do, or their number would follow the request
+    // instead of the data.
+    std::int64_t recorded = origin;
+    for (const auto& f : frames) recorded = std::max(recorded, f.elapsedNs);
+    const std::int64_t end = std::min(selection.value().windowEndNs, recorded);
     const auto span = static_cast<std::int64_t>(config.windowSeconds * 1e9);
     if (span <= 0) return makeError(ErrorCode::InvalidArgument, Subsystem::Analysis, "The analysis window must be longer than zero.");
 

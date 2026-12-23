@@ -71,6 +71,12 @@ public:
     virtual std::vector<StorageInfo> describeFixedVolumes() = 0;
 };
 
+class IPowerProbe {
+public:
+    virtual ~IPowerProbe() = default;
+    virtual Measured<bool> batteryPresent() = 0;
+};
+
 class IDisplayProbe {
 public:
     virtual ~IDisplayProbe() = default;
@@ -223,6 +229,7 @@ struct HardwareProviders {
     std::shared_ptr<IDxgiAdapterProvider> dxgi;
     std::shared_ptr<INvmlProvider> nvml;
     std::shared_ptr<ICapabilityEnvironment> environment;
+    std::shared_ptr<IPowerProbe> power;          // optional: without it the battery state is unknown
 };
 
 }  // namespace ludoris::inventory

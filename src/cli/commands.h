@@ -15,5 +15,6 @@ void registerInspect(CLI::App& app, CliContext& ctx);   // also adds `games evid
 void registerCapture(CLI::App& app, CliContext& ctx);   // capture preflight|start
 void registerSessions(CLI::App& app, CliContext& ctx);  // sessions list|show|recover|crosscheck
 void registerAnalysis(CLI::App& app, CliContext& ctx);  // sessions analyze|metrics|timeline|findings|explain|evidence|delete (after registerSessions)
+void registerCompare(CLI::App& app, CliContext& ctx);   // compare, estimate, references, import, sessions export|retest-plan (after registerSessions)
 
 }  // namespace ludoris::cli

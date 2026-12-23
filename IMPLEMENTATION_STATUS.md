@@ -19,7 +19,7 @@ Living record. Updated after every work package with commands run and actual res
 | B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
 | B3 collection | **real PresentMon capture validated** non-elevated (docs/validation/B3-real-capture.md): frames match renderer ground truth, graceful stop 114 ms, clean ETW. Open: Tier K/P (needs an elevated run), Tier U file/disk/process providers are denied without elevation |
 | B4 analysis | B4.1-B4.8 implemented and tested: metrics, hitches, sensor/window analysis, rules D01-D12, DiagnosticService/SessionService, session CLI. Real renderer captures give D01/D02/D11 as designed (docs/validation/B4-metrics.md, B4-diagnostics.md). D03/D06-detailed/D07 are fixture-only (need the elevated trace) |
-| B5 comparison, prediction, export | **in progress**: external PresentMon/FrameView log reader + `sessions crosscheck` done (docs/validation/B5-external-log.md); rest not started |
+| B5 comparison, prediction, export | **in progress**: B5.1-B5.7 implemented; fixtures and the end-to-end run pass (docs/validation/B5-comparison-prediction.md, B5-external-log.md). Open: B5.8 overhead and the 30-minute run |
 | G1 backend gate | not started |
 | U1 desktop UI | blocked until G1 |
 | U2 gameplay lifecycle | blocked until G1 |
@@ -35,7 +35,7 @@ Living record. Updated after every work package with commands run and actual res
 | C1, C2 | validated for the baseline path | B3-real-capture.md; detailed Tier K/P and live-game cases still open |
 | A1 (metrics part) | done on this host | B4-metrics.md, B4-diagnostics.md: frame metrics, hitches, downsample, sensor statistics, timeline, cross-check against the raw PresentMon CSV |
 | A2 diagnostics | implemented; real D01/D02/D11 validated, others on fixtures | B4-diagnostics.md |
-| P1 comparison/prediction | not started | |
+| P1 comparison/prediction | implemented; synthetic fixtures plus real renderer runs, no real game | B5-comparison-prediction.md |
 | Cross-check (user addition 2026-12-22) | implemented, synthetic data only | B5-external-log.md: 43 parser + 9 cross-check tests; no real external log read yet |
 
 ## Latest verification (2026-12-22, after the first real capture)
@@ -51,6 +51,11 @@ Living record. Updated after every work package with commands run and actual res
 ## Latest verification (2026-12-23, after B4)
 - `x64-debug -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 811 tests, 0 failures, 7 skipped. `check-placeholders` and `check-publish` OK.
 - Found and fixed during B4: the external-log reader collapsed real PresentMon CSVs into one present (PresentId 0); two test-only problems (a race in the two-matching-processes test; the ground-truth test assumed every present of the renderer window reaches the screen). Details: docs/validation/B4-diagnostics.md, B5-external-log.md.
+
+## Latest verification (2026-12-23, B5.1-B5.7)
+- `x64-debug -Suite fast`: 763 tests, 0 failures, 0 skipped. `tools\e2e.ps1 -Preset x64-release`: passed (8 real renderer captures).
+- Found and fixed a B4 defect: `sessions analyze` on a session with a warmup never finished and exhausted memory.
+- Not yet run since these changes: `-Suite all` in Release and ASan (part of G1).
 
 ## Known limitations
 See MASTER_PLAN §11.

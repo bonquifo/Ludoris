@@ -52,12 +52,13 @@ protected:
     }
 
     // A completed session; `frames` app_frame intervals of 10 ms with the GPU busy 9.6 ms of each.
-    SessionId session(int frames, CaptureState state = CaptureState::Completed) {
+    SessionId session(int frames, CaptureState state = CaptureState::Completed, const TestConditions& conditions = {}) {
         auto g = store_->lock();
         SessionRow s;
         s.id = newId<SessionTag>();
         s.gameId = gameId_;
         s.state = state;
+        to_json(s.conditions, conditions);
         s.adapterKey = "pci:0000:01:00.0";
         s.createdUtc = s.updatedUtc = UtcMicros(1);
         EXPECT_TRUE(sessions::insert(g.db(), s).ok());
@@ -136,6 +137,23 @@ TEST_F(DiagnosticServiceTest, StoresFindingsWithAnEvidenceChainAndIsIdempotent) 
     EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM evidence e WHERE NOT EXISTS "
                                "(SELECT 1 FROM finding_evidence f WHERE f.evidence_id = e.id);").value(), 0);
     EXPECT_EQ(g.db().scalarText("SELECT printf('%.0f', json_extract(metrics_json, '$.avgFps')) FROM summaries;").value(), "100");
+}
+
+// A warmup or a segment reaching past the recording must not create windows for time that was never recorded.
+TEST_F(DiagnosticServiceTest, WarmupAndOverlongSegmentsStopAtTheEndOfTheRecording) {
+    TestConditions warmup;
+    warmup.warmupSeconds = 3;
+    TestConditions segment;
+    segment.selectedSegment = TimeSegment{3.0, 900000.0};
+    DiagnosticService service(*store_);
+    for (const auto& conditions : {warmup, segment}) {
+        const auto result = service.analyze(session(3000, CaptureState::Completed, conditions));   // 30 s recording
+        ASSERT_TRUE(result.ok()) << result.error().technicalDetail;
+        const auto& windows = result.value()["windows"];
+        ASSERT_FALSE(windows.empty());
+        EXPECT_LE(windows.size(), 27u);
+        EXPECT_LT(windows.back()["startNs"].get<std::int64_t>(), 30'000'000'000LL);
+    }
 }
 
 // Counterexample: without frames (for example only static inspection) nothing is ever called a bottleneck.

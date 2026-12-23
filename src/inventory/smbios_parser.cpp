@@ -315,7 +315,9 @@ SmbiosMemoryData parseSmbiosStructureTable(std::span<const std::uint8_t> table, 
             break;
         }
         const Reader formatted{table.subspan(off, length)};
-        if (type == 16) {
+        if (type == 3) {
+            if (length >= 0x06 && !out.chassisType) out.chassisType = static_cast<std::uint8_t>(formatted.u8(0x05) & 0x7F);
+        } else if (type == 16) {
             if (length >= 0x0F) parseMemoryArray(formatted, out);
             else out.warnings.push_back("type 16 structure at offset " + std::to_string(off) + " is shorter than the minimum (" + std::to_string(length) + " bytes); skipped");
         } else if (type == 17) {

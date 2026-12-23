@@ -1,11 +1,12 @@
 #pragma once
-// SMBIOS type 16 (Physical Memory Array) and type 17 (Memory Device) parser.
+// SMBIOS type 3 (chassis type only), type 16 (Physical Memory Array) and type 17 (Memory Device) parser.
 // Pure function over a byte buffer: no OS calls, so it is unit-testable with hand-built tables.
 // Every read is bounds-checked. Serial numbers and asset tags are never read or stored.
 #include "../domain/measured.h"
 #include "../domain/result.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ struct SmbiosMemoryData {
     int versionMinor = 0;
     std::vector<SmbiosMemoryArray> arrays;
     std::vector<SmbiosMemoryDevice> devices;
+    std::optional<std::uint8_t> chassisType;   // type 3 offset 05h without the lock bit; first chassis structure
     // Problems found while walking the table (truncation, bad lengths, missing string terminators).
     // Structures that could not be fully bounds-checked are skipped, never partially trusted.
     std::vector<std::string> warnings;

@@ -107,8 +107,9 @@ std::vector<std::string> conditionsIssues(const TestConditions& c) {
         issues.push_back("warmup_s: must be 0..3600");
     if (c.selectedSegment) {
         const auto& s = *c.selectedSegment;
-        if (!std::isfinite(s.startSeconds) || !std::isfinite(s.endSeconds) || s.startSeconds < 0 || s.endSeconds <= s.startSeconds)
-            issues.push_back("selected_segment: requires 0 <= start < end");
+        if (!std::isfinite(s.startSeconds) || !std::isfinite(s.endSeconds) || s.startSeconds < 0 || s.endSeconds <= s.startSeconds ||
+            s.endSeconds > 1.0e6)
+            issues.push_back("selected_segment: requires 0 <= start < end <= 1000000");
     }
     if (c.targetFps && (!finitePositive(*c.targetFps) || *c.targetFps > 1000)) issues.push_back("target_fps: must be > 0 and <= 1000");
     return issues;
