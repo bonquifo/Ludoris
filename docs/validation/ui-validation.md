@@ -25,3 +25,9 @@ Differences that are intentional:
 
 Not yet checked: keyboard-only walkthrough, screen reader names in Narrator, 100/125/200 % scaling, window snapping and
 resize behaviour of the custom title bar on screen, drag and drop, file dialogs.
+
+## 2026-12-23: hardware profile
+
+| Plate | Result |
+| --- | --- |
+| 05 hardware | Matches. Video memory type and memory channel mode are not reported by any source used, so the type is left out and channels read "Unknown". "See game estimate" and "Compare configurations" arrive with those screens. |

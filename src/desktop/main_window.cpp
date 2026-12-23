@@ -2,6 +2,7 @@
 
 #include "add_game_page.h"
 #include "drawer.h"
+#include "hardware_page.h"
 #include "library_page.h"
 #include "profile_pages.h"
 #include "theme.h"
@@ -54,6 +55,8 @@ MainWindow::MainWindow(AppController& controller) : controller_(controller) {
     structure_ = new StructurePage;
     pages_->addWidget(profile_);
     pages_->addWidget(structure_);
+    hardware_ = new HardwarePage(controller_);
+    pages_->addWidget(hardware_);
     body->addWidget(pages_, 1);
     root->addLayout(body, 1);
 
@@ -70,6 +73,7 @@ MainWindow::MainWindow(AppController& controller) : controller_(controller) {
     connect(profile_, &ProfilePage::structureRequested, this, &MainWindow::showStructure);
     connect(profile_, &ProfilePage::loaded, structure_, &StructurePage::show);
     connect(structure_, &StructurePage::backRequested, this, &MainWindow::showProfile);
+    connect(hardware_, &HardwarePage::adapterChosen, this, &MainWindow::loadGraphicsName);
     connect(drawer_, &Drawer::closed, library_, &LibraryPage::focusGame);
     connect(drawer_, &Drawer::libraryChanged, library_, &LibraryPage::reload);
     connect(addGame_, &AddGamePage::canceled, this, &MainWindow::showLibrary);
@@ -156,6 +160,8 @@ QWidget* MainWindow::makeSideNav() {
     connect(gamesNav_, &QPushButton::clicked, this, &MainWindow::showLibrary);
     profileNav_ = entry("scan", tr("Game profile"));
     connect(profileNav_, &QPushButton::clicked, this, &MainWindow::showProfile);
+    hardwareNav_ = entry("chip", tr("My hardware"));
+    connect(hardwareNav_, &QPushButton::clicked, this, &MainWindow::showHardware);
 
     column->addStretch();
     column->addWidget(makeRule());
@@ -191,6 +197,11 @@ void MainWindow::showProfile() {
 }
 
 void MainWindow::showStructure() { showPage(structure_, tr("Structure and evidence"), profileNav_); }
+
+void MainWindow::showHardware() {
+    hardware_->setGame(game_);
+    showPage(hardware_, tr("Hardware profile"), hardwareNav_);
+}
 
 void MainWindow::loadGraphicsName() {
     const std::string preferred = controller_.preference("hardware.selected_adapter", "");

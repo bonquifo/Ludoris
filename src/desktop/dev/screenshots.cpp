@@ -2,6 +2,7 @@
 
 #include "../add_game_page.h"
 #include "../drawer.h"
+#include "../hardware_page.h"
 #include "../library_page.h"
 #include "../main_window.h"
 #include "../profile_pages.h"
@@ -77,6 +78,9 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
             window.showLibrary();
         }
     }
+    window.showHardware();
+    settle(8000);
+    shot("05-hardware");
     window.showAddGame();
     shot("03-add-game");
     return failures == 0 ? 0 : 1;

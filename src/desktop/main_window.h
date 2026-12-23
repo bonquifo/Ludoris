@@ -16,6 +16,7 @@ namespace ludoris::desktop {
 
 class AddGamePage;
 class Drawer;
+class HardwarePage;
 class LibraryPage;
 class ProfilePage;
 class StructurePage;
@@ -29,6 +30,7 @@ public:
     void showAddGame();
     void showProfile();
     void showStructure();
+    void showHardware();
     // The game the profile pages describe: the one last opened.
     void chooseGame(const ludoris::GameId& game);
 
@@ -37,6 +39,7 @@ public:
     Drawer& drawer() { return *drawer_; }
     ProfilePage& profile() { return *profile_; }
     StructurePage& structure() { return *structure_; }
+    HardwarePage& hardware() { return *hardware_; }
     storage::Store* libraryStore() { return &controller_.store(); }
 
 protected:
@@ -53,6 +56,8 @@ private:
     QLabel* gpu_ = nullptr;
     QPushButton* gamesNav_ = nullptr;
     QPushButton* profileNav_ = nullptr;
+    QPushButton* hardwareNav_ = nullptr;
+    HardwarePage* hardware_ = nullptr;
     std::optional<GameId> game_;
     ProfilePage* profile_ = nullptr;
     StructurePage* structure_ = nullptr;
