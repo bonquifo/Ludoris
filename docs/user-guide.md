@@ -57,6 +57,22 @@ afterwards.
 "Detailed CPU and I/O tracing" adds per-process file and disk evidence and has its own overhead; use it for short
 follow-up runs. Per-thread CPU evidence additionally needs Ludoris itself to be started elevated.
 
+## Deeper analysis
+**Deeper analysis…** on a game's profile reads the program itself to find which Windows functions its code calls: memory,
+files, threads, waiting and graphics start-up. It asks first whether you are authorized to analyze that software.
+
+To set it up, open **Preferences → Program analysis tools**:
+1. Choose your own **Ghidra** folder (12.x).
+2. Choose a **Java Development Kit** folder. Ghidra 12.2 needs JDK 25, 12.1 needs JDK 21. Ludoris may already find one.
+
+Ludoris installs neither. If you pick the folder a ZIP unpacked into, it uses the installation inside it.
+
+- It reads a copy of the program while the game is closed, without starting it. Protected programs are refused.
+- It can take from half a minute to many minutes for a large game. **Cancel** stops it.
+- Results appear under **Inspect structure**, under "Program code (Ghidra)".
+- They show that code *can* call a function, not how often, or whether that code runs while you play. They never change
+  a finding, a comparison or an estimate.
+
 ## Read the results
 - **Session report**: average frame rate, **1% low**, 99th percentile frame time, the frame-time chart and the main
   finding.

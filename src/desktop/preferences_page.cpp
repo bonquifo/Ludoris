@@ -7,6 +7,7 @@
 
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QPointer>
@@ -144,9 +145,90 @@ void PreferencesPage::open() {
     right->addStretch();
     columns->addWidget(storage, 1);
     body()->addLayout(columns);
+    body()->addWidget(makeToolsPanel());
     body()->addStretch();
     showUsage();
+    showTools();
     emit loaded();
+}
+
+QWidget* PreferencesPage::makeToolsPanel() {
+    auto* panel = makePanel();
+    auto* layout = panelLayout(panel);
+    layout->addWidget(makeLabel(tr("Program analysis tools"), "h2"));
+    layout->addWidget(makeLabel(tr("Deeper analysis of games without readable code files uses your own copy of Ghidra and a "
+                                   "Java Development Kit. Ludoris never installs either one."),
+                                "note", true));
+    const auto add = [this, layout](const QString& title, const QString& name, application::AnalysisTool tool) {
+        ToolRow made;
+        auto* line = new QHBoxLayout;
+        line->setSpacing(12);
+        auto* words = new QVBoxLayout;
+        words->setSpacing(3);
+        words->addWidget(makeLabel(title, "h3"));
+        made.detail = makeLabel({}, "note", true);
+        words->addWidget(made.detail);
+        line->addLayout(words, 1);
+        auto* choose = makeButton(tr("Choose folder\xE2\x80\xA6"));
+        choose->setAccessibleName(tr("Choose the %1 folder").arg(name));
+        connect(choose, &QPushButton::clicked, this, [this, tool] { chooseTool(tool); });
+        line->addWidget(choose, 0, Qt::AlignVCenter);
+        made.clear = makeButton(tr("Clear"));
+        made.clear->setAccessibleName(tr("Clear the %1 folder").arg(name));
+        made.clear->setEnabled(false);
+        connect(made.clear, &QPushButton::clicked, this, [this, tool] {
+            AppController* c = &controller_;
+            controller_.run(
+                [c, tool] {
+                    const auto status = application::clearAnalysisTool(c->store(), tool);
+                    return status ? std::string() : status.error().userMessage;
+                },
+                [this](std::string error) {
+                    setStatus(qs(error));
+                    showTools();
+                });
+        });
+        line->addWidget(made.clear, 0, Qt::AlignVCenter);
+        layout->addLayout(line);
+        return made;
+    };
+    ghidra_ = add(tr("Ghidra"), tr("Ghidra"), application::AnalysisTool::Ghidra);
+    java_ = add(tr("Java (JDK)"), tr("Java"), application::AnalysisTool::Java);
+    return panel;
+}
+
+void PreferencesPage::showTools() {
+    AppController* c = &controller_;
+    QPointer<QLabel> ghidra = ghidra_.detail;
+    controller_.run(
+        [c] { return application::loadAnalysisTools(c->store()); },
+        [this, ghidra](application::AnalysisTools tools) {
+            if (!ghidra || ghidra != ghidra_.detail) return;   // the page was rebuilt meanwhile
+            const auto fill = [](const ToolRow& row, const application::ToolState& state) {
+                QString text = qs(state.detail);
+                if (!state.folder.empty()) text += QStringLiteral("\n") + qs(state.folder);
+                row.detail->setText(text);
+                row.clear->setEnabled(state.saved);
+            };
+            fill(ghidra_, tools.ghidra);
+            fill(java_, tools.java);
+        });
+}
+
+void PreferencesPage::chooseTool(application::AnalysisTool tool) {
+    const QString folder = QFileDialog::getExistingDirectory(
+        window(), tool == application::AnalysisTool::Ghidra ? tr("Choose the Ghidra folder") : tr("Choose the Java (JDK) folder"));
+    if (folder.isEmpty()) return;
+    AppController* c = &controller_;
+    controller_.run(
+        [c, tool, chosen = std::filesystem::path(folder.toStdWString())] {
+            const auto status = application::chooseAnalysisTool(c->store(), tool, chosen);
+            return status ? std::string() : status.error().userMessage;
+        },
+        [this](std::string error) {
+            setStatus(qs(error));
+            showTools();
+        });
 }
 
 void PreferencesPage::showUsage() {

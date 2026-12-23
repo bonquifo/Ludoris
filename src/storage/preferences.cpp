@@ -129,6 +129,7 @@ const std::vector<PrefDef>& preferenceDefinitions() {
                              "Corner of the game window the readout sits in"));
         v.push_back(nullableStringPref("hardware.selected_adapter", "hardware", 128, "Preferred graphics adapter key (none = automatic)"));
         v.push_back(nullableStringPref("deep.ghidra_path", "deep", 1024, "Ghidra installation folder for deep analysis (none = not configured)"));
+        v.push_back(nullableStringPref("deep.java_path", "deep", 1024, "Java (JDK) folder Ghidra runs on (none = found automatically)"));
         return v;
     }();
     return defs;

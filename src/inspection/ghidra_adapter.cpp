@@ -4,6 +4,7 @@
 #include "../platform/text.h"
 #include "../platform/uuid_gen.h"
 #include "../platform/win_handle.h"
+#include "../storage/preferences.h"
 
 #include <windows.h>
 
@@ -175,6 +176,73 @@ std::optional<fs::path> configuredGhidraHome(const std::optional<fs::path>& expl
     return std::nullopt;
 }
 
+Result<JdkInfo> describeJdk(const fs::path& home) {
+    std::error_code ec;
+    if (!fs::is_regular_file(home / L"bin" / L"javac.exe", ec))
+        return unavailable("That folder is not a JDK (bin\\javac.exe is missing).", pathToUtf8(home),
+                           "Choose the folder of a Java Development Kit, not a Java runtime.");
+    const auto rel = readProperties(home / L"release");
+    const auto it = rel.find("JAVA_VERSION");
+    if (it == rel.end()) return unavailable("The JDK\'s version could not be read.", "the 'release' file has no JAVA_VERSION");
+    std::string version = it->second;
+    version.erase(std::remove(version.begin(), version.end(), '"'), version.end());
+    return JdkInfo{home, leadingMajor(version), version};
+}
+
+namespace {
+
+// `accept(folder)` for the chosen folder, else for the only child folder it accepts.
+template <class T, class Accept>
+Result<T> chooseFolder(const fs::path& chosen, const std::string& what, Accept accept) {
+    Result<T> direct = accept(chosen);
+    if (direct) return direct;
+    std::optional<T> found;
+    int matches = 0;
+    std::error_code ec;
+    for (fs::directory_iterator it(chosen, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e2;
+        if (!it->is_directory(e2)) continue;
+        if (Result<T> child = accept(it->path())) {
+            found = child.value();
+            ++matches;
+        }
+    }
+    if (matches == 1) return *found;
+    if (matches > 1)
+        return unavailable("That folder holds more than one " + what + " installation. Choose one of them.", pathToUtf8(chosen));
+    return direct;
+}
+
+}  // namespace
+
+Result<GhidraInstall> chooseGhidraFolder(const fs::path& chosen) {
+    return chooseFolder<GhidraInstall>(chosen, "Ghidra", [](const fs::path& p) { return discoverGhidra(p); });
+}
+
+Result<JdkInfo> chooseJdkFolder(const fs::path& chosen, int requiredJavaMajor) {
+    return chooseFolder<JdkInfo>(chosen, "Java", [requiredJavaMajor](const fs::path& p) -> Result<JdkInfo> {
+        auto jdk = describeJdk(p);
+        if (jdk && jdk.value().major < requiredJavaMajor)
+            return unavailable("That is Java " + jdk.value().version + ", but Ghidra needs Java " + std::to_string(requiredJavaMajor) +
+                                   " or newer.",
+                               pathToUtf8(p));
+        return jdk;
+    });
+}
+
+GhidraOptions ghidraOptionsFromPreferences(storage::Store& store) {
+    GhidraOptions options;
+    storage::PreferenceService preferences(store);
+    const auto folder = [&preferences](const char* key) -> std::optional<fs::path> {
+        const auto entry = preferences.get(key);
+        if (!entry || !entry.value().value.is_string()) return std::nullopt;
+        return pathFromUtf8(entry.value().value.get<std::string>());
+    };
+    options.ghidraHome = folder("deep.ghidra_path");
+    options.javaHome = folder("deep.java_path");
+    return options;
+}
+
 Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::path>& override) {
     std::vector<std::pair<fs::path, std::string>> candidates;
     if (override) candidates.push_back({*override, "configured Java folder"});
@@ -191,34 +259,26 @@ Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::
     }
     std::string lastProblem = "no Java installation was found";
     for (const auto& [home, origin] : candidates) {
-        std::error_code ec;
-        if (!fs::is_regular_file(home / L"bin" / L"javac.exe", ec)) {
-            lastProblem = origin + " does not point to a JDK (bin\\javac.exe is missing)";
+        const auto jdk = describeJdk(home);
+        if (!jdk) {
+            lastProblem = origin + ": " + jdk.error().userMessage;
             continue;
         }
-        const auto rel = readProperties(home / L"release");
-        auto it = rel.find("JAVA_VERSION");
-        if (it == rel.end()) {
-            lastProblem = origin + ": the JDK 'release' file has no JAVA_VERSION";
+        if (jdk.value().major < ghidra.requiredJavaMajor) {
+            lastProblem = origin + " is JDK " + jdk.value().version + ", but Ghidra " + ghidra.version + " needs JDK " +
+                          std::to_string(ghidra.requiredJavaMajor) + " or newer";
             continue;
         }
-        std::string ver = it->second;
-        ver.erase(std::remove(ver.begin(), ver.end(), '"'), ver.end());
-        JdkInfo j{home, leadingMajor(ver), ver};
-        if (j.major < ghidra.requiredJavaMajor) {
-            lastProblem = origin + " is JDK " + ver + ", but Ghidra " + ghidra.version + " needs JDK " + std::to_string(ghidra.requiredJavaMajor) + " or newer";
-            continue;
-        }
-        return j;
+        return jdk;
     }
     return unavailable("Deep analysis needs a JDK " + std::to_string(ghidra.requiredJavaMajor) + " or newer for Ghidra " + ghidra.version + ".", lastProblem,
-                       "Install a JDK and set JAVA_HOME to it; Ludoris never installs one.");
+                       "Install a JDK and choose its folder under Preferences; Ludoris never installs one.");
 }
 
 MetricStatus GhidraAnalyzer::capabilityStatus(std::string& reason) const {
     const auto home = configuredGhidraHome(options_.ghidraHome);
     if (!home) {
-        reason = "no Ghidra folder is configured (GHIDRA_INSTALL_DIR is not set)";
+        reason = "no Ghidra folder is chosen";
         return MetricStatus::Unsupported;
     }
     auto g = discoverGhidra(*home);
@@ -237,7 +297,7 @@ MetricStatus GhidraAnalyzer::capabilityStatus(std::string& reason) const {
 
 Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const std::string& sha256, std::stop_token stop) {
     const auto home = configuredGhidraHome(options_.ghidraHome);
-    if (!home) return unavailable("Deep analysis is not available because no Ghidra folder is configured.", "GHIDRA_INSTALL_DIR is not set", "Set GHIDRA_INSTALL_DIR or the deep.ghidra_path preference.");
+    if (!home) return unavailable("Deep analysis is not available because no Ghidra folder is configured.", "GHIDRA_INSTALL_DIR is not set", "Choose the Ghidra folder under Preferences.");
     LUDORIS_TRY(install, discoverGhidra(*home));
     LUDORIS_TRY(jdk, resolveJdk(install.value(), options_.javaHome));
 

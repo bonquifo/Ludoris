@@ -136,6 +136,13 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
     shot("05-hardware");
     window.showAddGame();
     shot("03-add-game");
+    {
+        Destination preferences;
+        preferences.screen = Screen::Preferences;
+        window.go(preferences);
+        settle(2000);
+        shot("14-preferences");
+    }
 
     // The performance screens, for the first game that has recordings.
     const auto library = application::loadLibrary(*window.libraryStore(), {}, application::systemNow());
@@ -176,7 +183,6 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
     }
     if (runs.size() > 1) page(Screen::Retest, "17-retest", 6000, runs[1], runs[0]);
     page(Screen::Compare, "12-compare");
-    page(Screen::Preferences, "14-preferences");
 
     TestConditions stated;
     if (const auto last = application::lastConditions(*window.libraryStore(), *game)) stated = last.value();

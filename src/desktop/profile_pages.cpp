@@ -55,10 +55,8 @@ QWidget* makeScroll(QVBoxLayout** content) {
 }
 
 std::unique_ptr<inspection::GhidraAnalyzer> makeAnalyzer(AppController& controller) {
-    inspection::GhidraOptions options;
-    const std::string path = controller.preference("deep.ghidra_path", "");
-    if (!path.empty()) options.ghidraHome = pathFromUtf8(path);
-    return std::make_unique<inspection::GhidraAnalyzer>(controller.store().root(), options);
+    return std::make_unique<inspection::GhidraAnalyzer>(controller.store().root(),
+                                                        inspection::ghidraOptionsFromPreferences(controller.store()));
 }
 
 struct ProfileLoad {
@@ -138,6 +136,10 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     panel->addLayout(links);
     deepReason_ = makeLabel({}, "note", true);
     panel->addWidget(deepReason_);
+    tools_ = makeButton(tr("Set up program analysis tools") + QStringLiteral("  \u2192"), "link");
+    tools_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
+    connect(tools_, &QPushButton::clicked, this, &ProfilePage::toolsRequested);
+    panel->addWidget(tools_);
     columns->addWidget(left, 165);
 
     auto* right = new QVBoxLayout;
@@ -223,6 +225,7 @@ void ProfilePage::updateActions() {
     deep_->setEnabled(ready && !busy_ && deep_->property("available").toBool());
     structure_->setEnabled(ready && view_->inspected && !busy_);
     deepReason_->setVisible(!deepReason_->text().isEmpty());
+    tools_->setVisible(!deepReason_->text().isEmpty());
     status_->setVisible(!status_->text().isEmpty());
 }
 
@@ -424,10 +427,11 @@ void StructurePage::showArea(int index) {
     const auto& area = view_->subsystems[static_cast<std::size_t>(index)];
     eyebrow_->setText(text(area.title).toUpper());
 
-    bool imports = false;
+    bool imports = false, code = false;
     QString listing;
     for (const auto& group : area.references) {
         imports = imports || text(group.module).endsWith(".dll", Qt::CaseInsensitive);
+        code = code || text(group.module).startsWith("Program code");
         listing += text(group.module) + "\n";
         for (std::size_t i = 0; i < group.items.size(); ++i)
             listing += (i + 1 == group.items.size() ? QStringLiteral("\u2514\u2500 ") : QStringLiteral("\u251C\u2500 ")) +
@@ -437,7 +441,7 @@ void StructurePage::showArea(int index) {
         heading_->setText(tr("No references found"));
         explain_->setText(tr("Nothing in the files inspected points to this. That is not proof the game does not use it."));
     } else {
-        heading_->setText(imports ? tr("Imported functions and libraries") : tr("Found in the files"));
+        heading_->setText(imports && !code ? tr("Imported functions and libraries") : tr("Found in the files"));
         explain_->setText(tr("These references suggest where a follow-up recording could be useful."));
     }
     references_->setVisible(!area.references.empty());

@@ -1,5 +1,6 @@
 // The game profile view over a real inspection of this test program's own executable (read-only).
 #include "application/game_profile.h"
+#include "inspection/deep_export.h"
 #include "inspection/inspection_service.h"
 #include "storage/profile_service.h"
 #include "support/temp_dir.h"
@@ -14,6 +15,21 @@ using namespace ludoris;
 using namespace ludoris::application;
 
 const Now kNow{UtcMicros(1'800'000'000'000'000), 0};
+
+// Stands in for Ghidra: its export format, turned into evidence by the production reader.
+class ExportingAnalyzer : public inspection::IDeepAnalyzer {
+public:
+    MetricStatus capabilityStatus(std::string&) const override { return MetricStatus::Ok; }
+    Result<inspection::DeepOutcome> analyze(const std::filesystem::path&, const std::string& sha256, std::stop_token) override {
+        const auto doc = nlohmann::json::parse(R"({
+          "schema":"ludoris.deep_export/1.0","ghidraVersion":"12.2","imageBase":5368709120,"analyzed":true,"functionCount":50,
+          "sections":[],"apis":[
+          {"category":"allocator","name":"VirtualAlloc","functionCount":4,"xrefCount":9,"functions":[]},
+          {"category":"allocator","name":"HeapAlloc","functionCount":1,"xrefCount":1,"functions":[]},
+          {"category":"graphics","name":"D3D11CreateDevice","functionCount":1,"xrefCount":1,"functions":[]}]})");
+        return inspection::evidenceFromDeepExport(doc, sha256, {});
+    }
+};
 
 struct GameProfileTest : ::testing::Test {
     ludoris::testing::TempDir temp{"app-profile"};
@@ -78,6 +94,36 @@ TEST_F(GameProfileTest, InspectionBecomesRowsThatSeparateFactsFromUnknowns) {
                                       [](const CodeArea& s) { return s.key == "threads"; });
     ASSERT_NE(threads, view.subsystems.end());
     EXPECT_NE(threads->certainty, Certainty::Detected) << "imports of thread APIs are only weak evidence";
+}
+
+TEST_F(GameProfileTest, GhidraResultsHaveNamesTheirOwnGroupAndOneConclusion) {
+    const auto id = addCopyOfOwnExecutable();
+    ExportingAnalyzer analyzer;
+    inspection::InspectionService inspector(*store, &analyzer);
+    inspection::InspectOptions options;
+    options.deep = true;
+    options.confirmAuthorized = true;
+    ASSERT_TRUE(inspector.inspect(id, options).ok());
+    const auto view = loadGameProfile(*store, id, kNow).value();
+
+    const auto memory = std::find_if(view.subsystems.begin(), view.subsystems.end(), [](const CodeArea& s) { return s.key == "memory"; });
+    ASSERT_NE(memory, view.subsystems.end());
+    EXPECT_NE(memory->summary.find("Memory functions called in code"), std::string::npos) << memory->summary;
+    const auto group = std::find_if(memory->references.begin(), memory->references.end(),
+                                    [](const ReferenceGroup& g) { return g.module == "Program code (Ghidra)"; });
+    ASSERT_NE(group, memory->references.end());
+    EXPECT_EQ(group->items, (std::vector<std::string>{"HeapAlloc: 1 function", "VirtualAlloc: 4 functions"}));
+    EXPECT_EQ(std::count_if(memory->conclusions.begin(), memory->conclusions.end(),
+                            [](const std::string& c) { return c.find("calls these functions") != std::string::npos; }),
+              1);
+
+    // No stored rule id reaches the screen, and a function name is not listed as a graphics library.
+    for (const auto& s : view.subsystems) {
+        EXPECT_EQ(s.summary.find("deep."), std::string::npos) << s.summary;
+        for (const auto& g : s.references) EXPECT_NE(g.module, "Program header") << s.key;
+    }
+    EXPECT_EQ(view.graphicsTitle.find("deep."), std::string::npos);
+    EXPECT_EQ(std::count(view.graphicsModules.begin(), view.graphicsModules.end(), "D3D11CreateDevice"), 0);
 }
 
 TEST_F(GameProfileTest, AnUnknownGameIsAnError) {

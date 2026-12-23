@@ -34,6 +34,7 @@ signals:
     void captureRequested();
     void libraryRequested();
     void libraryChanged();
+    void toolsRequested();   // the Preferences screen, to choose the Ghidra and Java folders
 
 private:
     void show(const application::GameProfileView& view);
@@ -56,6 +57,7 @@ private:
     QPushButton* inspect_ = nullptr;
     QPushButton* deep_ = nullptr;
     QLabel* deepReason_ = nullptr;
+    QPushButton* tools_ = nullptr;
     QVBoxLayout* rows_ = nullptr;
     QPushButton* structure_ = nullptr;
     QWidget* graphicsCard_ = nullptr;

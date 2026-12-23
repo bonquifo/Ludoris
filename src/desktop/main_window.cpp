@@ -99,6 +99,11 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     connect(profile_, &ProfilePage::libraryRequested, this, &MainWindow::showLibrary);
     connect(profile_, &ProfilePage::libraryChanged, library_, &LibraryPage::reload);
     connect(profile_, &ProfilePage::structureRequested, this, &MainWindow::showStructure);
+    connect(profile_, &ProfilePage::toolsRequested, this, [this] {
+        Destination preferences;
+        preferences.screen = Screen::Preferences;
+        go(preferences);
+    });
     connect(profile_, &ProfilePage::loaded, structure_, &StructurePage::show);
     connect(structure_, &StructurePage::backRequested, this, &MainWindow::showProfile);
     connect(hardware_, &HardwarePage::adapterChosen, this, &MainWindow::loadGraphicsName);

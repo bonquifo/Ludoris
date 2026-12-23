@@ -81,11 +81,19 @@ Living record. Updated after every work package with commands run and actual res
 ## Next work: docs/plan/GAME_ANALYSIS_PLAN.md
 | Work package | Status |
 |---|---|
-| WP1 make "Deeper analysis" usable | not started |
+| WP1 make "Deeper analysis" usable | **done** 2026-12-23 (below) |
 | WP2 ship REA, and its runner | not started |
 | WP3 results into evidence | not started |
 | WP4 explanations, app and command line | not started |
 | WP5 documents, package, release check | not started |
+
+### WP1 (done 2026-12-23)
+- Added `deep.java_path`, a "Program analysis tools" panel in Preferences (folder pickers that accept a ZIP's outer
+  folder), a link from the profile page, readable names and a "Program code (Ghidra)" group for Ghidra results, and a
+  user-guide section.
+- Checked: with `JAVA_HOME` and `GHIDRA_INSTALL_DIR` unset, the test renderer was analyzed from saved folders only
+  (Ghidra 12.2, JDK 25.0.5.1, 76 s, 16 evidence rows); screenshots showed no stored rule id.
+- `x64-debug` and `x64-release` `-Suite fast`: 816 tests, 0 failures, 0 skipped each. `x64-release` `deep_real`: 6 passed.
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.

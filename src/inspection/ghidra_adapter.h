@@ -25,6 +25,12 @@ struct JdkInfo {
 
 // `home` = folder containing support\analyzeHeadless.bat and Ghidra\application.properties. Supported: 12.0 to 12.x.
 Result<GhidraInstall> discoverGhidra(const std::filesystem::path& home);
+// The JDK at `home`: bin\javac.exe and a release file naming its version. Does not run anything.
+Result<JdkInfo> describeJdk(const std::filesystem::path& home);
+// What a player chose in a folder picker: `chosen` itself, else its only child folder that qualifies (JDK and Ghidra ZIPs
+// unpack into a nested folder). `requiredJavaMajor` 0 accepts any JDK.
+Result<GhidraInstall> chooseGhidraFolder(const std::filesystem::path& chosen);
+Result<JdkInfo> chooseJdkFolder(const std::filesystem::path& chosen, int requiredJavaMajor);
 // Order: explicit override, JAVA_HOME, java.exe on PATH, Ghidra's launch.properties (JAVA_HOME_OVERRIDE). Must be a JDK
 // (javac present, Ghidra compiles its scripts) whose major version satisfies the install.
 Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<std::filesystem::path>& javaHomeOverride);
@@ -39,6 +45,9 @@ struct GhidraOptions {
     int maxCpu = 4;
     int maxFunctionsPerApi = 20;
 };
+
+// The options with the folders saved in Preferences (deep.ghidra_path, deep.java_path).
+GhidraOptions ghidraOptionsFromPreferences(storage::Store& store);
 
 class GhidraAnalyzer final : public IDeepAnalyzer {
 public:

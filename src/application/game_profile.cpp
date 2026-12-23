@@ -58,7 +58,22 @@ const std::vector<Area>& areas() {
 std::map<std::string, std::string> ruleLabels() {
     std::map<std::string, std::string> labels;
     for (const auto& rule : inspection::embeddedRuleSet().rules) labels[rule.ruleId] = rule.label;
+    // Ghidra's results are stored under one rule per category (deep_export.cpp).
+    labels["deep.api_refs.allocator"] = "Memory functions called in code";
+    labels["deep.api_refs.graphics"] = "Graphics start-up in code";
+    labels["deep.api_refs.file_io"] = "File functions called in code";
+    labels["deep.api_refs.thread"] = "Thread functions called in code";
+    labels["deep.api_refs.sync"] = "Wait functions called in code";
     return labels;
+}
+
+// "VirtualAlloc: 4 functions" from a stored Ghidra row ("4 function(s) reference VirtualAlloc (9 reference(s))...").
+std::string ghidraItem(const InspectionEvidence& e) {
+    const std::string api = e.moduleName.value_or(std::string("function"));
+    const auto digits = e.observed.find_first_not_of("0123456789");
+    if (digits == 0 || digits == std::string::npos || e.observed.compare(digits, 12, " function(s)") != 0) return api;
+    const std::string count = e.observed.substr(0, digits);
+    return api + ": " + count + (count == "1" ? " function" : " functions");
 }
 
 std::string join(const std::vector<std::string>& values, const char* separator) {
@@ -79,14 +94,19 @@ CodeArea makeCodeArea(const Area& area, const std::vector<InspectionEvidence>& e
     std::vector<std::string> strong, weak;
     std::map<std::string, std::set<std::string>> groups;
     std::set<std::string> conclusions;
+    bool ghidra = false;
     for (const auto& e : evidence) {
         if (std::find(area.areas.begin(), area.areas.end(), e.area) == area.areas.end()) continue;
         const auto label = labels.find(e.ruleId);
         const std::string name = label == labels.end() ? e.ruleId : label->second;
         auto& list = e.strength == EvidenceStrength::Strong ? strong : weak;
         if (std::find(list.begin(), list.end(), name) == list.end()) list.push_back(name);
-        conclusions.insert(e.conclusion);
-        if (e.source == "pe_import" || e.source == "pe_delay_import") {
+        // One sentence for all of an area's Ghidra rows (below), not one per function.
+        if (e.source == "ghidra") ghidra = true;
+        else conclusions.insert(e.conclusion);
+        if (e.source == "ghidra") {
+            groups["Program code (Ghidra)"].insert(ghidraItem(e));
+        } else if (e.source == "pe_import" || e.source == "pe_delay_import") {
             const auto bang = e.observed.find('!');
             groups[e.moduleName.value_or("Imports")].insert(
                 bang == std::string::npos ? std::string("imported library") : e.observed.substr(bang + 1));
@@ -119,6 +139,9 @@ CodeArea makeCodeArea(const Area& area, const std::vector<InspectionEvidence>& e
         }
         if (!group.items.empty()) s.references.push_back(std::move(group));
     }
+    if (ghidra)
+        conclusions.insert("The program\xE2\x80\x99s code calls these functions; that does not show how often, or whether that code "
+                           "matters while playing.");
     s.conclusions.assign(conclusions.begin(), conclusions.end());
     return s;
 }
@@ -220,7 +243,8 @@ Result<GameProfileView> loadGameProfile(storage::Store& store, const GameId& gam
         const auto label = labels.find(graphics.front().second->ruleId);
         view.graphicsTitle = label == labels.end() ? graphics.front().second->ruleId : label->second;
         for (const auto& [rank, e] : graphics) {
-            const std::string module = e->moduleName.value_or(std::string());
+            // A Ghidra row's moduleName is a function, not a library.
+            const std::string module = e->source == "ghidra" ? std::string() : e->moduleName.value_or(std::string());
             if (!module.empty() &&
                 std::find(view.graphicsModules.begin(), view.graphicsModules.end(), module) == view.graphicsModules.end())
                 view.graphicsModules.push_back(module);
