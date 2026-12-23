@@ -26,6 +26,8 @@ public:
 signals:
     void loaded();
     void adapterChosen();
+    void estimateRequested();
+    void compareRequested();
 
 private:
     void show(const application::HardwareView& view);

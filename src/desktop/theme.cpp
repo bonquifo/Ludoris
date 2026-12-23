@@ -200,6 +200,15 @@ QProgressBar { background: #353b40; border: none; border-radius: 3px; max-height
 QProgressBar::chunk { background: #c0f572; border-radius: 3px; }
 QRadioButton { padding: 4px 0; spacing: 10px; }
 QRadioButton:focus { color: #c0f572; }
+
+QDialog, QMessageBox, QInputDialog { background: #101316; }
+QComboBox, QSpinBox { background: #181c1f; border: 1px solid #363c40; border-radius: 8px; min-height: 34px; padding: 0 8px;
+                      selection-background-color: #4d6b2a; }
+QComboBox:focus, QSpinBox:focus { border: 2px solid #c0f572; }
+QComboBox:disabled, QSpinBox:disabled { color: #6f787e; }
+QComboBox QAbstractItemView { background: #202528; border: 1px solid #363c40; selection-background-color: #343e30;
+                              selection-color: #c0f572; }
+QMenu::separator { height: 1px; background: #303539; margin: 4px 8px; }
 )qss");
 }
 

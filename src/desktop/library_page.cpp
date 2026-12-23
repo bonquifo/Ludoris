@@ -125,9 +125,10 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
     search_->setClearButtonEnabled(true);
     search_->addAction(theme::icon("search", theme::kSecondary), QLineEdit::LeadingPosition);
     search_->setMaxLength(256);
-    search_->setFixedWidth(325);
+    search_->setMinimumWidth(170);
+    search_->setMaximumWidth(325);
     search_->setText(QString::fromStdString(request_.search));
-    bar->addWidget(search_);
+    bar->addWidget(search_, 8);
     filter_ = makePick<GameFilter>(this, "filter", kFilters, request_.filter, [this](GameFilter value) {
         request_.filter = value;
         controller_.setPreference("layout.filter", std::string(toString(value)));
@@ -135,7 +136,7 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
     });
     filter_->setAccessibleName(tr("Filter games"));
     bar->addWidget(filter_);
-    bar->addStretch();
+    bar->addStretch(1);
     sort_ = makePick<GameSort>(this, "sort", kSorts, request_.sort, [this](GameSort value) {
         request_.sort = value;
         controller_.setPreference("layout.sort", std::string(toString(value)));
@@ -217,13 +218,6 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
         stack_->addWidget(view);
     page->addWidget(stack_, 1);
 
-    auto* note = new QHBoxLayout;
-    note->setSpacing(8);
-    note->addWidget(makeIcon("clock", QColor(0xa4, 0xaf, 0xb7), 16));
-    note->addWidget(makeLabel(tr("Performance figures are from each game\xE2\x80\x99s latest analysed baseline capture."), "note"));
-    note->addStretch();
-    page->addLayout(note);
-
     typing_ = new QTimer(this);
     typing_->setSingleShot(true);
     typing_->setInterval(150);
@@ -250,6 +244,16 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
 
     updateStack();
     reload();
+
+    auto* footer = new QHBoxLayout;
+    footer->setSpacing(10);
+    footer->addWidget(makeIcon("clock", theme::kSecondary, 17));
+    footer->addWidget(makeLabel(tr("Performance figures are from each game\xE2\x80\x99s latest analysed baseline capture."), "note"));
+    footer->addStretch();
+    auto* history = makeButton(tr("Session history") + QStringLiteral("  \u2192"), "link");
+    connect(history, &QPushButton::clicked, this, &LibraryPage::historyRequested);
+    footer->addWidget(history);
+    page->addLayout(footer);
 }
 
 bool LibraryPage::eventFilter(QObject* watched, QEvent* event) {

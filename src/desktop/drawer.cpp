@@ -13,7 +13,10 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QPainter>
+#include <QScrollArea>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace ludoris::desktop {
 
@@ -42,7 +45,18 @@ Drawer::Drawer(AppController& controller, QWidget* host) : QWidget(host), contro
     panel_ = new QFrame(this);
     panel_->setObjectName("drawer");
     panel_->setFixedWidth(410);
-    auto* layout = new QVBoxLayout(panel_);
+    // The content scrolls on a window too short for it, instead of squeezing its rows.
+    auto* outer = new QVBoxLayout(panel_);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto* content = new QWidget;
+    content->setObjectName("bare");
+    scroll->setWidget(content);
+    outer->addWidget(scroll);
+    auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(24, 20, 24, 24);
     layout->setSpacing(0);
 
@@ -70,9 +84,15 @@ Drawer::Drawer(AppController& controller, QWidget* host) : QWidget(host), contro
     layout->addLayout(rows_);
     layout->addSpacing(16);
 
-    auto* profile = makeButton(tr("Game profile"), "primary", "file");
-    connect(profile, &QPushButton::clicked, this, &Drawer::profileRequested);
-    layout->addWidget(profile);
+    report_ = makeButton(tr("View session report"), "primary", "chart");
+    connect(report_, &QPushButton::clicked, this, [this] {
+        if (game_.latest) emit reportRequested(game_.latest->session);
+    });
+    layout->addWidget(report_);
+    layout->addSpacing(10);
+    profile_ = makeButton(tr("Game profile"), {}, "file");
+    connect(profile_, &QPushButton::clicked, this, &Drawer::profileRequested);
+    layout->addWidget(profile_);
     layout->addSpacing(10);
     auto* artwork = makeButton(tr("Choose artwork\xE2\x80\xA6"), {}, "folder");
     connect(artwork, &QPushButton::clicked, this, &Drawer::chooseArtwork);
@@ -92,6 +112,7 @@ Drawer::Drawer(AppController& controller, QWidget* host) : QWidget(host), contro
 void Drawer::open(const application::GameCard& game) {
     game_ = game;
     fill();
+    report_->setVisible(game_.latest.has_value());
     setGeometry(parentWidget()->rect());
     raise();
     show();
@@ -180,7 +201,11 @@ bool Drawer::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-void Drawer::resizeEvent(QResizeEvent*) { panel_->setGeometry(width() - panel_->width(), 0, panel_->width(), height()); }
+void Drawer::resizeEvent(QResizeEvent*) {
+    // On a short window the cover gives up height so that the text and buttons below it keep theirs.
+    cover_->setFixedHeight(std::clamp(height() - 600, 96, 206));
+    panel_->setGeometry(width() - panel_->width(), 0, panel_->width(), height());
+}
 
 void Drawer::paintEvent(QPaintEvent*) {
     QPainter painter(this);

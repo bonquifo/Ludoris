@@ -7,6 +7,7 @@
 
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 namespace ludoris::desktop {
@@ -60,9 +61,9 @@ QWidget* makeCard(const application::HardwareCard& card) {
 
 HardwarePage::HardwarePage(AppController& controller, QWidget* parent) : QWidget(parent), controller_(controller) {
     setObjectName("page");
-    auto* page = new QVBoxLayout(this);
-    page->setContentsMargins(32, 27, 32, 20);
-    page->setSpacing(18);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(32, 27, 32, 0);
+    outer->setSpacing(18);
 
     auto* heading = new QHBoxLayout;
     auto* titles = new QVBoxLayout;
@@ -74,7 +75,23 @@ HardwarePage::HardwarePage(AppController& controller, QWidget* parent) : QWidget
     refresh_ = makeButton(tr("Take a new snapshot"), {}, "scan");
     connect(refresh_, &QPushButton::clicked, this, &HardwarePage::reload);
     heading->addWidget(refresh_, 0, Qt::AlignVCenter);
-    page->addLayout(heading);
+    auto* estimate = makeButton(tr("See game estimate"), "primary", "arrow");
+    connect(estimate, &QPushButton::clicked, this, &HardwarePage::estimateRequested);
+    heading->addWidget(estimate, 0, Qt::AlignVCenter);
+    outer->addLayout(heading);
+
+    // Everything under the heading scrolls on a short window.
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto* content = new QWidget;
+    content->setObjectName("bare");
+    auto* page = new QVBoxLayout(content);
+    page->setContentsMargins(0, 0, 0, 20);
+    page->setSpacing(18);
+    scroll->setWidget(content);
+    outer->addWidget(scroll, 1);
 
     status_ = makeLabel({}, "secondary", true);
     page->addWidget(status_);
@@ -91,7 +108,12 @@ HardwarePage::HardwarePage(AppController& controller, QWidget* parent) : QWidget
 
     others_ = makeLabel({}, "note", true);
     page->addWidget(others_);
-    page->addWidget(makeLabel(tr("Snapshot taken on request \xC2\xB7 Live sensor polling is off."), "note"));
+    auto* footer = new QHBoxLayout;
+    footer->addWidget(makeLabel(tr("Snapshot taken on request \xC2\xB7 Live sensor polling is off."), "note"), 1);
+    auto* compare = makeButton(tr("Compare configurations") + QStringLiteral("  \u2192"), "link");
+    connect(compare, &QPushButton::clicked, this, &HardwarePage::compareRequested);
+    footer->addWidget(compare);
+    page->addLayout(footer);
 }
 
 void HardwarePage::setGame(const std::optional<GameId>& game) {

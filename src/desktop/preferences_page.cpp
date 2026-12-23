@@ -1,0 +1,174 @@
+#include "preferences_page.h"
+
+#include "application/format.h"
+#include "platform/autostart.h"
+#include "storage/maintenance.h"
+#include "widgets.h"
+
+#include <QCoreApplication>
+#include <QHBoxLayout>
+#include <QMessageBox>
+#include <QPointer>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
+
+#include <filesystem>
+
+namespace ludoris::desktop {
+
+namespace {
+
+std::filesystem::path program() { return std::filesystem::path(QCoreApplication::applicationFilePath().toStdWString()).make_preferred(); }
+
+QVBoxLayout* panelLayout(QFrame* panel) {
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(29, 24, 29, 24);
+    layout->setSpacing(10);
+    return layout;
+}
+
+ToggleSwitch* row(QVBoxLayout* list, const QString& title, const QString& text, bool on) {
+    auto* line = new QHBoxLayout;
+    line->setContentsMargins(0, 6, 0, 6);
+    auto* words = new QVBoxLayout;
+    words->setSpacing(3);
+    words->addWidget(makeLabel(title, "h3"));
+    words->addWidget(makeLabel(text, "note", true));
+    line->addLayout(words, 1);
+    auto* toggle = new ToggleSwitch(title);
+    toggle->setChecked(on);
+    toggle->setAccessibleDescription(text);
+    line->addWidget(toggle, 0, Qt::AlignVCenter);
+    list->addLayout(line);
+    list->addWidget(makeRule());
+    return toggle;
+}
+
+}  // namespace
+
+PreferencesPage::PreferencesPage(AppController& controller, CaptureController& capture, QWidget* parent)
+    : Page(tr("Preferences"), parent), controller_(controller), capture_(capture) {}
+
+void PreferencesPage::open() {
+    begin({});
+    setSubtitle(tr("Local capture and storage / Recommended defaults"));
+    Destination library;
+    addAction(tr("Return to library") + QStringLiteral("  \u2192"), "link", {}, library);
+
+    const auto stored = [this](const char* key, bool fallback) {
+        return controller_.preference(key, fallback ? "true" : "false") == "true";
+    };
+    const auto bind = [this](ToggleSwitch* toggle, const char* key) {
+        connect(toggle, &ToggleSwitch::toggled, this,
+                [this, key](bool on) { controller_.setPreference(key, on ? "true" : "false"); });
+    };
+
+    auto* columns = new QHBoxLayout;
+    columns->setSpacing(23);
+    auto* behaviour = makePanel();
+    auto* left = panelLayout(behaviour);
+    left->addWidget(makeLabel(tr("Background behavior"), "h2"));
+    auto* startup = row(left, tr("Start with Windows"), tr("Open Ludoris when you sign in."),
+                        startsWithWindows(program()));
+    connect(startup, &ToggleSwitch::toggled, this, [this, startup](bool on) {
+        if (const auto status = setStartWithWindows(on, program()); !status) {
+            setStatus(qs(status.error().userMessage));
+            const QSignalBlocker block(startup);
+            startup->setChecked(!on);
+            return;
+        }
+        controller_.setPreference("background.start_with_windows", on ? "true" : "false");
+    });
+    auto* watch = row(left, tr("Watch for game launches"), tr("Not offered: Ludoris records only after you arm a capture."), false);
+    watch->setEnabled(false);
+    bind(row(left, tr("Minimize during capture"), tr("Keep controls in the system tray."), stored("background.minimize_during_capture", true)),
+         "background.minimize_during_capture");
+    bind(row(left, tr("Pause file analysis during play"), tr("Defer heavy work until the game closes."),
+             stored("background.pause_analysis_during_play", true)),
+         "background.pause_analysis_during_play");
+    bind(row(left, tr("Run in background after closing"), tr("Keep Ludoris active when the window closes."),
+             stored("background.run_after_close", false)),
+         "background.run_after_close");
+    left->addStretch();
+    columns->addWidget(behaviour, 1);
+
+    auto* storage = makePanel();
+    auto* right = panelLayout(storage);
+    auto* top = new QHBoxLayout;
+    top->addWidget(makeLabel(tr("Data and diagnostics"), "h2"));
+    top->addStretch();
+    top->addWidget(makeTag(tr("Local only"), "good"));
+    right->addLayout(top);
+    bind(row(right, tr("Save session summaries"),
+             tr("Keep results on this PC. When off, new recordings are deleted when Ludoris closes."),
+             stored("privacy.save_summaries", true)),
+         "privacy.save_summaries");
+    bind(row(right, tr("Keep raw traces"), tr("Raw data may include paths and process names."), stored("capture.retain_raw", false)),
+         "capture.retain_raw");
+    bind(row(right, tr("Include file paths in exports"), tr("Off by default for shared reports."),
+             stored("privacy.include_paths_in_exports", false)),
+         "privacy.include_paths_in_exports");
+
+    right->addWidget(makeLabel(tr("Capture safeguards"), "h3"));
+    right->addWidget(makeLabel(tr("No injected code, automatic tuning, overlays or network uploads. Collection stops when a "
+                                  "recording limit is reached."), "secondary", true));
+    Destination limited;
+    limited.screen = Screen::Limited;
+    right->addWidget(link(tr("View limited mode"), limited));
+    right->addWidget(makeRule());
+    auto* store = new QHBoxLayout;
+    usage_ = makeLabel({}, "note", true);
+    store->addWidget(usage_, 1);
+    auto* remove = makeButton(tr("Delete all recordings\xE2\x80\xA6"));
+    connect(remove, &QPushButton::clicked, this, &PreferencesPage::deleteRecordings);
+    store->addWidget(remove);
+    right->addLayout(store);
+    right->addStretch();
+    columns->addWidget(storage, 1);
+    body()->addLayout(columns);
+    body()->addStretch();
+    showUsage();
+    emit loaded();
+}
+
+void PreferencesPage::showUsage() {
+    AppController* c = &controller_;
+    QPointer<QLabel> label = usage_;
+    controller_.run(
+        [c] {
+            storage::MaintenanceService maintenance(c->store());
+            return maintenance.usage();
+        },
+        [this, label](Result<storage::UsageReport> usage) {
+            if (!label) return;
+            label->setText(usage ? tr("%1 recordings \xC2\xB7 %2 stored on this PC")
+                                       .arg(usage.value().sessions)
+                                       .arg(qs(application::bytes(usage.value().totalBytes)))
+                                 : qs(usage.error().userMessage));
+        });
+}
+
+void PreferencesPage::deleteRecordings() {
+    if (capture_.active()) {
+        setStatus(tr("Finish or discard the current capture first."));
+        return;
+    }
+    if (QMessageBox::question(this, tr("Delete all recordings"),
+                              tr("Delete every recording and its analysis from this PC? Your game list stays. This cannot be "
+                                 "undone."),
+                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        return;
+    AppController* c = &controller_;
+    controller_.run(
+        [c] {
+            storage::MaintenanceService maintenance(c->store());
+            const auto report = maintenance.purge(PurgeScope::Sessions, true);
+            return report ? std::string() : report.error().userMessage;
+        },
+        [this](std::string error) {
+            if (error.empty()) showUsage();
+            else setStatus(qs(error));
+        });
+}
+
+}  // namespace ludoris::desktop

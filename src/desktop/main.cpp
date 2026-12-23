@@ -1,6 +1,7 @@
 // ludoris.exe: the desktop shell over the backend services. It launches no game and, until the player arms a capture,
 // monitors nothing.
 #include "app_controller.h"
+#include "capture_controller.h"
 #include "main_window.h"
 #include "theme.h"
 
@@ -11,6 +12,7 @@
 #include <QStyle>
 
 #ifdef LUDORIS_DEV_TOOLS
+#include "dev/lifecycle.h"
 #include "dev/screenshots.h"
 #endif
 
@@ -41,13 +43,23 @@ int main(int argc, char* argv[]) {
                                    QStringLiteral("Render each screen to PNG without showing a window (developer builds)."),
                                    QStringLiteral("outdir"));
     parser.addOption(shots);
+    const QCommandLineOption lifecycle(QStringLiteral("dev-lifecycle"),
+                                       QStringLiteral("Drive one capture through the interface (developer builds)."),
+                                       QStringLiteral("outdir"));
+    const QCommandLineOption recordSeconds(QStringLiteral("dev-record-seconds"), QStringLiteral("Length of that recording."),
+                                           QStringLiteral("seconds"), QStringLiteral("20"));
+    parser.addOption(lifecycle);
+    parser.addOption(recordSeconds);
+    const QCommandLineOption closeInstead(QStringLiteral("dev-close-while-recording"),
+                                          QStringLiteral("End that recording by closing the window."));
+    parser.addOption(closeInstead);
 #endif
     parser.process(app);
 
     const std::filesystem::path root(parser.value(dataDir).toStdWString());
 #ifdef LUDORIS_DEV_TOOLS
-    if (parser.isSet(shots) && root.empty()) {
-        qCritical("--dev-screenshots needs --data-dir, so real player data is never rendered.");
+    if ((parser.isSet(shots) || parser.isSet(lifecycle)) && root.empty()) {
+        qCritical("The developer drivers need --data-dir, so real player data is never used.");
         return 2;
     }
 #endif
@@ -57,9 +69,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     desktop::AppController controller(std::move(store.value()));
-    desktop::MainWindow window(controller);
+    desktop::CaptureController capture(controller);
+    desktop::MainWindow window(controller, capture);
+    // Closing the window can leave Ludoris in the tray; the window decides when the app ends.
+    app.setQuitOnLastWindowClosed(false);
 #ifdef LUDORIS_DEV_TOOLS
     if (parser.isSet(shots)) return desktop::dev::renderScreenshots(app, window, parser.value(shots));
+    if (parser.isSet(lifecycle))
+        return desktop::dev::runLifecycle(app, window, capture, parser.value(lifecycle), parser.value(recordSeconds).toInt(),
+                                          parser.isSet(closeInstead));
 #endif
     window.show();
     return app.exec();

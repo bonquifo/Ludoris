@@ -1,9 +1,12 @@
 #pragma once
 // The application window: its own title bar (top bar with window buttons), the left navigation and the pages.
 #include "app_controller.h"
+#include "capture_controller.h"
+#include "page.h"
 
 #include <QWidget>
 
+#include <memory>
 #include <optional>
 
 class QButtonGroup;
@@ -15,6 +18,16 @@ class QVBoxLayout;
 namespace ludoris::desktop {
 
 class AddGamePage;
+class CapturePage;
+class ComparePage;
+class EstimatePage;
+class FindingsPage;
+class HistoryPage;
+class PreferencesPage;
+class ReportPage;
+class RetestPage;
+class TracePage;
+class Tray;
 class Drawer;
 class HardwarePage;
 class LibraryPage;
@@ -24,7 +37,11 @@ class StructurePage;
 class MainWindow : public QWidget {
     Q_OBJECT
 public:
-    explicit MainWindow(AppController& controller);
+    MainWindow(AppController& controller, CaptureController& capture);
+    ~MainWindow() override;
+
+    // Every screen change goes through here; a missing game or session means the one last looked at.
+    void go(const Destination& destination);
 
     void showLibrary();
     void showAddGame();
@@ -41,17 +58,50 @@ public:
     StructurePage& structure() { return *structure_; }
     HardwarePage& hardware() { return *hardware_; }
     storage::Store* libraryStore() { return &controller_.store(); }
+    HistoryPage& history() { return *history_; }
+    ReportPage& report() { return *report_; }
+    Tray& tray() { return *tray_; }
+    // Puts the window on screen (from the tray). Never called while a recording is running unless the player asked.
+    void reveal();
 
 protected:
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     QWidget* makeTopBar();
     QWidget* makeSideNav();
     void showPage(QWidget* page, const QString& crumb, QPushButton* nav);
     void loadGraphicsName();
+    void connectPage(Page* page);
+    void updateCaptureState();
+    void finishCapture(const SessionId& session, const GameId& game);
+    // Stop & save, discard, keep running or stay: asked before anything would end a capture.
+    void confirmEndCapture();
+    void quit();
 
     AppController& controller_;
+    CaptureController& capture_;
+    std::unique_ptr<Tray> tray_;
+    CapturePage* capturePage_ = nullptr;
+    HistoryPage* history_ = nullptr;
+    ReportPage* report_ = nullptr;
+    TracePage* trace_ = nullptr;
+    FindingsPage* findings_ = nullptr;
+    RetestPage* retest_ = nullptr;
+    EstimatePage* estimate_ = nullptr;
+    ComparePage* compare_ = nullptr;
+    PreferencesPage* preferences_ = nullptr;
+    QPushButton* captureNav_ = nullptr;
+    QPushButton* sessionsNav_ = nullptr;
+    QPushButton* compareNav_ = nullptr;
+    QPushButton* preferencesNav_ = nullptr;
+    QLabel* captureDot_ = nullptr;
+    QLabel* captureText_ = nullptr;
+    std::optional<SessionId> session_;
+    std::optional<SessionId> baseline_, candidate_;
+    bool reviewRequested_ = false;
+    bool quitWhenSaved_ = false;
     QLabel* crumb_ = nullptr;
     QLabel* gpu_ = nullptr;
     QPushButton* gamesNav_ = nullptr;

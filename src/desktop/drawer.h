@@ -24,6 +24,7 @@ signals:
     void closed(const ludoris::GameId& game);   // focus returns to this game
     void libraryChanged();                      // artwork changed or the game was removed
     void profileRequested();
+    void reportRequested(const ludoris::SessionId& session);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -48,6 +49,8 @@ private:
     QLabel* error_ = nullptr;
     QVBoxLayout* rows_ = nullptr;
     QPushButton* close_ = nullptr;
+    QPushButton* report_ = nullptr;
+    QPushButton* profile_ = nullptr;
 };
 
 }  // namespace ludoris::desktop

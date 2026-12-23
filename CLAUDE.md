@@ -56,4 +56,5 @@ Commands are filled in during B0. Keep this section accurate.
 - Desktop: `powershell -File tools\build.ps1 -Preset x64-release-desktop` (`x64-desktop-dev` adds the screenshot harness: `ludoris.exe --data-dir <dir> --dev-screenshots <outdir>`; never packaged)
 - Test: `powershell -File tools\test.ps1 -Preset x64-debug -Suite fast|real|all`
 - End-to-end: `powershell -File tools\e2e.ps1`
+- UI capture lifecycle: `powershell -File tools\ui-lifecycle.ps1` (add `-CloseWhileRecording`; needs the `x64-desktop-dev` build)
 - Overhead: `powershell -File tools\overhead.ps1`

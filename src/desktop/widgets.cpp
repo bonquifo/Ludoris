@@ -58,7 +58,10 @@ QLabel* makeTag(const QString& text, const QString& tone) {
 
 void clearLayout(QBoxLayout* layout) {
     while (auto* item = layout->takeAt(0)) {
-        if (auto* widget = item->widget()) widget->deleteLater();
+        if (auto* widget = item->widget()) {
+            widget->hide();
+            widget->deleteLater();
+        }
         if (auto* child = dynamic_cast<QBoxLayout*>(item->layout())) clearLayout(child);
         delete item;
     }

@@ -31,3 +31,68 @@ resize behaviour of the custom title bar on screen, drag and drop, file dialogs.
 | Plate | Result |
 | --- | --- |
 | 05 hardware | Matches. Video memory type and memory channel mode are not reported by any source used, so the type is left out and channels read "Unknown". "See game estimate" and "Compare configurations" arrive with those screens. |
+
+## 2026-12-23: remaining screens (U1)
+
+Rendered from a copy of an end-to-end run (eight recordings of the test renderer). The capture screen ran its real,
+read-only preflight on this PC.
+
+| Plate | Result |
+| --- | --- |
+| 06 before you play | Matches. Shows the measured range of the comparable recordings; no target was set, so none is drawn. |
+| 07 capture setup | Matches. Adds "Stop when the game exits" and shows the preflight's warnings above "Arm capture". |
+| 08 tray panel | Idle and recording states rendered; the recording state comes from the lifecycle run below. |
+| 09 session report | Matches. A video memory peak under 1 GB is stated in MB so that it does not read as zero. |
+| 10 trace inspector | Matches. CPU and file tracks are one-second samples and are drawn as such; no cause is claimed. |
+| 11 findings and retest | Matches. Rules that could not run are listed with the reason. |
+| 12 compare builds | Only cards with evidence get a bar: one, on this data. "Check another card" and "Import a reference" added. |
+| 13 limited mode | Matches. Reached from Preferences. The automatic route (frame timing or trace rights missing) was not observed, because this PC has both. |
+| 14 preferences | Matches. "Watch for game launches" is shown disabled with the reason (deviation D-1). |
+| 15 session history | Matches. |
+| 17 retest comparison | Matches. |
+
+Defects found by rendering and fixed: replaced content stayed visible under limited mode; a second footer note in the
+library; the drawer squeezed its rows on a short window; the compare side panel was clipped; a ticks-only axis drew an
+empty bar; field names such as `render_scale` appeared in a sentence.
+
+The test-conditions dialog (not a catalogue plate) is rendered too; every value can be left "Not stated".
+
+## 2026-12-23: window sizes, scaling, keyboard (U2)
+
+- Every screen was rendered at 100, 125, 150 and 200 % (`QT_SCALE_FACTOR`; 150 % is the display's own setting) and at
+  the minimum window size of 1040 x 640. At the minimum, the hardware and drawer contents scroll. The window never
+  opens larger than the screen's work area. These are offscreen renders: moving a window between monitors of different
+  scale was not tried.
+- A title of 110 characters is elided in grid and list and wraps in the drawer. Games without artwork show initials.
+- Keyboard and names, checked in code on all screens: every visible, enabled button, field, list and interactive chart
+  accepts Tab focus and has a name (text or accessible name). The drawer keeps focus while open and closes with Esc.
+  A hands-on keyboard walk and a Narrator pass were not done.
+
+## 2026-12-23: capture through the interface (U2)
+
+`tools\ui-lifecycle.ps1` (developer build, self-owned test renderer as the game). The capture screen's "Arm capture"
+button is clicked, the script starts the renderer, and the run ends through the tray panel's "Stop & review".
+
+| Check | Result |
+| --- | --- |
+| Window after arming | hidden (preference "Minimize during capture") |
+| Foreground window while recording | never Ludoris (77 samples, every 250 ms) |
+| Visible top-level windows of ludoris.exe while recording | none (77 samples) |
+| Session | completed, `user_stop`, report opened |
+| CPU of ludoris.exe while recording, including collection | 0.3 to 0.6 % of one core over three runs; interface thread at most 0.08 % |
+
+`-CloseWhileRecording` ends the run with the window's close button: Ludoris asked (Stop & save, Discard, Minimize to
+tray, Cancel), saved the session on "Stop & save" and exited by itself.
+
+Qt 6 closes all windows from inside `quit()`, which the close handler refuses; the handler and the tray's Quit
+therefore end the event loop with `exit()`.
+
+The command-line end-to-end run (`tools\e2e.ps1`) passed again with the same build of the services.
+
+Not done:
+- A paired frame-time overhead measurement with the interface open: `tools\overhead.ps1` needs the display on, and the
+  monitor was off for this session. The command-line measurement in `overhead.md` uses the same capture service.
+- The tray icon and its popup on the real taskbar (the panel is rendered and its buttons clicked in-process).
+- Not exercised by automation: file pickers, the test-conditions and delete confirmations, export and delete from
+  session history, drag and drop, "Start with Windows" from the toggle (the registry write has a unit test), window
+  snapping.

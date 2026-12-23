@@ -37,6 +37,7 @@ public:
 signals:
     void gameActivated(const ludoris::application::GameCard& game);
     void addGameRequested();
+    void historyRequested();
     void loaded();
 
 protected:

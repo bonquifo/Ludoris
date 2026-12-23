@@ -21,8 +21,8 @@ Living record. Updated after every work package with commands run and actual res
 | B4 analysis | B4.1-B4.8 implemented and tested: metrics, hitches, sensor/window analysis, rules D01-D12, DiagnosticService/SessionService, session CLI. Real renderer captures give D01/D02/D11 as designed (docs/validation/B4-metrics.md, B4-diagnostics.md). D03/D06-detailed/D07 are fixture-only (need the elevated trace) |
 | B5 comparison, prediction, export | **complete** 2026-12-23 (docs/validation/B5-comparison-prediction.md, B5-external-log.md, overhead.md) |
 | G1 backend gate | **G1 = PASSED** 2026-12-23 (docs/validation/backend-gate.md; unvalidated items listed there) |
-| U1 desktop UI | **in progress**: shell, library (01, 02, 19, 20), overview drawer (18), add game (03), file inspection (04), structure and evidence (16), hardware profile (05). Screens 06-15 and 17 and tray behaviour are not built yet. See `docs/validation/ui-validation.md`. |
-| U2 gameplay lifecycle | not started |
+| U1 desktop UI | **complete** 2026-12-23: all screens 01-20 of the catalogue, tray and close behaviour (docs/validation/ui-validation.md; items not exercised by automation listed there) |
+| U2 gameplay lifecycle | **complete except** the paired overhead run with the interface (needs the display on) and hands-on checks of the real tray, keyboard and Narrator (ui-validation.md) |
 | R1 release | not started |
 
 ## Requirement matrix

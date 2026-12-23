@@ -29,6 +29,9 @@ public:
 signals:
     void loaded(const ludoris::application::GameProfileView& view);
     void structureRequested();
+    void estimateRequested();
+    void hardwareRequested();
+    void captureRequested();
     void libraryRequested();
     void libraryChanged();
 

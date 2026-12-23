@@ -104,6 +104,9 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
         else inspect(false);
     });
     heading->addWidget(inspect_, 0, Qt::AlignVCenter);
+    auto* check = makeButton(tr("Check my build"), "primary", "arrow");
+    connect(check, &QPushButton::clicked, this, &ProfilePage::estimateRequested);
+    heading->addWidget(check, 0, Qt::AlignVCenter);
     page->addLayout(heading);
     status_ = makeLabel({}, "secondary", true);
     page->addWidget(status_);
@@ -121,6 +124,9 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     panel->addLayout(panelTitle);
     panel->addWidget(makeScroll(&rows_), 1);
     auto* links = new QHBoxLayout;
+    auto* hardware = makeButton(tr("Review hardware") + QStringLiteral("  \u2192"), "link");
+    connect(hardware, &QPushButton::clicked, this, &ProfilePage::hardwareRequested);
+    links->addWidget(hardware);
     deep_ = makeButton(tr("Deeper analysis\xE2\x80\xA6"), "link", "layers");
     connect(deep_, &QPushButton::clicked, this, &ProfilePage::askDeepAnalysis);
     links->addWidget(deep_);
@@ -155,6 +161,10 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     gaps->addWidget(makeLabel(tr("What remains unknown"), "h3"));
     gaps->addWidget(makeLabel(tr("These files alone cannot establish FPS, memory pressure or which component limits a scene."),
                               "secondary", true));
+    auto* test = makeButton(tr("Set up a test run") + QStringLiteral("  \u2192"), "link");
+    test->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
+    connect(test, &QPushButton::clicked, this, &ProfilePage::captureRequested);
+    gaps->addWidget(test);
     right->addWidget(unknown);
     right->addStretch();
     columns->addLayout(right, 100);

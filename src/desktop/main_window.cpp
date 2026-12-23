@@ -1,6 +1,13 @@
 #include "main_window.h"
 
 #include "add_game_page.h"
+#include "application/temporary.h"
+#include "capture/session_finalizer.h"
+#include "capture_page.h"
+#include "estimate_pages.h"
+#include "performance_pages.h"
+#include "preferences_page.h"
+#include "tray.h"
 #include "drawer.h"
 #include "hardware_page.h"
 #include "library_page.h"
@@ -9,7 +16,12 @@
 #include "widgets.h"
 
 #include <QButtonGroup>
+#include <QApplication>
+#include <QCloseEvent>
 #include <QHBoxLayout>
+#include <QMessageBox>
+#include <algorithm>
+#include <QScreen>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
@@ -24,7 +36,7 @@ namespace {
 constexpr int kTopBar = 56;
 }
 
-MainWindow::MainWindow(AppController& controller) : controller_(controller) {
+MainWindow::MainWindow(AppController& controller, CaptureController& capture) : controller_(controller), capture_(capture) {
     setObjectName("window");
     setAttribute(Qt::WA_StyledBackground);
     setWindowTitle(QStringLiteral("Ludoris"));
@@ -57,6 +69,20 @@ MainWindow::MainWindow(AppController& controller) : controller_(controller) {
     pages_->addWidget(structure_);
     hardware_ = new HardwarePage(controller_);
     pages_->addWidget(hardware_);
+    capturePage_ = new CapturePage(controller_, capture_);
+    history_ = new HistoryPage(controller_);
+    report_ = new ReportPage(controller_);
+    trace_ = new TracePage(controller_);
+    findings_ = new FindingsPage(controller_);
+    retest_ = new RetestPage(controller_);
+    estimate_ = new EstimatePage(controller_);
+    compare_ = new ComparePage(controller_);
+    preferences_ = new PreferencesPage(controller_, capture_);
+    for (Page* page : std::initializer_list<Page*>{capturePage_, history_, report_, trace_, findings_, retest_, estimate_,
+                                                   compare_, preferences_}) {
+        pages_->addWidget(page);
+        connectPage(page);
+    }
     body->addWidget(pages_, 1);
     root->addLayout(body, 1);
 
@@ -83,8 +109,64 @@ MainWindow::MainWindow(AppController& controller) : controller_(controller) {
         showProfile();
     });
 
-    resize(1360, 790);
-    setMinimumSize(1040, 640);
+    const auto screenWithGame = [this](Screen screen) {
+        Destination d;
+        d.screen = screen;
+        go(d);
+    };
+    connect(library_, &LibraryPage::historyRequested, this, [screenWithGame] { screenWithGame(Screen::Sessions); });
+    connect(library_, &LibraryPage::loaded, this, [this] {
+        // Screens reached from the navigation describe the last opened game, or the most recent one.
+        if (game_) return;
+        application::LibraryRequest request;
+        const auto view = application::loadLibrary(controller_.store(), request, application::systemNow());
+        if (view && !view.value().games.empty()) game_ = view.value().games.front().id;
+    });
+    connect(drawer_, &Drawer::reportRequested, this, [this](const SessionId& session) {
+        Destination d;
+        d.screen = Screen::Report;
+        d.session = session;
+        go(d);
+    });
+    connect(profile_, &ProfilePage::estimateRequested, this, [screenWithGame] { screenWithGame(Screen::Estimate); });
+    connect(profile_, &ProfilePage::hardwareRequested, this, &MainWindow::showHardware);
+    connect(profile_, &ProfilePage::captureRequested, this, [screenWithGame] { screenWithGame(Screen::Capture); });
+    connect(hardware_, &HardwarePage::estimateRequested, this, [screenWithGame] { screenWithGame(Screen::Estimate); });
+    connect(hardware_, &HardwarePage::compareRequested, this, [screenWithGame] { screenWithGame(Screen::Compare); });
+
+    tray_ = std::make_unique<Tray>(capture_);
+    connect(tray_.get(), &Tray::openRequested, this, &MainWindow::reveal);
+    connect(tray_.get(), &Tray::reviewRequested, this, [this] {
+        reviewRequested_ = true;
+        capture_.stop();
+    });
+    connect(tray_.get(), &Tray::quitRequested, this, &MainWindow::quit);
+    connect(&capture_, &CaptureController::changed, this, &MainWindow::updateCaptureState);
+    connect(&capture_, &CaptureController::saved, this, &MainWindow::finishCapture);
+    connect(&capture_, &CaptureController::failed, this, [this] {
+        // A player waiting for Ludoris to close must see why it did not.
+        if (quitWhenSaved_) reveal();
+        quitWhenSaved_ = false;
+    });
+    connect(&capture_, &CaptureController::ended, this, [this] {
+        if (quitWhenSaved_) QCoreApplication::exit(0);
+    });
+    // Leftovers of an earlier run: cut-off captures are reconciled and temporary recordings removed.
+    AppController* c = &controller_;
+    controller_.run(
+        [c] {
+            (void)capture::reconcileStaging(c->store());
+            return application::removeTemporary(c->store());
+        },
+        [this](Result<int>) { library_->reload(); });
+
+    // Never larger than the screen: at 150 % a 1920 x 1080 display offers only 1280 x 680 to a window.
+    const QRect available = screen()->availableGeometry();
+    setMinimumSize(std::min(1040, available.width()), std::min(640, available.height()));
+    resize(std::min(1360, available.width()), std::min(790, available.height()));
+    // Nothing starts with the focus ring; the first Tab moves into the window.
+    setFocusPolicy(Qt::StrongFocus);
+    setFocus();
     showLibrary();
     loadGraphicsName();
 }
@@ -162,14 +244,35 @@ QWidget* MainWindow::makeSideNav() {
     connect(profileNav_, &QPushButton::clicked, this, &MainWindow::showProfile);
     hardwareNav_ = entry("chip", tr("My hardware"));
     connect(hardwareNav_, &QPushButton::clicked, this, &MainWindow::showHardware);
+    column->addSpacing(17);
+    auto* performance = makeLabel(tr("PERFORMANCE"), "eyebrow");
+    performance->setContentsMargins(14, 6, 14, 9);
+    column->addWidget(performance);
+    const auto reach = [this](QPushButton* button, Screen screen) {
+        connect(button, &QPushButton::clicked, this, [this, screen] {
+            Destination d;
+            d.screen = screen;
+            go(d);
+        });
+    };
+    captureNav_ = entry("ring", tr("Capture"));
+    reach(captureNav_, Screen::Capture);
+    sessionsNav_ = entry("clock", tr("Sessions"));
+    reach(sessionsNav_, Screen::Sessions);
+    compareNav_ = entry("compare", tr("Compare"));
+    reach(compareNav_, Screen::Compare);
 
     column->addStretch();
+    preferencesNav_ = entry("tune", tr("Preferences"));
+    reach(preferencesNav_, Screen::Preferences);
     column->addWidget(makeRule());
     auto* capture = new QHBoxLayout;
     capture->setContentsMargins(14, 12, 12, 2);
     capture->setSpacing(12);
-    capture->addWidget(makeLabel(QStringLiteral("\u25CF"), "note"));
-    capture->addWidget(makeLabel(tr("Capture off"), "note"));
+    captureDot_ = makeLabel(QStringLiteral("\u25CF"), "note");
+    captureText_ = makeLabel(tr("Capture off"), "note");
+    capture->addWidget(captureDot_);
+    capture->addWidget(captureText_);
     capture->addStretch();
     column->addLayout(capture);
     return nav;
@@ -222,7 +325,9 @@ void MainWindow::loadGraphicsName() {
 }
 
 bool MainWindow::nativeEvent(const QByteArray& type, void* message, qintptr* result) {
+    // On WM_ENDSESSION Windows is signing out or shutting down: the recording is saved while there is still time.
     const auto* msg = static_cast<MSG*>(message);
+    if (msg->message == WM_ENDSESSION && msg->wParam) capture_.shutdown();
     if (msg->message == WM_NCCALCSIZE && msg->wParam) {
         // The whole window is client area. Maximized, Windows pushes the resize frame off screen: take it back.
         if (IsZoomed(msg->hwnd)) {
@@ -260,6 +365,149 @@ bool MainWindow::nativeEvent(const QByteArray& type, void* message, qintptr* res
         }
     }
     return QWidget::nativeEvent(type, message, result);
+}
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::connectPage(Page* page) { connect(page, &Page::navigate, this, &MainWindow::go); }
+
+void MainWindow::go(const Destination& d) {
+    if (d.game) chooseGame(*d.game);
+    if (d.session && d.screen != Screen::Retest) session_ = d.session;
+    switch (d.screen) {
+        case Screen::Library: showLibrary(); break;
+        case Screen::AddGame: showAddGame(); break;
+        case Screen::Profile: showProfile(); break;
+        case Screen::Hardware: showHardware(); break;
+        case Screen::Estimate:
+            estimate_->open(game_, d.conditions);
+            showPage(estimate_, tr("Before you play"), profileNav_);
+            break;
+        case Screen::Capture:
+            showPage(capturePage_, tr("Capture setup"), captureNav_);
+            capturePage_->open(game_, d.conditions);
+            break;
+        case Screen::Limited:
+            showPage(capturePage_, tr("Limited mode"), captureNav_);
+            capturePage_->open(game_, std::nullopt);
+            capturePage_->showLimited();
+            break;
+        case Screen::Sessions:
+            history_->open(game_);
+            showPage(history_, tr("Session history"), sessionsNav_);
+            break;
+        case Screen::Report:
+            report_->open(session_);
+            showPage(report_, tr("Session report"), sessionsNav_);
+            break;
+        case Screen::Trace:
+            trace_->open(session_, d.seconds);
+            showPage(trace_, tr("Trace inspector"), sessionsNav_);
+            break;
+        case Screen::Findings:
+            findings_->open(session_);
+            showPage(findings_, tr("Findings and retest"), sessionsNav_);
+            break;
+        case Screen::Retest:
+            if (d.session) baseline_ = d.session;
+            if (d.other) candidate_ = d.other;
+            retest_->open(baseline_, candidate_);
+            showPage(retest_, tr("Retest comparison"), sessionsNav_);
+            break;
+        case Screen::Compare:
+            compare_->open(game_);
+            showPage(compare_, tr("Compare builds"), compareNav_);
+            break;
+        case Screen::Preferences:
+            preferences_->open();
+            showPage(preferences_, tr("Privacy and overhead"), preferencesNav_);
+            break;
+    }
+}
+
+void MainWindow::reveal() {
+    if (isMinimized()) showNormal();
+    else show();
+    if (capture_.phase() != CaptureController::Phase::Recording) {
+        raise();
+        activateWindow();
+    }
+}
+
+void MainWindow::updateCaptureState() {
+    using Phase = CaptureController::Phase;
+    const Phase phase = capture_.phase();
+    const QString text = phase == Phase::Recording ? tr("Recording") : phase == Phase::Armed ? tr("Waiting for game")
+                         : phase == Phase::Starting ? tr("Arming") : phase == Phase::Finishing ? tr("Saving") : tr("Capture off");
+    const QColor dot = phase == Phase::Recording ? theme::kLime : phase == Phase::Armed || phase == Phase::Starting ? theme::kBlue
+                       : phase == Phase::Finishing ? theme::kViolet : theme::kSecondary;
+    if (captureText_->text() == text) return;
+    captureText_->setText(text);
+    captureDot_->setStyleSheet(QStringLiteral("color:%1;").arg(dot.name()));
+    // Out of the way while the player plays; the tray icon stays.
+    if (phase == Phase::Armed && controller_.preference("background.minimize_during_capture", "true") == "true") hide();
+}
+
+void MainWindow::finishCapture(const SessionId& session, const GameId& game) {
+    if (controller_.preference("privacy.save_summaries", "true") != "true")
+        (void)application::markTemporary(controller_.store(), session);
+    chooseGame(game);
+    session_ = session;
+    library_->reload();
+    if (quitWhenSaved_) {
+        (void)application::removeTemporary(controller_.store());
+        QCoreApplication::exit(0);
+        return;
+    }
+    Destination d;
+    d.screen = Screen::Report;
+    d.session = session;
+    go(d);
+    // The window comes forward only when the player asked to review; otherwise the report waits behind the tray icon.
+    if (reviewRequested_) reveal();
+    reviewRequested_ = false;
+}
+
+void MainWindow::confirmEndCapture() {
+    QMessageBox box(this);
+    box.setWindowTitle(tr("A capture is running"));
+    box.setText(tr("A capture is running for %1.").arg(capture_.gameName()));
+    box.setInformativeText(tr("What should happen to it?"));
+    auto* save = box.addButton(tr("Stop && save"), QMessageBox::AcceptRole);
+    auto* discard = box.addButton(tr("Discard"), QMessageBox::DestructiveRole);
+    auto* tray = box.addButton(tr("Minimize to tray"), QMessageBox::ActionRole);
+    auto* cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
+    box.exec();
+    if (box.clickedButton() == tray) {
+        hide();
+    } else if (box.clickedButton() == save || box.clickedButton() == discard) {
+        quitWhenSaved_ = true;
+        if (box.clickedButton() == save) capture_.stop();
+        else capture_.discard();
+        hide();
+    }
+}
+
+void MainWindow::quit() {
+    if (capture_.active()) {
+        confirmEndCapture();
+        return;
+    }
+    (void)application::removeTemporary(controller_.store());
+    QCoreApplication::exit(0);
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    event->ignore();
+    if (capture_.active()) {
+        if (controller_.preference("background.run_after_close", "false") == "true") hide();
+        else confirmEndCapture();
+    } else if (controller_.preference("background.run_after_close", "false") == "true") {
+        hide();
+    } else {
+        quit();
+    }
 }
 
 }  // namespace ludoris::desktop

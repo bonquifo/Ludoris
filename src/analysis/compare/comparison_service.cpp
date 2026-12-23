@@ -13,6 +13,12 @@ namespace ludoris::analysis {
 
 namespace {
 
+// Field names as a reader would say them ("render_scale" -> "render scale").
+std::string words(std::string names) {
+    std::replace(names.begin(), names.end(), '_', ' ');
+    return names;
+}
+
 std::string join(const std::vector<std::string>& items) {
     std::string out;
     for (const auto& i : items) out += (out.empty() ? "" : ", ") + i;
@@ -139,10 +145,10 @@ Result<nlohmann::json> compareRuns(const RunDescriptor& a, const RunDescriptor& 
     if (differing.empty() && unknown.empty())
         caveats.push_back("Same recorded configuration: the differences show run-to-run variation.");
     else if (differing.size() == 1 && unknown.empty())
-        caveats.push_back("One thing changed (" + differing.front() +
+        caveats.push_back("One thing changed (" + words(differing.front()) +
                           "). The difference is consistent with that change; a single pair of runs does not prove it.");
     else if (differing.size() > 1)
-        caveats.push_back("Several things differ (" + join(differing) + "), so no cause can be attributed.");
+        caveats.push_back("Several things differ (" + words(join(differing)) + "), so no cause can be attributed.");
     if (std::any_of(matrix.begin(), matrix.end(), [](const FieldDiff& d) { return d.result == FieldMatch::Confounder; }))
         caveats.push_back("The graphics driver or Windows build differs; that may explain part of the difference.");
     if (ma.activeSeconds && mb.activeSeconds) {

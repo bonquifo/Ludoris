@@ -1,0 +1,36 @@
+#pragma once
+// Capture setup (screen 07): turns the player's choices and saved limits into the request the capture service takes.
+#include "../capture/capture_service.h"
+#include "../inventory/hardware_service.h"
+#include "../storage/store.h"
+
+#include <string>
+
+namespace ludoris::application {
+
+struct CaptureChoices {
+    GameId game;
+    TestConditions conditions;
+    bool hardwareCounters = true;
+    bool detailedTrace = false;
+    bool acceptedDisclosure = false;    // of the system-wide listening a detailed trace needs
+    bool stopOnExit = true;
+};
+
+struct CaptureLimits {
+    int sampleIntervalMs = 1000;
+    int recordLimitSeconds = 1800;
+    int detailedLimitSeconds = 120;
+    int armTimeoutSeconds = 600;
+    std::int64_t maxSpoolBytes = 256LL * 1024 * 1024;
+    bool retainRaw = false;
+};
+CaptureLimits captureLimits(storage::Store& store);   // from preferences, else the defaults
+
+// The adapter is the player's saved choice, else the only NVIDIA card; fails when that is not decidable.
+Result<CaptureRequest> captureRequest(storage::Store& store, inventory::HardwareService& hardware, const CaptureChoices& choices);
+
+// Missing capability means recording is unavailable on this PC, not that a choice needs fixing.
+bool captureUnavailable(const capture::PreflightReport& report);
+
+}  // namespace ludoris::application
