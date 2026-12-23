@@ -44,7 +44,7 @@ Living record. Updated after every work package with commands run and actual res
 - Tool evaluation (FrameView SDK rejected; PresentMon console stays the frame source): docs/dev/EXTERNAL_TOOLS_EVALUATION.md.
 
 ## Latest verification (2026-12-23, after the second elevated run)
-- Elevated run findings and fixes (CSwitch v5 fixed-layout fallback, totals no longer lose late events, restricted-token test skips under elevation, thread-attribution check corrected): docs/validation/B3-real-capture.md. Not yet re-verified elevated: it needs a further elevated run, which requires fresh user permission.
+- Elevated run findings and fixes (CSwitch v5 fixed-layout fallback, totals no longer lose late events, restricted-token test skips under elevation, thread-attribution check corrected): docs/validation/B3-real-capture.md. Re-verified in a third user-run elevated run: capture_real 25/25 pass, Tier K per-thread CPU and Tier U I/O attribution confirmed on real kernel events (no further elevated run is needed for B3).
 - `x64-debug -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 781 tests, 0 failures, 7 skipped.
 
 ## Known limitations

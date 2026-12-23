@@ -82,10 +82,22 @@ The ~40 "tid is not a thread of this process" assertions came from the test, not
 snapshots taken before and during the run, so threads started and ended in between (thread-pool and ETW consumer threads)
 were unknown. The check is now: an unknown tid must not belong to another live process (the count of ended ones is printed).
 
+## Third elevated run (user-run): the fixes hold
+`capture_real` elevated: 25 tests, 0 failures (the restricted-token test skipped by design); elevated detailed capture of the
+renderer exit 0 (3669 frames, 17800 sensor samples, 3 streams, `lostEvents 0`, `realTimeBuffersLost 0`, no leftover sessions).
+- `EtwRightsRealTest.TierKMeasuresPerThreadCpuOfABusyWorker` PASSES against real kernel events, so the documented CSwitch
+  fixed layout matches this build's real v5 payload. The stop report still lists `Thread CSwitch v5: TdhGetEventInformation
+  returned 1168` in `schemaProblems`, as intended (the fallback is visible).
+- `EtwRightsRealTest.TierUAttributesKnownFileIoToTheTargetOnly` PASSES: per-process file and disk bytes of the known I/O are
+  within tolerance; no thread entity of another live process; 0 ended-thread entities outside the snapshots.
+- Observations, not failures: `eventsLate` is still 1100-1600 in a file-I/O-heavy run (now harmless for totals);
+  `cpuStateMismatches` about 150 per run (the trace starts mid-run, so a CPU's first switch-out names a thread the aggregator
+  did not see running); `ioFromManifest.disk*` is 0 while `ioFromKernel.disk*` carries the bytes (manifest disk events are not
+  attributable to a file object here, so Tier K is the disk source).
+
 ## Still not validated
-- Tier K (kernel scheduler, hard faults, file/disk I/O) and Tier P: started and ran without loss when elevated, but the
-  accuracy of per-thread CPU and per-process I/O after the fixes above needs one more elevated run (`EtwRightsRealTest.TierK*`
-  skip otherwise). This is also the only way file/disk I/O attribution can work at all on this host.
+- Tier P (PROFILE sampling) accuracy beyond "started and delivered samples"; hard-fault counts (the fresh mapped-file test saw
+  soft faults only, so it asserts nothing about hard faults).
 - Frame-generation / multi-instance presents, anti-cheat / protected-process denied path, multi-adapter edge cases
   (user's live-game tests).
 - Whether a non-zero `MsBetweenSimulationStart` marks a game that emits Reflex / PC Latency markers.
