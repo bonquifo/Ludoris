@@ -1,11 +1,11 @@
 #include "owned_process.h"
 
-#include "../platform/text.h"
+#include "text.h"
 
 #include <algorithm>
 #include <cstring>
 
-namespace ludoris::capture {
+namespace ludoris {
 
 namespace fs = std::filesystem;
 
@@ -317,4 +317,4 @@ std::uint64_t OwnedProcess::stderrBytesTotal() const {
     return stderrRing_.totalAppended();
 }
 
-}  // namespace ludoris::capture
+}  // namespace ludoris

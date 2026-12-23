@@ -15,7 +15,7 @@
 //    diagnostics). stdout must be drained by the caller (pull with readStdout() or startStdoutPump()); an undrained pipe
 //    eventually blocks the child.
 #include "../domain/result.h"
-#include "../platform/win_handle.h"
+#include "win_handle.h"
 
 #include <windows.h>
 
@@ -31,7 +31,7 @@
 #include <thread>
 #include <vector>
 
-namespace ludoris::capture {
+namespace ludoris {
 
 // Quotes one argument so CommandLineToArgvW (and the MSVC CRT) parse it back to exactly `arg`.
 std::wstring quoteCommandLineArgument(std::wstring_view arg);
@@ -121,4 +121,4 @@ private:
     ByteRingBuffer stderrRing_;
 };
 
-}  // namespace ludoris::capture
+}  // namespace ludoris

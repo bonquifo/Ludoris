@@ -12,7 +12,7 @@
 // --multi_csv or --terminate_on_proc_exit. The ETW session is named Ludoris-PM-<sessionId>; only that name is ever stopped.
 // The game is never started or touched by this class.
 #include "../capture_events.h"
-#include "../owned_process.h"
+#include "../../platform/owned_process.h"
 #include "frame_normalizer.h"
 #include "stream_registry.h"
 

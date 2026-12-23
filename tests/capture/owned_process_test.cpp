@@ -1,4 +1,4 @@
-#include "../../src/capture/owned_process.h"
+#include "../../src/platform/owned_process.h"
 #include "presentmon/presentmon_test_support.h"
 
 #include <gtest/gtest.h>
