@@ -17,6 +17,8 @@ Living record. Updated after every work package with commands run and actual res
   docs/validation/ui-validation.md.
 - 2026-12-23: fixed while checking it: "frames received" counted timing samples (about three per frame), which also
   understated the lost-frame share. It now counts frames.
+- 2026-12-23: the user asked for REA to read a game's code structure and for plain-language summaries from a local AI
+  model. Deviations D-8 and D-9. **Planned, not started:** docs/plan/GAME_ANALYSIS_PLAN.md.
 
 ## Phases
 | Phase | Status |
@@ -75,6 +77,16 @@ Living record. Updated after every work package with commands run and actual res
 - `x64-release -Suite all`: 843 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 842 tests, 0 failures, 7 skipped.
 - `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
+
+## Next work: docs/plan/GAME_ANALYSIS_PLAN.md
+| Work package | Status |
+|---|---|
+| WP1 make "Deeper analysis" usable | not started |
+| WP2 REA add-on and runner | not started |
+| WP3 results into evidence | not started |
+| WP4 app and command line | not started |
+| WP5 plain-language summary | not started |
+| WP6 documents, package, release check | not started |
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.
