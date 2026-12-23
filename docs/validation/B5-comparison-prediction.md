@@ -50,7 +50,7 @@ The first end-to-end run hung in `sessions analyze` and reached about 65 GiB of 
 
 - **Cause:** a warmup without a selected segment became a selection window ending at the largest 64-bit value. The window
   builder stepped from the start to that end in 1 s steps. Coverage for such sessions would also have been near zero.
-- **Scope:** the code was in B4 (commit `7b16c62`). B4 tests and captures used no warmup.
+- **Scope:** the code was in B4 (commit `21f4c81`). B4 tests and captures used no warmup.
 - **Fix:** an open end now resolves to the last recorded frame; windows never extend past the recording, also for a
   selected segment with a large end; segment ends above 1,000,000 s are rejected.
 - **Regression tests:** `FrameMetricsTest.OpenEndedWindowEndsAtTheLastRecordedFrame`,
