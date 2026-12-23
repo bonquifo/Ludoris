@@ -40,6 +40,11 @@ Living record. Updated after every work package with commands run and actual res
 | P1 comparison/prediction | implemented; synthetic fixtures plus real renderer runs, no real game | B5-comparison-prediction.md |
 | Cross-check (user addition 2026-12-22) | implemented, synthetic data only | B5-external-log.md: 43 parser + 9 cross-check tests; no real external log read yet |
 
+## Latest verification (2026-12-23, watch for game launches)
+- Added "Watch for game launches" (off by default), one instance per data folder, hidden sign-in start. Fixed: Preferences on/off settings were never saved; an updated game could not be recorded again.
+- `x64-release -Suite all`: 882 tests, 0 failures, 6 skipped. `x64-debug`: 881, 0, 6. `x64-asan`: 881, 0, 7 (full rerun; the first run failed the ground-truth capture test with most frames not shown on screen, cause unknown, see docs/validation/release.md).
+- `tools\ui-lifecycle.ps1 -Watch` passed; the packaged app recorded the test renderer from a hidden start. ZIP rebuilt from `6151cd9`, smoke test passed.
+
 ## Latest verification (2026-12-23, release)
 - `x64-release -Suite all`: 869 tests, 0 failures, 6 skipped. `x64-debug -Suite all`: 868 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 868 tests, 0 failures, 7 skipped.
 - One transient failure in an earlier Release run (ground-truth frame match, 1 of 703 frames), then 10 passes in a row; details in docs/validation/release.md.

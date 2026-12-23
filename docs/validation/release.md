@@ -7,8 +7,8 @@ non-elevated, member of Performance Log Users.
 | Item | Value |
 |---|---|
 | File | `out\package\Ludoris-0.1.0-win64.zip` (14.4 MB, 34 files; built locally, not committed) |
-| Built from | commit `e66ed1b9ea29` (`ludoris-cli doctor` from the unpacked ZIP reports it) |
-| SHA-256 | `ec9f4eb2c1a78b64d7d4f4b2d40a54ca2cacf6a8ceb66e535892af6eed628d12` |
+| Built from | commit `6151cd99c3a7` (`ludoris-cli doctor` from the unpacked ZIP reports it) |
+| SHA-256 | `5af6cc50d98c33e48a7461a490776d95efe0f7e70426dbcd49b587a24e2341ba` |
 | Signing | **Unsigned.** Windows may warn on first start |
 
 A rebuild produces a different hash.
@@ -21,17 +21,22 @@ name or profile path.
 
 - `ludoris-cli doctor`
 - `ludoris.exe --smoke` (window opened, library loaded, exited)
-- add the self-owned test renderer and record it: 87,602 frames
+- add the self-owned test renderer and record it: 90,321 frames
 - analyse and export HTML, with no file paths in the export
 - the real data folder was not created
+
+The unpacked package was also run with watching on and `--background`, as a sign-in start does: no window appeared, the
+test renderer was recorded without arming (5,320 frames, ended with the renderer), and a second start brought the running
+window forward. That was a one-off script, not part of the smoke test.
 
 ## Tests
 | Command | Result |
 |---|---|
-| `tools\test.ps1 -Preset x64-release -Suite all` | 869 tests, 0 failures, 6 skipped (full rerun after the failure below) |
-| `tools\test.ps1 -Preset x64-debug -Suite all` | 868 tests, 0 failures, 6 skipped |
-| `tools\test.ps1 -Preset x64-asan -Suite all` | 868 tests, 0 failures, 7 skipped |
-| `tools\ui-lifecycle.ps1` | passed (4 runs) |
+| `tools\test.ps1 -Preset x64-release -Suite all` | 882 tests, 0 failures, 6 skipped |
+| `tools\test.ps1 -Preset x64-debug -Suite all` | 881 tests, 0 failures, 6 skipped |
+| `tools\test.ps1 -Preset x64-asan -Suite all` | 881 tests, 0 failures, 7 skipped (full rerun after the second failure below) |
+| `tools\ui-lifecycle.ps1 -Watch` | passed: recorded by itself, ended with the renderer, no window |
+| `tools\ui-lifecycle.ps1` | passed |
 | `tools\ui-lifecycle.ps1 -CloseWhileRecording` | passed: asked first, saved the recording, exited |
 | Screenshot and accessibility pass (`x64-desktop-dev`) | 21 screens rendered; every control reachable and named |
 | `tools\check-placeholders.ps1`, `tools\check-publish.ps1` | OK |
@@ -45,14 +50,21 @@ sanitizer skip is the sampler CPU budget, which instrumentation inflates.
 The unit and replay suites do not cover the window code. The interface is checked by the lifecycle runs, the screenshot
 pass and the smoke test.
 
-### One failure seen, and what is known about it
-In the first full Release run of the day, `CaptureGroundTruthRealTest.StoredFramesMatchTheRenderersOwnGroundTruth`
-failed: 1 of 703 stored frames was 2.08 ms from the renderer's own record (limit 0.5 ms). The other frames matched with a
-median of 3.5 µs, and the frame count, average FPS and both injected stalls agreed. The test then passed 10 times in a
-row (worst gap 0.17 ms) with no change to code or tolerance.
+### Failures seen in the real-capture ground-truth test
+`CaptureGroundTruthRealTest.StoredFramesMatchTheRenderersOwnGroundTruth` failed twice on 2026-12-23, in two different
+ways. Code and tolerances were not changed to make it pass.
 
-The likely cause is that the renderer was interrupted between reading the clock and calling Present, while another build
-was running on the machine. That is an inference; the failing run did not record thread scheduling.
+1. **Release, one timing gap.** 1 of 703 stored frames was 2.08 ms from the renderer's record (limit 0.5 ms). Everything
+   else agreed. It then passed 10 times in a row (worst gap 0.17 ms). Another build was running at the time; an
+   interrupted renderer is the likely cause, but that is an inference.
+2. **ASan, frames not shown.** 494 of 674 presents never reached the screen (every other observed run showed all of
+   them). The `app_frame` series had all 700 frames the renderer drew, but `app_present` had 674, so its average was
+   54.3 FPS against a true 58.3. **The cause is not known.** It did not recur in 10 repeats, or when the renderer was
+   minimised, hidden, or run far above the refresh rate (3,854 unshown frames, one without the value).
+
+What the second one means for a user: reports take `app_frame` first, so the headline figures would have been right. A
+figure computed from `app_present` can be wrong when PresentMon leaves that value out. The test now keeps PresentMon's
+raw rows when it fails.
 
 ## Overhead
 From `overhead.md`, measured with the command-line tool on a light synthetic scene: median change -0.7 % in average FPS
@@ -60,7 +72,7 @@ and -2.5 % in 1% low, collector CPU about 0.01 logical cores, peak working set 7
 **inconclusive**: run-to-run variation was larger than the difference.
 
 With the window-based app recording, `ludoris.exe` itself used 0.2 to 0.5 % of one core in most lifecycle runs and
-1.4 % in one. The paired frame-rate measurement with the interface open has **not** been run.
+1.4 % in one. While only watching for games it used 0.62 % (one 20 s sample). The paired frame-rate measurement with the interface open has **not** been run.
 
 ## Deviations from the specification (MASTER_PLAN §3.3)
 | Id | Deviation |
@@ -73,7 +85,8 @@ With the window-based app recording, `ludoris.exe` itself used 0.2 to 0.5 % of o
 | D-6 | Frame-generation frames cannot be classified with PresentMon 2.6.1 |
 
 ## Not checked
-- No real game has been recorded.
+- No real game has been recorded, and automatic recording has only seen the test renderer.
+- An actual sign-in start with Windows, and recording a game that had been updated through the interface.
 - No second PC, clean machine or second GPU; no build from a fresh clone.
 - No paired overhead run with the interface open.
 - By hand: the tray on the real taskbar, a keyboard walk, Narrator, window snapping, moving between monitors.
