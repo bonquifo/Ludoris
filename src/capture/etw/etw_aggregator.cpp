@@ -91,12 +91,23 @@ void EtwAggregator::addSpan(Span kind, std::uint32_t tid, std::int64_t start, st
         ++stats_.outOfOrderClamped;
         return;
     }
+    // Cumulative totals take the whole span. Only the time-series bins are clipped at the horizon: a span (or part of one)
+    // that was delivered after its bin was finalized loses its row, never its share of the totals.
+    auto& totals = threadTotals_[tid];
+    if (end > start) {
+        if (kind == Span::Cpu) {
+            totals.cpuNs += end - start;
+            processTotals_.cpuNs += end - start;
+        } else {
+            totals.readyNs += end - start;
+            processTotals_.readyNs += end - start;
+        }
+    }
     if (horizon_ != INT64_MIN && start < horizon_) start = horizon_;
     if (end <= start) {
         if (horizon_ != INT64_MIN && end < horizon_) ++stats_.eventsLate;
         return;
     }
-    auto& totals = threadTotals_[tid];
     for (std::int64_t idx = floorDiv(start, cfg_.binNs), last = floorDiv(end - 1, cfg_.binNs); idx <= last; ++idx) {
         const std::int64_t binStart = idx * cfg_.binNs;
         const std::int64_t overlap = std::min(end, binStart + cfg_.binNs) - std::max(start, binStart);
@@ -106,13 +117,9 @@ void EtwAggregator::addSpan(Span kind, std::uint32_t tid, std::int64_t start, st
         if (kind == Span::Cpu) {
             tb.cpuNs += overlap;
             bin.cpuNs += overlap;
-            totals.cpuNs += overlap;
-            processTotals_.cpuNs += overlap;
         } else {
             tb.readyNs += overlap;
             bin.readyNs += overlap;
-            totals.readyNs += overlap;
-            processTotals_.readyNs += overlap;
         }
     }
 }
@@ -182,36 +189,39 @@ void EtwAggregator::ingest(const EtwEvent& e) {
         return;
     case EtwEventKind::HardFault: {
         if (tids_.count(e.tid) == 0) return dropped();
-        Bin* bin = nullptr;
-        if (!threadBin(e.timestampNs, e.tid, &bin)) return;
         ++stats_.eventsAccepted;
-        ++bin->hardFaults;
-        bin->hardFaultBytes += e.bytes;
+        // Cumulative totals never depend on a bin: an event delivered after its bin was finalized only loses its time-series row.
         ++processTotals_.hardFaults;
         processTotals_.hardFaultBytes += e.bytes;
         ++threadTotals_[e.tid].hardFaults;
+        Bin* bin = nullptr;
+        if (threadBin(e.timestampNs, e.tid, &bin)) {
+            ++bin->hardFaults;
+            bin->hardFaultBytes += e.bytes;
+        }
         return;
     }
     case EtwEventKind::CpuSample: {
         if (tids_.count(e.tid) == 0) return dropped();
-        Bin* bin = nullptr;
-        ThreadBin* tb = threadBin(e.timestampNs, e.tid, &bin);
-        if (!tb) return;
         ++stats_.eventsAccepted;
-        ++tb->samples;
-        ++bin->samples;
         ++processTotals_.samples;
         ++threadTotals_[e.tid].samples;
+        Bin* bin = nullptr;
+        if (ThreadBin* tb = threadBin(e.timestampNs, e.tid, &bin)) {
+            ++tb->samples;
+            ++bin->samples;
+        }
         return;
     }
     case EtwEventKind::WorkingSetOut: {
         if (e.pid != cfg_.targetPid) return dropped();
-        Bin* bin = nullptr;
-        if (!threadBin(e.timestampNs, 0, &bin)) return;
         ++stats_.eventsAccepted;
-        bin->wsOutPages += e.bytes;
-        ++bin->wsOutEvents;
         processTotals_.wsOutPages += e.bytes;
+        Bin* bin = nullptr;
+        if (threadBin(e.timestampNs, 0, &bin)) {
+            bin->wsOutPages += e.bytes;
+            ++bin->wsOutEvents;
+        }
         return;
     }
     }
@@ -234,12 +244,12 @@ void EtwAggregator::onContextSwitch(const EtwEvent& e) {
     }
     if (oldIsTarget) {
         if (e.state == kThreadStateWaiting) {
+            ++processTotals_.waits;
+            ++threadTotals_[e.tid2].waits;
             Bin* bin = nullptr;
             if (ThreadBin* tb = threadBin(ts, e.tid2, &bin)) {
                 ++tb->waits;
                 ++bin->waits;
-                ++processTotals_.waits;
-                ++threadTotals_[e.tid2].waits;
             }
         } else if (e.state == kThreadStateReady || e.state == kThreadStateDeferredReady) {
             readySince_.emplace(e.tid2, ts);         // preempted: runnable again from now
@@ -275,13 +285,14 @@ void EtwAggregator::onIo(const EtwEvent& e) {
         ++cross.fileOps;
         cross.fileBytes += e.bytes;
         if (!fromIoOrigin) return;
-        Bin* bin = nullptr;
-        if (!threadBin(e.timestampNs, 0, &bin)) return;
-        ++bin->fileOps;
-        (e.write ? bin->fileWriteBytes : bin->fileReadBytes) += e.bytes;
         ++processTotals_.fileOps;
         (e.write ? processTotals_.fileWriteBytes : processTotals_.fileReadBytes) += e.bytes;
         if (e.tid != 0 && tids_.count(e.tid) != 0) ++threadTotals_[e.tid].fileOps;
+        Bin* bin = nullptr;
+        if (threadBin(e.timestampNs, 0, &bin)) {
+            ++bin->fileOps;
+            (e.write ? bin->fileWriteBytes : bin->fileReadBytes) += e.bytes;
+        }
         return;
     }
     // Disk completion: attributed by the issuing thread when the schema carries it, else by the file object or IRP of a
@@ -295,21 +306,25 @@ void EtwAggregator::onIo(const EtwEvent& e) {
     ++stats_.eventsAccepted;
     (e.write ? cross.diskWriteBytes : cross.diskReadBytes) += e.bytes;
     if (!fromIoOrigin) return;
-    Bin* bin = nullptr;
-    if (!threadBin(e.timestampNs, 0, &bin)) return;
     const std::int64_t latencyNs = static_cast<std::int64_t>(e.latencyTicks) * cfg_.responseTimeTickNs;
+    Bin* bin = nullptr;
+    const bool inBin = threadBin(e.timestampNs, 0, &bin) != nullptr;   // a late event still counts in the totals
     if (e.write) {
-        bin->diskWriteBytes += e.bytes;
-        ++bin->diskWriteOps;
         processTotals_.diskWriteBytes += e.bytes;
+        if (inBin) {
+            bin->diskWriteBytes += e.bytes;
+            ++bin->diskWriteOps;
+        }
     } else {
-        bin->diskReadBytes += e.bytes;
-        ++bin->diskReadOps;
-        bin->diskReadLatencyNs += latencyNs;
         processTotals_.diskReadBytes += e.bytes;
         ++processTotals_.diskReadOps;
         processTotals_.diskReadLatencyNs += latencyNs;
         if (e.tid != 0 && tids_.count(e.tid) != 0) threadTotals_[e.tid].diskReadBytes += e.bytes;
+        if (inBin) {
+            bin->diskReadBytes += e.bytes;
+            ++bin->diskReadOps;
+            bin->diskReadLatencyNs += latencyNs;
+        }
     }
 }
 

@@ -56,9 +56,36 @@ families become explicit non-ok samples with a reason (no zeros), nothing from o
 Test `EtwRightsRealTest.TierUAttributesKnownFileIoToTheTargetOnly` now verifies that degradation when the file provider is
 denied, and the original byte-accuracy assertions when it is enabled.
 
+## Second elevated run (user-run, one-time): what it found
+Elevated, `capture_real` ran 25 tests with 3 failures; an elevated detailed capture of the renderer exited 0 (3627 frames,
+14150 sensor samples, `eventsLost 0`; Tier K, Tier P and Tier U all started; no leftover ETW sessions; Tier K and Tier U
+file-byte cross-check totals were equal, 56126). The three failures were real defects or test artifacts, not rights problems:
+
+1. **Classic CSwitch (opcode 36, version 5) has no TDH schema on this build.** `TdhGetEventInformation` returns 1168
+   (`ERROR_NOT_FOUND`), so no context switch was ever decoded: per-thread CPU time was 0, ready time grew until the end,
+   no per-bin rows. Fix: when TDH reports `ERROR_NOT_FOUND` for the classic CSwitch the decoder uses the documented 24-byte
+   fixed layout (NewThreadId @0, OldThreadId @4, OldThreadState @14), only if the payload is at least 24 bytes and the
+   state is plausible (<= 8). The fallback stays visible in the stop report `schemaProblems`. Unit tests use a SYNTHETIC
+   v5 record; whether the real payload matches the documented layout is checked only by the elevated test
+   `EtwRightsRealTest.TierKMeasuresPerThreadCpuOfABusyWorker`, which has not been re-run since.
+2. **Late events were dropped from the cumulative totals.** Kernel I/O arrives through a different session than the CPU
+   events and can reach the aggregator after its bin was finalized (reorder slack 500 ms; `eventsLate` was 594). Such events
+   lost their totals as well as their bin row, so per-process `disk_read_bytes` was 0 while the cross-check showed
+   67108864 bytes. Totals (bytes, ops, faults, waits, CPU and ready spans) are now added before the bin lookup and spans
+   are not clipped for the totals; a late event only loses its time-series row and is still counted in `eventsLate`.
+   Regression test: `EtwAggregatorTest.LateIoAndSpansStillCountInTheCumulativeTotals`.
+3. `PresentMonRightsTest.RestrictedTokenWithoutTheTracingGroupsIsRightsDenied`: a restricted token derived from an elevated
+   token cannot start a console child (0xC0000142). Test artifact; the test now skips under elevation (Ludoris never
+   runs elevated).
+
+The ~40 "tid is not a thread of this process" assertions came from the test, not the product: it only compared against
+snapshots taken before and during the run, so threads started and ended in between (thread-pool and ETW consumer threads)
+were unknown. The check is now: an unknown tid must not belong to another live process (the count of ended ones is printed).
+
 ## Still not validated
-- Tier K (kernel scheduler, hard faults, file/disk I/O) and Tier P: need an elevated run (`EtwRightsRealTest.TierK*` skip).
-  This is also the only way file/disk I/O attribution can work at all on this host.
+- Tier K (kernel scheduler, hard faults, file/disk I/O) and Tier P: started and ran without loss when elevated, but the
+  accuracy of per-thread CPU and per-process I/O after the fixes above needs one more elevated run (`EtwRightsRealTest.TierK*`
+  skip otherwise). This is also the only way file/disk I/O attribution can work at all on this host.
 - Frame-generation / multi-instance presents, anti-cheat / protected-process denied path, multi-adapter edge cases
   (user's live-game tests).
 - Whether a non-zero `MsBetweenSimulationStart` marks a game that emits Reflex / PC Latency markers.

@@ -59,6 +59,30 @@ TEST_F(EtwDecoderTest, ContextSwitchFields) {
     EXPECT_EQ(e.timestampNs, msToNs(12.5));          // raw QPC ticks -> session elapsed ns
 }
 
+// Found by the first elevated run: the real kernel emits CSwitch version 5 and TDH has no schema for it on Windows 11 build 26300
+// (TdhGetEventInformation returns ERROR_NOT_FOUND = 1168), so no thread was ever seen running. The documented 24-byte layout is
+// used instead. The record below is SYNTHETIC; whether the real v5 payload equals this layout is checked by the elevated test
+// EtwRightsRealTest.TierKMeasuresPerThreadCpuOfABusyWorker.
+TEST_F(EtwDecoderTest, ContextSwitchVersion5DecodesEvenWhenTdhHasNoSchemaForIt) {
+    Payload p;
+    p.u32(4242).u32(1717).u8(8).u8(8).u8(0).u8(0).u8(0).u8(0).u8(kThreadStateWaiting).u8(0).u32(0).u32(0);
+    auto r = classicRecord(kClassThread, 36, 5, msToTicks(3.0), p, 0, 0, 2);
+    EtwEvent e;
+    ASSERT_TRUE(decode(r, EtwOrigin::Kernel, e));
+    EXPECT_EQ(e.kind, EtwEventKind::ContextSwitch);
+    EXPECT_EQ(e.tid, 4242u);
+    EXPECT_EQ(e.tid2, 1717u);
+    EXPECT_EQ(e.state, kThreadStateWaiting);
+}
+
+TEST_F(EtwDecoderTest, ContextSwitchVersion5ShorterThanTheDocumentedLayoutIsNeverGuessed) {
+    Payload p;
+    p.u32(4242).u32(1717).u8(8).u8(8);   // 10 bytes: far too short for any CSwitch layout
+    auto r = classicRecord(kClassThread, 36, 5, msToTicks(3.0), p, 0, 0, 2);
+    EtwEvent e;
+    EXPECT_FALSE(decode(r, EtwOrigin::Kernel, e));
+}
+
 TEST_F(EtwDecoderTest, ReadyThreadThreadStartAndHardFaultAndSample) {
     EtwEvent e;
     auto ready = readyRecord(1, 55);

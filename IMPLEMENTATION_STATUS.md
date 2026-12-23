@@ -43,6 +43,10 @@ Living record. Updated after every work package with commands run and actual res
 - Real PresentMon capture of the self-owned renderer, non-elevated via Performance Log Users: matches ground truth (docs/validation/B3-real-capture.md; regression `CaptureGroundTruthRealTest`).
 - Tool evaluation (FrameView SDK rejected; PresentMon console stays the frame source): docs/dev/EXTERNAL_TOOLS_EVALUATION.md.
 
+## Latest verification (2026-12-23, after the second elevated run)
+- Elevated run findings and fixes (CSwitch v5 fixed-layout fallback, totals no longer lose late events, restricted-token test skips under elevation, thread-attribution check corrected): docs/validation/B3-real-capture.md. Not yet re-verified elevated: it needs a further elevated run, which requires fresh user permission.
+- `x64-debug -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 781 tests, 0 failures, 7 skipped.
+
 ## Known limitations
 See MASTER_PLAN §11.
 

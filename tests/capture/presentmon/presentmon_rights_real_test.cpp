@@ -4,6 +4,7 @@
 #include "../../../src/capture/presentmon/etw_control.h"
 #include "../../../src/capture/presentmon/presentmon_probe.h"
 #include "../../../src/capture/presentmon/presentmon_session.h"
+#include "../../../src/platform/process_token.h"
 
 #include "../../../src/platform/uuid_gen.h"
 #include "presentmon_test_support.h"
@@ -136,6 +137,13 @@ TEST_F(PresentMonRightsTest, KillingTheOwnedPresentMonIsAProviderFailure) {
 // can never open a trace session, whatever the real account holds. CreateProcessAsUser needs no extra privilege for a
 // restricted version of the caller's own primary token.
 TEST_F(PresentMonRightsTest, RestrictedTokenWithoutTheTracingGroupsIsRightsDenied) {
+    // Observed in the second elevated run: a restricted token derived from an ELEVATED token cannot start a console child
+    // at all (0xC0000142, STATUS_DLL_INIT_FAILED), so the path under test is unreachable there. Ludoris never runs elevated.
+    {
+        const auto facts = ludoris::queryTokenFacts();
+        ASSERT_TRUE(facts.ok());
+        if (facts.value().elevated) GTEST_SKIP() << "restricted-token child processes cannot start from an elevated token";
+    }
     HANDLE raw = nullptr;
     ASSERT_TRUE(OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY, &raw));
     UniqueHandle token(raw);

@@ -259,7 +259,30 @@ TEST(EtwAggregatorTest, EventsOlderThanTheFinalizedHorizonAreCountedAndDropped) 
     agg.ingest(hardFault(6, 11, 4096));                             // far too late
     EXPECT_EQ(agg.stats().eventsLate, 1u);
     const auto rest = agg.finish(msToNs(600));
-    EXPECT_DOUBLE_EQ(findRow(rest, "etw.process.total.hard_faults", "pid:100")->value, 2.0);
+    // The late fault lost its time-series row but is still part of the cumulative total.
+    EXPECT_DOUBLE_EQ(findRow(rest, "etw.process.total.hard_faults", "pid:100")->value, 3.0);
+    EXPECT_EQ(findRow(rest, metric::kProcessHardFaults, "pid:100", 0), nullptr);
+}
+
+// Found by the first elevated run: kernel I/O events arrive in a different session than the CPU events and can reach the
+// aggregator after their bin was finalized. They used to vanish from the process totals as well, leaving the per-direction
+// totals at 0 while the cross-check totals showed the bytes.
+TEST(EtwAggregatorTest, LateIoAndSpansStillCountInTheCumulativeTotals) {
+    auto cfg = baseConfig();
+    cfg.reorderSlackNs = msToNs(50);
+    EtwAggregator agg(cfg);
+    agg.seedThreads({11});
+    agg.ingest(hardFault(500, 11, 1));                              // watermark 500 ms: everything before 450 ms is final
+    agg.drain();                                                    // finalizes the (empty) bins before 450 ms
+    agg.ingest(disk(6, EtwOrigin::Kernel, false, 4096, 100, 11));   // far too late
+    agg.ingest(disk(7, EtwOrigin::Kernel, true, 512, 100, 11));
+    agg.ingest(cs(5, 1, 11, 0));                                    // cpu 1's buffer arrives late: thread 11 ran 5..20 ms there
+    agg.ingest(cs(20, 1, 0, 11));
+    const auto rows = agg.finish(msToNs(600));
+    EXPECT_DOUBLE_EQ(findRow(rows, "etw.process.total.disk_read_bytes", "pid:100")->value, 4096.0);
+    EXPECT_DOUBLE_EQ(findRow(rows, "etw.process.total.disk_write_bytes", "pid:100")->value, 512.0);
+    EXPECT_DOUBLE_EQ(findRow(rows, "etw.thread.total.cpu_ms", "tid:11")->value, 15.0);
+    EXPECT_GE(agg.stats().eventsLate, 2u);                          // the bin rows are what was lost, and that is counted
 }
 
 TEST(EtwAggregatorTest, ASwitchOutBeforeItsSwitchInIsClampedNotNegative) {

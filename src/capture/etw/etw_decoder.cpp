@@ -63,6 +63,12 @@ std::uint64_t readLe(const std::uint8_t* p, std::uint8_t size) {
 
 using Ids = std::initializer_list<std::uint16_t>;
 
+// Payload of the classic CSwitch event: NewThreadId u32 @0, OldThreadId u32 @4, NewThreadPriority i8 @8, OldThreadPriority i8 @9,
+// PreviousCState u8 @10, SpareByte i8 @11, OldThreadWaitReason i8 @12, OldThreadWaitMode i8 @13, OldThreadState i8 @14,
+// OldThreadWaitIdealProcessor i8 @15, NewThreadWaitTime u32 @16, Reserved u32 @20.
+constexpr std::uint32_t kCSwitchBytes = 24;
+constexpr std::uint64_t kMaxThreadStateValue = 8;   // Initialized .. GateWaitObsolete/WaitingForProcessInSwap
+
 EtwEventSpec spec(const GUID& g, bool classic, std::uint16_t selector, EtwOrigin origin, EtwEventKind kind, bool write,
                   bool pidFromHeader, std::string label, std::vector<EtwFieldSpec> fields) {
     return EtwEventSpec{g, classic, selector, origin, kind, write, pidFromHeader, std::move(label), std::move(fields)};
@@ -161,6 +167,17 @@ EtwDecoder::Plan EtwDecoder::buildPlan(const EtwEventSpec& spec, const EVENT_REC
     }
     if (rc != ERROR_SUCCESS || buffer.empty()) {
         noteProblem(spec, record, "TdhGetEventInformation returned " + std::to_string(rc));
+        // Observed on Windows 11 build 26300: the classic CSwitch event is version 5 and TDH has no schema for it
+        // (ERROR_NOT_FOUND), although the payload is the documented 24-byte CSwitch layout. Without a decoder no thread
+        // would ever be seen running. The documented fixed offsets are used instead, only for this event, only when the
+        // payload is at least that long, and the fallback stays visible in the schema problems of the stop report.
+        if (rc == ERROR_NOT_FOUND && spec.classic && spec.kind == EtwEventKind::ContextSwitch && record.UserDataLength >= kCSwitchBytes) {
+            plan.valid = true;
+            plan.fixedLayout = true;
+            plan.slots[static_cast<std::size_t>(FieldRole::Tid)] = Slot{true, 0, 4};     // NewThreadId
+            plan.slots[static_cast<std::size_t>(FieldRole::Tid2)] = Slot{true, 4, 4};    // OldThreadId
+            plan.slots[static_cast<std::size_t>(FieldRole::State)] = Slot{true, 14, 1};  // OldThreadState
+        }
         return plan;
     }
     const auto* info = reinterpret_cast<const TRACE_EVENT_INFO*>(buffer.data());
@@ -268,6 +285,11 @@ bool EtwDecoder::decode(const EVENT_RECORD& record, const SessionClock& clock, E
     if (spec.pidFromHeader) {
         e.pid = h.ProcessId;
         if (e.tid == 0) e.tid = h.ThreadId;
+    }
+    // A fixed-layout decode has no schema to vouch for it, so an implausible thread state is treated as a layout mismatch.
+    if (plan.fixedLayout && spec.kind == EtwEventKind::ContextSwitch && e.state > kMaxThreadStateValue) {
+        ++stats_.ignored;
+        return false;
     }
     ++stats_.decoded;
     out = e;

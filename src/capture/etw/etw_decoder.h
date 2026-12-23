@@ -78,6 +78,7 @@ private:
     struct Plan {
         const EtwEventSpec* spec = nullptr;
         bool valid = false;
+        bool fixedLayout = false;   // built from the documented fixed layout because TDH has no schema for this version
         Slot slots[static_cast<std::size_t>(FieldRole::Count)];
     };
     struct Key {

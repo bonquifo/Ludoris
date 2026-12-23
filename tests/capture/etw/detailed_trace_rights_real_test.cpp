@@ -74,6 +74,31 @@ protected:
         CloseHandle(snap);
         return tids;
     }
+    // Owner of a thread that still exists; nullopt once it has ended (the id may even be reused later, which is why this is
+    // only used for ids that no snapshot of this process contains).
+    static std::optional<std::uint32_t> liveThreadOwner(std::uint32_t tid) {
+        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+        if (h == nullptr) return std::nullopt;
+        const DWORD pid = GetProcessIdOfThread(h);
+        CloseHandle(h);
+        if (pid == 0) return std::nullopt;
+        return static_cast<std::uint32_t>(pid);
+    }
+    // Threads of this process that started and ended between two snapshots (thread-pool workers, ETW consumer threads) cannot
+    // be listed afterwards. The check is therefore: a thread id outside every snapshot must not belong to ANOTHER live process.
+    // A thread that no longer exists cannot be judged, and is counted so the report shows how many there were.
+    static void expectOnlyThreadsOfThisProcess(const std::set<std::uint32_t>& known, const std::vector<SensorSample>& samples) {
+        std::set<std::uint32_t> ended;
+        for (const auto& s : samples) {
+            if (s.entityId.rfind("tid:", 0) != 0) continue;
+            const auto tid = static_cast<std::uint32_t>(std::stoul(s.entityId.substr(4)));
+            if (known.count(tid) != 0) continue;
+            const auto owner = liveThreadOwner(tid);
+            if (owner) EXPECT_EQ(*owner, GetCurrentProcessId()) << s.entityId << " is a live thread of another process";
+            else ended.insert(tid);
+        }
+        std::cout << "[observed] thread entities outside every snapshot that had already ended: " << ended.size() << "\n";
+    }
     std::optional<double> value(const std::string& id, const std::string& entity) const {
         for (const auto& s : sink_.byMetric(id))
             if (s.entityId == entity && s.status == MetricStatus::Ok) return s.value;
@@ -137,6 +162,7 @@ TEST_F(EtwRightsRealTest, TierUAttributesKnownFileIoToTheTargetOnly) {
     std::error_code ec;
     std::filesystem::remove(path, ec);
     std::this_thread::sleep_for(2500ms);                           // ETW flushes real-time buffers about once per second
+    const auto threadsBeforeStop = ownThreads();
     const auto report = provider.stop();
     std::cout << "[observed] stop report: " << report.detail.dump() << "\n";
     expectNoLeftoverSessions();
@@ -185,14 +211,11 @@ TEST_F(EtwRightsRealTest, TierUAttributesKnownFileIoToTheTargetOnly) {
     // Nothing from other processes: every entity is this process or one of its own threads.
     auto threads = threadsBefore;
     threads.insert(threadsDuringRun.begin(), threadsDuringRun.end());
+    threads.insert(threadsBeforeStop.begin(), threadsBeforeStop.end());
     threads.insert(workerTid);
-    for (const auto& s : sink_.samples()) {
+    for (const auto& s : sink_.samples())
         if (s.entityId.rfind("pid:", 0) == 0) EXPECT_EQ(s.entityId, self) << s.metricId;
-        if (s.entityId.rfind("tid:", 0) == 0) {
-            const auto tid = static_cast<std::uint32_t>(std::stoul(s.entityId.substr(4)));
-            EXPECT_TRUE(threads.count(tid) != 0) << s.entityId << " is not a thread of this process";
-        }
-    }
+    expectOnlyThreadsOfThisProcess(threads, sink_.samples());
     EXPECT_TRUE(report.detail.contains("lostEvents"));
     EXPECT_LE(report.detail["lostEvents"].get<std::uint64_t>(), 1000u);
     // The Tier U copy cross-checks against Tier K when both ran.
