@@ -366,6 +366,29 @@ TEST(ExternalFrameLog, DisplayInstanceRowsCollapseForAppDomainsButAllCountForDis
     EXPECT_EQ(log.report.duplicateRows, 0u);
 }
 
+// Real PresentMon 2.x output has PresentId 0 on every row. It once collapsed a whole capture into one present.
+TEST(ExternalFrameLog, AZeroPresentIdOnEveryRowDoesNotMergeOrDropDistinctPresents) {
+    const auto log = parseOk(pmCsv({{.presentId = "0", .qpc = "1000", .present = "16.0", .display = "16.0", .until = "10", .appStart = "15.0"},
+                                    {.presentId = "0", .qpc = "2000", .present = "16.0", .display = "16.0", .until = "10", .appStart = "15.0"},
+                                    {.presentId = "0", .qpc = "3000", .present = "16.0", .display = "16.0", .until = "10", .appStart = "15.0"}}));
+    ASSERT_EQ(log.series.size(), 1u);
+    EXPECT_EQ(log.series[0].appPresent.valuesMs.size(), 3u);
+    EXPECT_EQ(log.series[0].appFrame.valuesMs.size(), 3u);
+    EXPECT_EQ(log.series[0].presents, 3u);
+    EXPECT_EQ(log.report.duplicateRows, 0u);
+    EXPECT_EQ(log.report.collapsedDisplayInstanceRows, 0u);
+}
+
+TEST(ExternalFrameLog, DisplayInstancesStillCollapseByStartTimeWhenThePresentIdIsZero) {
+    const auto log = parseOk(pmCsv({{.presentId = "0", .qpc = "1000", .present = "16.0", .display = "16.0", .until = "10"},
+                                    {.presentId = "0", .qpc = "1000", .present = "99.0", .display = "8.0", .until = "26"},
+                                    {.presentId = "0", .qpc = "2000", .present = "17.0", .display = "17.0", .until = "12"}}));
+    ASSERT_EQ(log.series.size(), 1u);
+    EXPECT_EQ(log.series[0].appPresent.valuesMs, (std::vector<double>{16.0, 17.0}));
+    EXPECT_EQ(log.series[0].displayed.valuesMs, (std::vector<double>{16.0, 8.0, 17.0}));
+    EXPECT_EQ(log.report.collapsedDisplayInstanceRows, 1u);
+}
+
 TEST(ExternalFrameLog, SamePresentIdOnDifferentSwapChainsIsNotCollapsed) {
     const auto log = parseOk(pmCsv({{.chain = "0xA", .presentId = "5", .present = "10"},
                                     {.chain = "0xB", .presentId = "5", .present = "20"}}));

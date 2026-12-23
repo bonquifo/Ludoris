@@ -455,10 +455,11 @@ TEST(CaptureServiceTest, ForcedProviderStopIsReportedInTheCleanup) {
 TEST(CaptureServiceTest, TwoMatchingProcessesAreAmbiguousUntilTheUserChooses) {
     Env env;
     CaptureService svc(env.deps());
-    ASSERT_TRUE(svc.arm(env.request()));
+    // Both processes exist before arming: a scan that fell between two starts would rightly bind the only match.
     HelperProcess a, b;
     ASSERT_TRUE(a.start(60000));
     ASSERT_TRUE(b.start(60000));
+    ASSERT_TRUE(svc.arm(env.request()));
     for (int i = 0; i < 100 && svc.ambiguousCandidates().size() < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     ASSERT_GE(svc.ambiguousCandidates().size(), 2u);
     EXPECT_EQ(svc.status().state, CaptureState::Armed);       // never auto-picked

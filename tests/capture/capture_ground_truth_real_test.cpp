@@ -289,6 +289,7 @@ TEST(CaptureGroundTruthRealTest, StoredFramesMatchTheRenderersOwnGroundTruth) {
     std::vector<StoredFrame> present, appFrame, displayed;
     int presentStreams = 0;
     std::set<std::string> kinds;
+    std::int64_t presentsShown = 0, presentsDropped = 0;
     nlohmann::json stopEvent;
     {
         auto g = store->lock();
@@ -299,6 +300,16 @@ TEST(CaptureGroundTruthRealTest, StoredFramesMatchTheRenderersOwnGroundTruth) {
         present = storedFrames(g.db(), sessionId, "app_present", &presentStreams);
         appFrame = storedFrames(g.db(), sessionId, "app_frame");
         displayed = storedFrames(g.db(), sessionId, "displayed");
+        {
+            auto outcomes = g.db().prepare("SELECT SUM(f.display_result = 'displayed'), SUM(f.display_result = 'dropped') FROM frame_intervals f "
+                                           "JOIN session_streams s ON s.sid = f.stream_sid WHERE s.session_id = ? AND s.domain = 'app_present';");
+            ASSERT_TRUE(outcomes.ok());
+            outcomes.value().bind(1, sessionId.toString());
+            auto step = outcomes.value().step();
+            ASSERT_TRUE(step.ok() && step.value());
+            presentsShown = outcomes.value().i64(0);
+            presentsDropped = outcomes.value().i64(1);
+        }
 
         auto st = g.db().prepare("SELECT kind, value_json FROM events WHERE session_id = ? AND kind = 'provider_stopped' ORDER BY start_ns;");
         ASSERT_TRUE(st.ok());
@@ -394,7 +405,11 @@ TEST(CaptureGroundTruthRealTest, StoredFramesMatchTheRenderersOwnGroundTruth) {
 
     // ---- (6) other frame domains ----
     EXPECT_EQ(appFrame.size(), present.size()) << "app_frame count versus app_present count";
-    EXPECT_NEAR(static_cast<double>(displayed.size()), static_cast<double>(present.size()), 5.0) << "displayed count versus app_present count";
+    // The displayed domain holds what reached the screen. Windows does not show every present of a window that is covered or
+    // on a display that is off, so the invariant is against the presents reported as shown, not against all presents.
+    EXPECT_NEAR(static_cast<double>(displayed.size()), static_cast<double>(presentsShown), 5.0) << "displayed rows versus presents reported as shown";
+    EXPECT_NEAR(static_cast<double>(presentsShown + presentsDropped), static_cast<double>(present.size()), 5.0) << "every present has a display outcome";
+    std::cout << "[  RESULT ] presents shown " << presentsShown << ", not shown " << presentsDropped << " of " << present.size() << "\n";
 
     // ---- (7) the stop ----
     ASSERT_TRUE(stopEvent.is_object()) << "no provider_stopped event with a shutdown latency was stored";

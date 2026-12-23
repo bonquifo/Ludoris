@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
     registerInspect(app, ctx);
     registerCapture(app, ctx);
     registerSessions(app, ctx);
+    registerAnalysis(app, ctx);
     registerPrefs(app, ctx);
     registerMaintenance(app, ctx);
 

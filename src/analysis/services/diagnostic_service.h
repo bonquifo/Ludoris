@@ -1,0 +1,33 @@
+#pragma once
+// B4.7: analyses one finished session and stores summaries, evidence and findings. Idempotent: running it again with the
+// same algorithm versions replaces the earlier result, and the same database always produces the same JSON (ids are
+// derived from the session, rule and version; no wall-clock value is part of the result).
+#include "../../domain/result.h"
+#include "../../storage/store.h"
+#include "../rules/rules.h"
+
+#include <nlohmann/json.hpp>
+
+namespace ludoris::analysis {
+
+class DiagnosticService {
+public:
+    explicit DiagnosticService(storage::Store& store, RulesConfig config = {}) : store_(store), config_(config) {}
+
+    // Computes, stores and returns the result document (schema ludoris.analysis/1.0).
+    Result<nlohmann::json> analyze(const SessionId& session);
+    // Stored findings of the last analysis (empty list when never analysed).
+    Result<nlohmann::json> findings(const SessionId& session);
+    // One finding with its full evidence chain.
+    Result<nlohmann::json> explain(const std::string& findingId);
+    // The reversible retests suggested by the triggered findings.
+    Result<nlohmann::json> retests(const SessionId& session);
+    // Every stored evidence item of the session.
+    Result<nlohmann::json> evidence(const SessionId& session);
+
+private:
+    storage::Store& store_;
+    RulesConfig config_;
+};
+
+}  // namespace ludoris::analysis

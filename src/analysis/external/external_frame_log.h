@@ -11,7 +11,7 @@
 //
 // Frame domains (never mixed; each is its own vector of milliseconds):
 //   app_present  MsBetweenPresents      one value per distinct present (display-instance rows collapsed by
-//                                       (SwapChainAddress, PresentId) when PresentId exists; the first row is used)
+//                                       (SwapChainAddress, PresentId), or by start time when PresentId is 0; first row used)
 //   displayed    MsBetweenDisplayChange displayed rows only (FrameView 'Dropped'=1 rows are excluded)
 //   app_frame    MsBetweenAppStart (v2 'FrameTime')  only when that column exists
 // plus the optional FrameView MsPCLatency series.

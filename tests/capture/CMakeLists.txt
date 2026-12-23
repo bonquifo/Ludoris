@@ -7,7 +7,7 @@ list(FILTER capture_unit EXCLUDE REGEX "_real_test\\.cpp$")
 list(FILTER capture_real INCLUDE REGEX "_real_test\\.cpp$")
 ludoris_add_test(ludoris_capture_tests LABELS capture SOURCES ${capture_unit} LINK ludoris_capture ludoris_inventory ludoris_storage ludoris_platform ludoris_domain)
 if(capture_real)
-  ludoris_add_test(ludoris_capture_real_tests LABELS capture_real SOURCES ${capture_real} LINK ludoris_capture ludoris_inventory ludoris_storage ludoris_platform ludoris_domain)
+  ludoris_add_test(ludoris_capture_real_tests LABELS capture_real SOURCES ${capture_real} LINK ludoris_capture ludoris_analysis ludoris_inventory ludoris_storage ludoris_platform ludoris_domain)
   # The real tests launch the self-owned renderer from the build's bin directory, so it must be built with them.
   add_dependencies(ludoris_capture_real_tests ludoris-test-renderer)
 endif()

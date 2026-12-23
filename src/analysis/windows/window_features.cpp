@@ -1,0 +1,232 @@
+#include "window_features.h"
+
+#include "../metrics/stat_util.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace ludoris::analysis {
+
+namespace {
+
+// Frame rates a limiter is commonly set to; used only when no cap was declared.
+constexpr std::array<double, 12> kCommonRates = {30, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240, 360};
+// Clock event reason bits that mean a power, thermal or hardware slowdown (NVML nvmlClocksEventReason*):
+// SwPowerCap 0x4, HwSlowdown 0x8, SwThermal 0x20, HwThermal 0x40, HwPowerBrake 0x80.
+constexpr std::uint64_t kThrottleMask = 0x4 | 0x8 | 0x20 | 0x40 | 0x80;
+constexpr std::int64_t kHitchNeighbourhoodNs = 100'000'000;
+
+std::optional<double> median(std::vector<double>& v) {
+    if (v.empty()) return std::nullopt;
+    return medianInPlace(v);
+}
+
+bool startsWith(const std::string& s, const std::string& prefix) { return s.rfind(prefix, 0) == 0; }
+bool endsWith(const std::string& s, const std::string& suffix) {
+    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+struct Channels {
+    const SensorChannel *gpuUtil = nullptr, *gpuMemUsed = nullptr, *gpuClock = nullptr, *gpuReasons = nullptr;
+    const SensorChannel *systemCpu = nullptr, *processCpuShare = nullptr, *processCores = nullptr;
+    const SensorChannel *available = nullptr, *commit = nullptr, *commitLimit = nullptr, *privateBytes = nullptr;
+    const SensorChannel *processVram = nullptr, *etwHardFaults = nullptr, *etwReady = nullptr, *etwDiskLatency = nullptr;
+    std::vector<const SensorChannel*> gameEngines, diskLatency, etwThreadCpu, etwIoBytes;
+};
+
+Channels pick(const std::vector<SensorChannel>& all, const std::string& adapterKey, const std::string& luid) {
+    Channels c;
+    for (const auto& ch : all) {
+        const auto& m = ch.metric;
+        if (ch.entityId == adapterKey && startsWith(m, "gpu.")) {
+            if (endsWith(m, ".utilization_percent")) c.gpuUtil = &ch;
+            else if (endsWith(m, ".memory_used_bytes")) c.gpuMemUsed = &ch;
+            else if (endsWith(m, ".clock_graphics_mhz")) c.gpuClock = &ch;
+            else if (endsWith(m, ".clock_event_reasons")) c.gpuReasons = &ch;
+        }
+        if (!luid.empty() && startsWith(m, "gpu.process.engine." + luid + ".") &&
+            (endsWith(m, ".3d.percent") || m.find(".compute") != std::string::npos))
+            c.gameEngines.push_back(&ch);
+        if (!luid.empty() && m == "gpu.process.memory_dedicated_bytes." + luid) c.processVram = &ch;
+        if (m == "cpu.system.percent") c.systemCpu = &ch;
+        else if (m == "cpu.process.percent_of_system") c.processCpuShare = &ch;
+        else if (m == "cpu.process.cores") c.processCores = &ch;
+        else if (m == "memory.system.available_bytes") c.available = &ch;
+        else if (m == "memory.system.commit_bytes") c.commit = &ch;
+        else if (m == "memory.system.commit_limit_bytes") c.commitLimit = &ch;
+        else if (m == "memory.process.private_bytes") c.privateBytes = &ch;
+        else if (startsWith(m, "disk.") && endsWith(m, ".avg_read_latency_ms")) c.diskLatency.push_back(&ch);
+        else if (m == "etw.thread.cpu_ms") c.etwThreadCpu.push_back(&ch);
+        else if (m == "etw.process.hard_faults") c.etwHardFaults = &ch;
+        else if (m == "etw.process.ready_ms") c.etwReady = &ch;
+        else if (m == "etw.process.disk_read_latency_ms") c.etwDiskLatency = &ch;
+        else if (m == "etw.process.disk_read_bytes" || m == "etw.process.file_read_bytes") c.etwIoBytes.push_back(&ch);
+    }
+    return c;
+}
+
+bool hasOk(const SensorChannel* c) {
+    return c && std::any_of(c->points.begin(), c->points.end(), [](const SensorPoint& p) { return p.value.has_value(); });
+}
+
+std::optional<double> p50(const SensorChannel* c, std::int64_t a, std::int64_t b) {
+    if (!c) return std::nullopt;
+    return channelStats(*c, a, b).p50;
+}
+
+// The game's own 3D+compute engine share in the window: the sum of the median of each engine channel.
+std::optional<double> engineShare(const Channels& c, std::int64_t a, std::int64_t b) {
+    std::optional<double> total;
+    for (const auto* e : c.gameEngines)
+        if (const auto v = p50(e, a, b)) total = total.value_or(0.0) + *v;
+    return total;
+}
+
+void attachSensors(WindowFeatures& w, const Channels& c, const WindowInputs& in) {
+    const auto a = w.startNs, b = w.endNs;
+    w.gpuUtilPercent = p50(c.gpuUtil, a, b);
+    if (const auto own = engineShare(c, a, b); own && w.gpuUtilPercent) w.otherGpuPercent = std::max(0.0, *w.gpuUtilPercent - *own);
+    w.processCores = p50(c.processCores, a, b);
+    const auto system = p50(c.systemCpu, a, b);
+    const auto own = p50(c.processCpuShare, a, b);
+    if (system && own) w.otherCpuPercent = std::max(0.0, *system - *own);
+    if (const auto avail = p50(c.available, a, b); avail && in.physicalRamBytes && *in.physicalRamBytes > 0)
+        w.availableRamRatio = *avail / *in.physicalRamBytes;
+    const auto commit = p50(c.commit, a, b);
+    const auto limit = p50(c.commitLimit, a, b);
+    if (commit && limit && *limit > 0) w.commitRatio = *commit / *limit;
+    if (c.etwHardFaults) w.hardFaults = channelSum(*c.etwHardFaults, a, b);
+    w.privateBytes = p50(c.privateBytes, a, b);
+    w.processVramBytes = p50(c.processVram, a, b);
+    w.deviceVramBytes = p50(c.gpuMemUsed, a, b);
+    w.graphicsClockMhz = p50(c.gpuClock, a, b);
+    if (c.gpuReasons) {
+        std::int64_t n = 0, throttled = 0;
+        for (const auto& p : c.gpuReasons->points) {
+            const std::int64_t mid = p.startNs + (p.endNs - p.startNs) / 2;
+            if (!p.value || mid < a || mid >= b) continue;
+            ++n;
+            if ((static_cast<std::uint64_t>(*p.value) & kThrottleMask) != 0) ++throttled;
+        }
+        if (n > 0) w.throttleShare = static_cast<double>(throttled) / static_cast<double>(n);
+    }
+    for (const auto* d : c.diskLatency)
+        if (const auto s = channelStats(*d, a, b).mean) w.diskLatencyMs = std::max(w.diskLatencyMs.value_or(0.0), *s);
+    // Busiest thread: CPU time of one thread within the window, in cores. Bins with no run time have no row.
+    for (const auto* t : c.etwThreadCpu)
+        if (const auto sum = channelSum(*t, a, b)) {
+            const double cores = *sum / (static_cast<double>(b - a) / 1e6);
+            w.busiestThreadCores = std::max(w.busiestThreadCores.value_or(0.0), cores);
+        }
+}
+
+std::optional<double> shareNear(const std::vector<double>& durations, double periodMs, double tolerance) {
+    if (durations.empty() || periodMs <= 0) return std::nullopt;
+    const auto n = std::count_if(durations.begin(), durations.end(),
+                                 [&](double d) { return std::fabs(d - periodMs) <= tolerance * periodMs; });
+    return static_cast<double>(n) / static_cast<double>(durations.size());
+}
+
+}  // namespace
+
+Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& config) {
+    WindowResult out;
+    LUDORIS_TRY(selection, selectFrames(in.series, in.selection));
+    const auto channels = pick(in.channels, in.adapterKey, in.adapterLuid);
+    out.detailedThreads = std::any_of(channels.etwThreadCpu.begin(), channels.etwThreadCpu.end(), hasOk);
+    out.detailedIo = std::any_of(channels.etwIoBytes.begin(), channels.etwIoBytes.end(), hasOk);
+
+    const auto& frames = in.series.frames();
+    const auto busyOf = [&](const FrameRecord& f) -> FrameBusy {
+        const auto it = in.busyBySeq.find(f.seq);
+        return it == in.busyBySeq.end() ? FrameBusy{} : it->second;
+    };
+
+    const std::int64_t origin = selection.value().windowStartNs;
+    const std::int64_t end = selection.value().windowEndNs;
+    const auto span = static_cast<std::int64_t>(config.windowSeconds * 1e9);
+    if (span <= 0) return makeError(ErrorCode::InvalidArgument, Subsystem::Analysis, "The analysis window must be longer than zero.");
+
+    std::vector<double> allRatios, allDurations;
+    std::size_t at = 0;
+    const auto& eligible = selection.value().eligible;
+    for (std::int64_t index = 0, start = origin; start < end; ++index, start += span) {
+        WindowFeatures w;
+        w.index = index;
+        w.startNs = start;
+        w.endNs = start + span;
+        std::vector<double> durations, gpu, cpu;
+        CompensatedSum total;
+        for (; at < eligible.size() && frames[eligible[at]].elapsedNs <= w.endNs; ++at) {
+            const auto& f = frames[eligible[at]];
+            durations.push_back(f.durationMs);
+            total.add(f.durationMs);
+            const auto b = busyOf(f);
+            if (b.gpuBusyMs) {
+                gpu.push_back(*b.gpuBusyMs / f.durationMs);
+                allRatios.push_back(gpu.back());
+            }
+            if (b.cpuBusyMs) cpu.push_back(*b.cpuBusyMs / f.durationMs);
+        }
+        w.frames = static_cast<std::int64_t>(durations.size());
+        w.coverage = std::min(1.0, total.value() * 1e6 / static_cast<double>(span));
+        out.activeSeconds += total.value() / 1000.0;
+        allDurations.insert(allDurations.end(), durations.begin(), durations.end());
+        if (w.frames < config.minWindowFrames) w.notEvaluableReason = "fewer_than_" + std::to_string(config.minWindowFrames) + "_frames";
+        else if (w.coverage < config.minWindowCoverage) w.notEvaluableReason = "insufficient_coverage";
+        else w.evaluable = true;
+        if (in.capFps) w.configuredCapShare = shareNear(durations, 1000.0 / *in.capFps, config.capTolerance);
+        if (!durations.empty()) {
+            auto copy = durations;
+            w.medianMs = medianInPlace(copy);
+            const double rate = 1000.0 / w.medianMs;
+            const double nearest = *std::min_element(kCommonRates.begin(), kCommonRates.end(),
+                                                     [&](double x, double y) { return std::fabs(x - rate) < std::fabs(y - rate); });
+            if (!in.capFps) {
+                w.pacingShare = shareNear(durations, 1000.0 / nearest, config.capTolerance);
+                w.pacingRateFps = nearest;
+            }
+        }
+        // Busy shares need the signal on most frames of the window, otherwise they would describe a biased subset.
+        if (gpu.size() * 10 >= durations.size() * 9) w.gpuBusyRatio = median(gpu);
+        if (cpu.size() * 10 >= durations.size() * 9) w.cpuBusyRatio = median(cpu);
+        attachSensors(w, channels, in);
+        out.windows.push_back(std::move(w));
+    }
+    out.gpuBusyRatioMedian = median(allRatios);
+
+    // Slow windows: over the target budget, above the session median, or containing a hitch.
+    const auto sessionMedian = median(allDurations);
+    for (auto& w : out.windows) {
+        const bool overBudget = in.targetFps && w.medianMs > 1000.0 / *in.targetFps;
+        const bool overMedian = sessionMedian && w.medianMs > config.slowWindowFactor * *sessionMedian;
+        const bool hitched = std::any_of(in.hitches.begin(), in.hitches.end(),
+                                         [&](const HitchEvent& h) { return h.peakNs > w.startNs && h.peakNs <= w.endNs; });
+        const bool cpuBound = w.gpuBusyRatio && *w.gpuBusyRatio <= config.gpuBusyRatioLow;
+        w.slow = overBudget || overMedian || hitched || cpuBound;
+    }
+
+    for (const auto& h : in.hitches) {
+        HitchContext c;
+        c.startNs = h.startNs;
+        c.endNs = h.endNs;
+        c.peakMs = h.peakMs;
+        std::vector<double> ratios;
+        for (const auto& e : h.evidence) {
+            const auto it = in.busyBySeq.find(e.seq);
+            if (it != in.busyBySeq.end() && it->second.gpuBusyMs && e.durationMs > 0) ratios.push_back(*it->second.gpuBusyMs / e.durationMs);
+        }
+        c.gpuBusyRatio = median(ratios);
+        const std::int64_t a = h.startNs - kHitchNeighbourhoodNs, b = h.endNs + kHitchNeighbourhoodNs;
+        for (const auto* io : channels.etwIoBytes)
+            if (const auto v = channelSum(*io, a, b)) c.ioReadBytes = std::max(c.ioReadBytes.value_or(0.0), *v);
+        if (channels.etwDiskLatency) c.ioLatencyMs = channelStats(*channels.etwDiskLatency, a, b).mean;
+        if (channels.etwHardFaults) c.hardFaults = channelSum(*channels.etwHardFaults, a, b);
+        if (channels.etwReady) c.waitMs = channelSum(*channels.etwReady, a, b);
+        out.hitches.push_back(c);
+    }
+    return out;
+}
+
+}  // namespace ludoris::analysis

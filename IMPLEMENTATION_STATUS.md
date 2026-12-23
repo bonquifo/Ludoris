@@ -18,7 +18,7 @@ Living record. Updated after every work package with commands run and actual res
 | B1 local state and inventory | **complete** 2026-12-22 (docs/validation/B1.md, B1-inventory.md) |
 | B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
 | B3 collection | **real PresentMon capture validated** non-elevated (docs/validation/B3-real-capture.md): frames match renderer ground truth, graceful stop 114 ms, clean ETW. Open: Tier K/P (needs an elevated run), Tier U file/disk/process providers are denied without elevation |
-| B4 analysis | **in progress**: B4.1 frame metrics, B4.2 downsampling, B4.3 hitch detector done (docs/validation/B4-metrics.md); B4.4-B4.8 not started |
+| B4 analysis | B4.1-B4.8 implemented and tested: metrics, hitches, sensor/window analysis, rules D01-D12, DiagnosticService/SessionService, session CLI. Real renderer captures give D01/D02/D11 as designed (docs/validation/B4-metrics.md, B4-diagnostics.md). D03/D06-detailed/D07 are fixture-only (need the elevated trace) |
 | B5 comparison, prediction, export | **in progress**: external PresentMon/FrameView log reader + `sessions crosscheck` done (docs/validation/B5-external-log.md); rest not started |
 | G1 backend gate | not started |
 | U1 desktop UI | blocked until G1 |
@@ -33,8 +33,9 @@ Living record. Updated after every work package with commands run and actual res
 | DB1 (storage part) | done | B1.md: 73 storage tests in Debug/Release/ASan |
 | S1 | done | B2.md: 65 static + 6 deep_real tests; real Ghidra 12.2 run; Debug/Release/ASan 318/318 |
 | C1, C2 | validated for the baseline path | B3-real-capture.md; detailed Tier K/P and live-game cases still open |
-| A1 (metrics part) | partial | B4-metrics.md: 57 metrics tests (Debug/ASan); frame metrics + hitch + downsample; rules D01-D12 not started |
-| A2, P1 | not started | |
+| A1 (metrics part) | done on this host | B4-metrics.md, B4-diagnostics.md: frame metrics, hitches, downsample, sensor statistics, timeline, cross-check against the raw PresentMon CSV |
+| A2 diagnostics | implemented; real D01/D02/D11 validated, others on fixtures | B4-diagnostics.md |
+| P1 comparison/prediction | not started | |
 | Cross-check (user addition 2026-12-22) | implemented, synthetic data only | B5-external-log.md: 43 parser + 9 cross-check tests; no real external log read yet |
 
 ## Latest verification (2026-12-22, after the first real capture)
@@ -46,6 +47,10 @@ Living record. Updated after every work package with commands run and actual res
 ## Latest verification (2026-12-23, after the second elevated run)
 - Elevated run findings and fixes (CSwitch v5 fixed-layout fallback, totals no longer lose late events, restricted-token test skips under elevation, thread-attribution check corrected): docs/validation/B3-real-capture.md. Re-verified in a third user-run elevated run: capture_real 25/25 pass, Tier K per-thread CPU and Tier U I/O attribution confirmed on real kernel events (no further elevated run is needed for B3).
 - `x64-debug -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 781 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 781 tests, 0 failures, 7 skipped.
+
+## Latest verification (2026-12-23, after B4)
+- `x64-debug -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 811 tests, 0 failures, 7 skipped. `check-placeholders` and `check-publish` OK.
+- Found and fixed during B4: the external-log reader collapsed real PresentMon CSVs into one present (PresentId 0); two test-only problems (a race in the two-matching-processes test; the ground-truth test assumed every present of the renderer window reaches the screen). Details: docs/validation/B4-diagnostics.md, B5-external-log.md.
 
 ## Known limitations
 See MASTER_PLAN §11.

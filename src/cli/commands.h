@@ -13,6 +13,7 @@ void registerPrefs(CLI::App& app, CliContext& ctx);
 void registerMaintenance(CLI::App& app, CliContext& ctx);
 void registerInspect(CLI::App& app, CliContext& ctx);   // also adds `games evidence`
 void registerCapture(CLI::App& app, CliContext& ctx);   // capture preflight|start
-void registerSessions(CLI::App& app, CliContext& ctx);  // sessions list|show|recover
+void registerSessions(CLI::App& app, CliContext& ctx);  // sessions list|show|recover|crosscheck
+void registerAnalysis(CLI::App& app, CliContext& ctx);  // sessions analyze|metrics|timeline|findings|explain|evidence|delete (after registerSessions)
 
 }  // namespace ludoris::cli

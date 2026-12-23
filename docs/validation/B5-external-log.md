@@ -148,3 +148,10 @@ temporary SQLite store), CLI `ludoris-cli sessions crosscheck <session-id> --ext
 
 Not validated: no real PresentMon or FrameView log has been read, and no real session has been compared. That needs the
 elevated capture (B3 step 3) and the user's live-game runs with FrameView or PresentMon recording alongside.
+
+## Defect found by the B4 real cross-check (fixed)
+The reader identified a present by `PresentId` alone. Real PresentMon 2.6.1 output writes 0 on every row, so a whole raw
+log collapsed into one present (0.017 s of 24 s) and the verdict was `not_comparable`; the duplicate-row filter keyed on the
+same 0. A zero id is now ignored and the present-start time (`TimeInQPC` / `TimeInSeconds`) identifies the present.
+Regression tests: `AZeroPresentIdOnEveryRowDoesNotMergeOrDropDistinctPresents`,
+`DisplayInstancesStillCollapseByStartTimeWhenThePresentIdIsZero`; real check in `DiagnosticsRealTest.CappedRun...`.

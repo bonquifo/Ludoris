@@ -47,7 +47,7 @@ std::string describeFormat(ExternalLogFormat format) {
         case ExternalLogFormat::PresentMonV2Default:
             return "PresentMon 2.x default CSV (one row per display instance of a present). Columns are found by name. "
                    "app_present = MsBetweenPresents and app_frame = MsBetweenAppStart, one value per distinct present "
-                   "(rows sharing SwapChainAddress and PresentId are collapsed; the first row is used). displayed = "
+                   "(rows of one present, same SwapChainAddress and PresentId or, when PresentId is 0, start time, are collapsed; the first row is used). displayed = "
                    "MsBetweenDisplayChange of displayed rows only (MsUntilDisplayed NA means not displayed). TimeInQPC is "
                    "the present-start QPC tick count. NA or blank cells are missing; zero, negative or non-finite "
                    "durations are excluded and counted.";
@@ -321,8 +321,8 @@ struct StreamState {
     ExternalFrameSeries series;
     std::deque<std::string> dupOrder;
     std::unordered_set<std::string> dups;
-    std::deque<std::uint64_t> presentOrder;
-    std::unordered_set<std::uint64_t> presents;
+    std::deque<std::string> presentOrder;
+    std::unordered_set<std::string> presents;
     std::optional<double> lastSeconds;
     std::optional<std::int64_t> lastQpc;
 };
@@ -599,9 +599,14 @@ void Parser::handleRow(std::span<const std::string> row) {
         if (isMissingText(text(row, static_cast<Col>(c)))) ++naCounts_[c];
     }
 
+    // PresentId identifies a present only when it is not zero: PresentMon 2.x writes 0 on every row of an ordinary flip-model
+    // capture, so a zero id says nothing and the present-start time has to tell presents apart.
+    const auto presentId = has(kPresentId) ? readUnsigned(text(row, kPresentId), false) : std::nullopt;
+    const bool usableId = presentId && *presentId != 0;
+
     // Duplicate rows: the same present reported twice with identical display data.
     std::string dupKey;
-    if (has(kPresentId) && readUnsigned(text(row, kPresentId), false)) {
+    if (usableId) {
         dupKey.append(trim(text(row, kPresentId)));
         for (const Col c : {kMsUntilDisplayed, kMsBetweenDisplayChange, kVidPnSourceId, kLayerIndex}) {
             dupKey.push_back('|');
@@ -616,6 +621,10 @@ void Parser::handleRow(std::span<const std::string> row) {
         dupKey.append(trim(text(row, kMsBetweenPresents)));
         dupKey.push_back('|');
         dupKey.append(trim(text(row, kMsBetweenDisplayChange)));
+        for (const Col c : {kMsUntilDisplayed, kVidPnSourceId, kLayerIndex}) {
+            dupKey.push_back('|');
+            dupKey.append(trim(text(row, c)));
+        }
     }
     if (!dupKey.empty()) {
         if (st.dups.count(dupKey)) {
@@ -664,20 +673,29 @@ void Parser::handleRow(std::span<const std::string> row) {
         }
     }
 
-    // Display-instance collapse: rows sharing (SwapChainAddress, PresentId) are one present for the app domains.
+    // Display-instance collapse: rows of one present are one present for the app domains. The present is identified by
+    // PresentId, or, when the id is zero, by its start time; without either, no rows are collapsed.
     bool firstOfPresent = true;
-    if (has(kPresentId)) {
-        if (const auto presentId = readUnsigned(text(row, kPresentId), false)) {
-            if (st.presents.count(*presentId)) {
-                firstOfPresent = false;
-                ++report_.collapsedDisplayInstanceRows;
-            } else {
-                st.presents.insert(*presentId);
-                st.presentOrder.push_back(*presentId);
-                if (st.presentOrder.size() > kPresentWindow) {
-                    st.presents.erase(st.presentOrder.front());
-                    st.presentOrder.pop_front();
-                }
+    std::string presentKey;
+    if (usableId) {
+        presentKey = std::to_string(*presentId);
+    } else if (presentId) {
+        const auto seconds = has(kTimeSeconds) && !isMissingText(text(row, kTimeSeconds)) ? trim(text(row, kTimeSeconds)) : std::string_view{};
+        if (times.qpc != kMissingQpc || !seconds.empty()) {
+            presentKey = "t:" + std::to_string(times.qpc) + "|";
+            presentKey.append(seconds);
+        }
+    }
+    if (!presentKey.empty()) {
+        if (st.presents.count(presentKey)) {
+            firstOfPresent = false;
+            ++report_.collapsedDisplayInstanceRows;
+        } else {
+            st.presents.insert(presentKey);
+            st.presentOrder.push_back(std::move(presentKey));
+            if (st.presentOrder.size() > kPresentWindow) {
+                st.presents.erase(st.presentOrder.front());
+                st.presentOrder.pop_front();
             }
         }
     }
