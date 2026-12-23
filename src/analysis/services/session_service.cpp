@@ -6,6 +6,8 @@
 #include "../sensors/sensor_series.h"
 
 #include <algorithm>
+#include <cmath>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -20,7 +22,8 @@ Result<nlohmann::json> SessionService::timeline(const SessionId& id, const Timel
     const std::optional<std::int64_t> to = r.toSeconds ? std::optional<std::int64_t>(static_cast<std::int64_t>(*r.toSeconds * 1e9)) : std::nullopt;
 
     auto guard = store_.lock();
-    LUDORIS_TRY(session, storage::sessions::get(guard.db(), id));
+    LUDORIS_TRY(sessionResult, storage::sessions::get(guard.db(), id));
+    auto& session = sessionResult.value();
     (void)session;
     nlohmann::json frames = nlohmann::json::object();
     std::vector<std::pair<std::int64_t, std::string>> streams;
@@ -65,6 +68,86 @@ Result<nlohmann::json> SessionService::timeline(const SessionId& id, const Timel
                            {"status", any ? "ok" : "not_collected"}, {"points", points}});
     }
     return nlohmann::json{{"frames", frames}, {"sensors", sensors}};
+}
+
+Result<FrameDetail> SessionService::frameDetail(const SessionId& id) {
+    auto guard = store_.lock();
+    LUDORIS_TRY(sessionResult, storage::sessions::get(guard.db(), id));
+    auto& session = sessionResult.value();
+    TestConditions conditions;
+    if (!session.conditions.empty()) {
+        try {
+            from_json(session.conditions, conditions);
+        } catch (const std::exception& e) {
+            return makeError(ErrorCode::IntegrityError, Subsystem::Analysis, "The stored test conditions cannot be read.", e.what());
+        }
+    }
+
+    std::int64_t streamSid = -1;
+    FrameDetail out;
+    {
+        LUDORIS_TRY(st, guard.db().prepare("SELECT s.sid, s.domain, (SELECT COUNT(*) FROM frame_intervals f WHERE f.stream_sid = s.sid) AS n "
+                                           "FROM session_streams s WHERE s.session_id = ? ORDER BY n DESC, s.sid;"));
+        st.value().bind(1, id.toString());
+        int best = 3;
+        for (;;) {
+            LUDORIS_TRY(row, st.value().step());
+            if (!row.value()) break;
+            const auto domain = parseEnum<FrameDomain>(st.value().text(1));
+            if (!domain || st.value().i64(2) == 0) continue;
+            const int rank = *domain == FrameDomain::AppFrame ? 0 : *domain == FrameDomain::AppPresent ? 1
+                             : *domain == FrameDomain::Displayed ? 2 : 3;
+            if (rank < best) {
+                best = rank;
+                streamSid = st.value().i64(0);
+                out.domain = *domain;
+            }
+        }
+    }
+    if (streamSid < 0) return out;
+
+    LUDORIS_TRY(series, loadFrameSeries(guard.db(), id, streamSid, out.domain));
+    std::map<std::int64_t, double> busy;
+    {
+        LUDORIS_TRY(st, guard.db().prepare("SELECT seq, gpu_busy_ms FROM frame_intervals WHERE stream_sid = ?;"));
+        st.value().bind(1, streamSid);
+        for (;;) {
+            LUDORIS_TRY(row, st.value().step());
+            if (!row.value()) break;
+            if (const auto value = st.value().optF64(1)) busy[st.value().i64(0)] = *value;
+        }
+    }
+    std::vector<double> times, busyTimes;
+    for (const auto& f : series.value().frames()) {
+        if (!std::isfinite(f.durationMs) || f.durationMs <= 0) continue;
+        FramePoint point;
+        point.seconds = static_cast<double>(f.elapsedNs) / 1e9;
+        point.ms = f.durationMs;
+        if (const auto it = busy.find(f.seq); it != busy.end()) point.gpuBusyMs = it->second;
+        times.push_back(point.ms);
+        if (point.gpuBusyMs) busyTimes.push_back(*point.gpuBusyMs);
+        out.durationSeconds = std::max(out.durationSeconds, point.seconds);
+        out.frames.push_back(point);
+    }
+    const auto median = [](std::vector<double>& v) -> std::optional<double> {
+        if (v.empty()) return std::nullopt;
+        const auto mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
+        std::nth_element(v.begin(), mid, v.end());
+        return *mid;
+    };
+    out.medianMs = median(times);
+    out.medianGpuBusyMs = median(busyTimes);
+
+    HitchConfig config;
+    config.targetFps = conditions.targetFps;
+    if (conditions.selectedSegment)
+        config.window = SelectionWindow{static_cast<std::int64_t>(conditions.selectedSegment->startSeconds * 1e9),
+                                        static_cast<std::int64_t>(conditions.selectedSegment->endSeconds * 1e9)};
+    else if (conditions.warmupSeconds > 0)
+        config.window = SelectionWindow{static_cast<std::int64_t>(conditions.warmupSeconds * 1e9), kOpenEndNs};
+    // A recording shorter than the warmup has nothing to search.
+    if (auto hitches = detectHitches(series.value(), config)) out.hitches = std::move(hitches.value().events);
+    return out;
 }
 
 Result<SessionService::Removal> SessionService::remove(const SessionId& id) {
