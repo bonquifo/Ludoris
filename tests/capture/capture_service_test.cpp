@@ -318,6 +318,27 @@ TEST(CaptureServiceTest, TargetExitStopsTheCaptureAndSavesIt) {
     EXPECT_GT(out.value().finalize->frames, 0);
 }
 
+// The power notification posts exactly this stop; a real system suspend is not triggered by a test.
+TEST(CaptureServiceTest, ASuspendStopEndsTheRecordingAndKeepsTheData) {
+    Env env;
+    env.script.fps = 200;
+    CaptureService svc(env.deps());
+    ASSERT_TRUE(svc.arm(env.request()));
+    HelperProcess helper;
+    ASSERT_TRUE(helper.start(60000));
+    for (int i = 0; i < 100 && svc.status().state != CaptureState::Recording; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    ASSERT_EQ(svc.status().state, CaptureState::Recording);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    ASSERT_TRUE(svc.stop(StopReason::Suspend));
+    auto out = svc.wait();
+    ASSERT_TRUE(out);
+    EXPECT_EQ(out.value().stopReason, StopReason::Suspend);
+    ASSERT_TRUE(out.value().finalize);
+    EXPECT_GT(out.value().finalize->frames, 0);
+    EXPECT_TRUE(out.value().finalize->stagingRemoved);
+    EXPECT_EQ(WaitForSingleObject(helper.pi.hProcess, 0), WAIT_TIMEOUT);
+}
+
 TEST(CaptureServiceTest, ArmTimeoutCancelsAndLeavesNoStaging) {
     Env env;
     auto req = env.request();

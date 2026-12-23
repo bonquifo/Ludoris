@@ -13,7 +13,7 @@ param(
     [int]$WarmupSeconds = 20,
     [int]$SteadySeconds = 90,
     [int]$LongSeconds = 1790,
-    [int]$GpuLoad = 40000,
+    [int]$GpuLoad = 20000,
     [int]$OrderSeed = 7
 )
 $ErrorActionPreference = 'Stop'
@@ -117,6 +117,9 @@ function Invoke-Segment([string]$name, [bool]$capture, [int]$seconds, [string]$g
     while (-not $game.HasExited) {
         if ($collector -and -not $collector.HasExited) {
             $samples += @{ t = ((Get-Date) - $begin).TotalSeconds; use = (Get-CollectorUse $collector.Id) }
+        } elseif (-not $capture) {
+            # The same query while capture is off, so the sampling itself does not count against the capture.
+            $null = Get-CollectorUse $PID
         }
         Start-Sleep -Milliseconds 1000
     }
@@ -152,6 +155,7 @@ function Invoke-Segment([string]$name, [bool]$capture, [int]$seconds, [string]$g
         }
         $result.collector = @{
             samples = $steady.Count
+            processes = @($steady | ForEach-Object { $_.use.Values } | ForEach-Object { $_.name } | Sort-Object -Unique)
             cores = if ($span -gt 0) { $cpu / $span } else { $null }
             peakWorkingSetMiB = if ($peakWs -gt 0) { $peakWs / 1MB } else { $null }
             writtenMiBPerMinute = if ($span -gt 0) { $written / 1MB / ($span / 60.0) } else { $null }
@@ -230,7 +234,7 @@ try {
         $c = $s.collector
         $md += '| {0} | {1} | {2} | {3:N1} | {4:N1} | {5} | {6} | {7} | {8} | {9} |' -f $s.name, $(if ($s.capture) { 'on' } else { 'off' }), $s.truth.frames,
             $s.truth.avgFps, $s.truth.low1Fps, $s.truth.hitches, $(if ($c) { '{0:N3}' -f $c.cores }), $(if ($c) { '{0:N0}' -f $c.peakWorkingSetMiB }),
-            $(if ($c) { '{0:N2}' -f $c.writtenMiBPerMinute }), $(if ($s.capture) { $s.framesLost })
+            $(if ($c) { '{0:N2}' -f $c.writtenMiBPerMinute }), $(if ($s.capture) { if ($null -eq $s.framesLost) { 'not reported' } else { $s.framesLost } })
     }
     [IO.File]::WriteAllLines((Join-Path $work 'results.md'), [string[]]$md)
     Write-Host "Done. Results: $work"

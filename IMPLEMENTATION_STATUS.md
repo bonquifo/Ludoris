@@ -19,16 +19,16 @@ Living record. Updated after every work package with commands run and actual res
 | B2 static inspection | **complete** 2026-12-22 incl. B2.8 deep adapter validated with real Ghidra 12.2 (docs/validation/B2.md) |
 | B3 collection | **real PresentMon capture validated** non-elevated (docs/validation/B3-real-capture.md): frames match renderer ground truth, graceful stop 114 ms, clean ETW. Open: Tier K/P (needs an elevated run), Tier U file/disk/process providers are denied without elevation |
 | B4 analysis | B4.1-B4.8 implemented and tested: metrics, hitches, sensor/window analysis, rules D01-D12, DiagnosticService/SessionService, session CLI. Real renderer captures give D01/D02/D11 as designed (docs/validation/B4-metrics.md, B4-diagnostics.md). D03/D06-detailed/D07 are fixture-only (need the elevated trace) |
-| B5 comparison, prediction, export | **in progress**: B5.1-B5.7 implemented; fixtures and the end-to-end run pass (docs/validation/B5-comparison-prediction.md, B5-external-log.md). Open: B5.8 overhead and the 30-minute run |
-| G1 backend gate | not started |
-| U1 desktop UI | blocked until G1 |
-| U2 gameplay lifecycle | blocked until G1 |
+| B5 comparison, prediction, export | **complete** 2026-12-23 (docs/validation/B5-comparison-prediction.md, B5-external-log.md, overhead.md) |
+| G1 backend gate | **G1 = PASSED** 2026-12-23 (docs/validation/backend-gate.md; unvalidated items listed there) |
+| U1 desktop UI | next |
+| U2 gameplay lifecycle | not started |
 | R1 release | not started |
 
 ## Requirement matrix
 | Req | Status | Evidence |
 |---|---|---|
-| T1 (build/test harness part) | partial | B0: Debug/Release/ASan x 50 unit tests green; scripts in tools/ |
+| T1 (build, tests, E2E, overhead) | done | backend-gate.md: Release and ASan suites, end-to-end script, overhead and 30-minute runs |
 | H1 | done | B1-inventory.md: 123 inventory tests incl. 20 on this host; RTX 5090 maps exact_pci, iGPU not_nvidia |
 | DB1 (storage part) | done | B1.md: 73 storage tests in Debug/Release/ASan |
 | S1 | done | B2.md: 65 static + 6 deep_real tests; real Ghidra 12.2 run; Debug/Release/ASan 318/318 |
@@ -52,10 +52,10 @@ Living record. Updated after every work package with commands run and actual res
 - `x64-debug -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-release -Suite all`: 811 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 811 tests, 0 failures, 7 skipped. `check-placeholders` and `check-publish` OK.
 - Found and fixed during B4: the external-log reader collapsed real PresentMon CSVs into one present (PresentId 0); two test-only problems (a race in the two-matching-processes test; the ground-truth test assumed every present of the renderer window reaches the screen). Details: docs/validation/B4-diagnostics.md, B5-external-log.md.
 
-## Latest verification (2026-12-23, B5.1-B5.7)
-- `x64-debug -Suite fast`: 763 tests, 0 failures, 0 skipped. `tools\e2e.ps1 -Preset x64-release`: passed (8 real renderer captures).
-- Found and fixed a B4 defect: `sessions analyze` on a session with a warmup never finished and exhausted memory.
-- Not yet run since these changes: `-Suite all` in Release and ASan (part of G1).
+## Latest verification (2026-12-23, G1)
+- `x64-release -Suite all`: 843 tests, 0 failures, 6 skipped. `x64-asan -Suite all`: 842 tests, 0 failures, 7 skipped.
+- `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
+- Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
 ## Known limitations
 See MASTER_PLAN §11.
@@ -68,6 +68,7 @@ powershell -File tools\test.ps1 -Preset x64-release -Suite fast
 out\build\x64-release\bin\ludoris-cli.exe doctor
 ```
 
-## Host capability state (from `ludoris-cli doctor`, 2026-12-21)
-- Not elevated; not in Performance Log Users -> real PresentMon/ETW capture is **blocked** until the user runs `tools/elevated-setup.ps1` (written at the end of B3).
+## Host capability state (2026-12-23)
+- Not elevated; member of Performance Log Users, so PresentMon capture works without elevation.
+- The kernel trace (per-thread CPU, hard faults, disk attribution) needs an elevated run; without one it is recorded as denied.
 - RTX 5090 (driver 621.47) plus AMD iGPU present.

@@ -50,14 +50,16 @@ std::string readAll(OwnedProcess& p) {
     return out;
 }
 
-std::vector<DWORD> childPidsOf(DWORD parent) {
+// The ping.exe started by the script. The name matters: Windows reuses process ids, so long-lived unrelated processes
+// whose real parent has exited can report the new cmd.exe as their parent.
+std::vector<DWORD> pingChildPidsOf(DWORD parent) {
     std::vector<DWORD> out;
     UniqueHandle snap(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
     if (!snap) return out;
     PROCESSENTRY32W e{};
     e.dwSize = sizeof(e);
     for (BOOL ok = Process32FirstW(snap.get(), &e); ok; ok = Process32NextW(snap.get(), &e))
-        if (e.th32ParentProcessID == parent) out.push_back(e.th32ProcessID);
+        if (e.th32ParentProcessID == parent && _wcsicmp(e.szExeFile, L"ping.exe") == 0) out.push_back(e.th32ProcessID);
     return out;
 }
 
@@ -182,7 +184,7 @@ TEST(OwnedProcessTest, ClosingTheOwnerKillsTheWholeJob) {
     // Wait for the grandchild (ping.exe) to exist.
     DWORD grandchild = 0;
     for (int i = 0; i < 100 && grandchild == 0; ++i) {
-        const auto kids = childPidsOf(p->pid());
+        const auto kids = pingChildPidsOf(p->pid());
         if (!kids.empty()) grandchild = kids.front();
         else Sleep(50);
     }
@@ -199,7 +201,7 @@ TEST(OwnedProcessTest, KillJobEndsTheTree) {
     ASSERT_TRUE(p);
     DWORD grandchild = 0;
     for (int i = 0; i < 100 && grandchild == 0; ++i) {
-        const auto kids = childPidsOf(p->pid());
+        const auto kids = pingChildPidsOf(p->pid());
         if (!kids.empty()) grandchild = kids.front();
         else Sleep(50);
     }
