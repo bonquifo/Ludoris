@@ -157,6 +157,16 @@ Living record. Updated after every work package with commands run and actual res
 - `tools\e2e.ps1`, `ui-lifecycle.ps1` and `ui-lifecycle.ps1 -CloseWhileRecording` passed. Both check scripts OK.
 - **Left for the user:** the live test on real games (`docs\live-game-testing.md`, "Deeper analysis").
 
+## Path argument for ludoris.exe (2026-12-23, asked for by the user)
+- `ludoris.exe [path]` opens **Add game** with that program or folder chosen; nothing is read until **Inspect game files**.
+  A second start hands its path to the running window (shared memory in `SingleInstance`, guarded by its mutex), also when
+  that window is in the tray. Two or more paths show a message. User guide updated.
+- `-Suite fast`: 859 tests (2 new), 0 failures in `x64-debug`, `x64-release` and `x64-asan`. The real suite was not rerun.
+- Built `x64-release-desktop` driven through Windows UI Automation on a data folder under `.data`, with the test renderer
+  as the program: path at start, second start with a relative folder path, **Inspect game files**, and two paths. Passed.
+  Dragging onto the icon in File Explorer was not tried.
+- `tools\package.ps1`: 52.7 MB, 992 files, sha256 `9fc7714e...`; `tools\smoke.ps1` passed. `check-placeholders` OK.
+
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.
 

@@ -307,6 +307,12 @@ void MainWindow::showAddGame() {
     showPage(addGame_, tr("Add a game"), gamesNav_);
 }
 
+void MainWindow::openPath(const QString& path) {
+    showAddGame();
+    addGame_->selectPath(path);
+    reveal();
+}
+
 void MainWindow::chooseGame(const GameId& game) { game_ = game; }
 
 void MainWindow::showProfile() {

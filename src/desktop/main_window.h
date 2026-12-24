@@ -48,6 +48,8 @@ public:
 
     void showLibrary();
     void showAddGame();
+    // Brings the window forward on "Add a game" with `path` chosen; the player still starts the inspection.
+    void openPath(const QString& path);
     void showProfile();
     void showStructure();
     void showHardware();

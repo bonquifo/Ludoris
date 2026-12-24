@@ -10,6 +10,9 @@
 ## First run
 1. Unzip anywhere and start `ludoris.exe`.
 2. **Add game**: choose the game's program file (or its folder). Ludoris reads the files; it never starts the game.
+   You can also give Ludoris the path when you start it, `ludoris.exe "<path to the program or folder>"`, or drag the
+   program onto `ludoris.exe` in File Explorer. It opens **Add game** with that path chosen; nothing is read until you
+   choose **Inspect game files**. A desktop shortcut to a game will not work, only the program itself or its folder.
 3. The **game profile** shows what the files say (graphics API, engine, libraries) and what they cannot say.
 4. **My hardware** takes a snapshot of this PC when you ask.
 

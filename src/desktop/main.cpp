@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyle>
@@ -68,6 +69,8 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("That recording is started by watching for the game, with no window."));
     parser.addOption(watching);
 #endif
+    parser.addPositionalArgument(QStringLiteral("path"), QStringLiteral("A game's program (.exe) or folder to add."),
+                                 QStringLiteral("[path]"));
     parser.process(app);
 
     const std::filesystem::path root(parser.value(dataDir).toStdWString());
@@ -81,6 +84,12 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 #endif
+    // Made absolute here: a running Ludoris that is handed the path may have another working folder.
+    const QStringList paths = parser.positionalArguments();
+    const QString gamePath = paths.size() == 1 && !paths.first().isEmpty() ? QFileInfo(paths.first()).absoluteFilePath() : QString();
+    if (paths.size() > 1)
+        QMessageBox::warning(nullptr, QStringLiteral("Ludoris"),
+                             QStringLiteral("Ludoris adds one game at a time. Give one path, in quotation marks if it has spaces."));
     auto store = storage::Store::open(root);
     if (!store) {
         QMessageBox::critical(nullptr, QStringLiteral("Ludoris"), QString::fromStdString(store.error().userMessage));
@@ -89,7 +98,7 @@ int main(int argc, char* argv[]) {
     // One window per data folder: a second start brings the running one forward.
     const auto instance = SingleInstance::claim(store.value()->root().root().wstring());
     if (!instance.first()) {
-        if (!parser.isSet(background)) instance.askToShow();
+        if (!parser.isSet(background)) instance.askToShow(gamePath.toStdWString());
         return 0;
     }
     desktop::AppController controller(std::move(store.value()));
@@ -109,9 +118,14 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(30000, &app, [] { QCoreApplication::exit(3); });
     }
     QWinEventNotifier asked(instance.showRequested());
-    QObject::connect(&asked, &QWinEventNotifier::activated, &window, [&window] { window.reveal(); });
-    const bool startHidden = parser.isSet(background) && controller.flag("background.watch_for_games") &&
+    QObject::connect(&asked, &QWinEventNotifier::activated, &window, [&window, &instance] {
+        const std::wstring path = instance.takeRequestedPath();
+        if (path.empty()) window.reveal();
+        else window.openPath(QString::fromStdWString(path));
+    });
+    const bool startHidden = gamePath.isEmpty() && parser.isSet(background) && controller.flag("background.watch_for_games") &&
                              QSystemTrayIcon::isSystemTrayAvailable();
     if (!startHidden) window.show();
+    if (!gamePath.isEmpty()) window.openPath(gamePath);
     return app.exec();
 }
