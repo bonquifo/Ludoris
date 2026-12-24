@@ -97,13 +97,16 @@ agents; Ludoris uses only its two file readers, with no agent, no AI model and n
 - It needs about 4 GB of free memory.
 
 ### Other games
-Programs written in C++ and the like are read with Ghidra, which you install yourself. Open **Preferences → Program
-analysis tools**:
-1. Choose your own **Ghidra** folder (12.x).
-2. Choose a **Java Development Kit** folder. Ghidra 12.2 needs JDK 25, 12.1 needs JDK 21. Ludoris may already find one.
+Programs written in C++ and the like are read with Ghidra, on Java. Both come with Ludoris, so there is nothing to
+install or set up. This shows which Windows functions the code calls. It does not name the game's own functions. A small
+program takes under a minute; a large game can take many minutes, and Ludoris gives up after 15. **Cancel** stops it.
 
-Ludoris installs neither. If you pick the folder a ZIP unpacked into, it uses the installation inside it. This shows
-which Windows functions the code calls, and can take from half a minute to many minutes. **Cancel** stops it.
+To use your own copies instead, open **Preferences → Program analysis tools** and choose a **Ghidra** folder (12.x) or a
+**Java Development Kit** folder (Ghidra 12.2 needs JDK 25, 12.1 needs JDK 21). **Clear** goes back to the ones that come
+with Ludoris. If you pick the folder a ZIP unpacked into, Ludoris uses the installation inside it.
+
+The included Ghidra is the official release with the parts Ludoris does not use left out, such as its window program's
+documentation, extensions, debugger and processors other than x86 and ARM64.
 
 ### Reading the results
 Open **Inspect structure**. Each area begins with a few plain sentences, then lists what they rest on; a line under the

@@ -38,7 +38,7 @@ runs, then picks a reader from the files beside the program:
 1. Unity Mono or .NET: each game assembly goes through `rea inspect-managed-members`.
 2. Unity IL2CPP: `rea inspect-il2cpp-metadata` names the functions; Ludoris itself reads the direct calls and jumps in
    `GameAssembly.dll`, within the function bounds of its unwind table.
-3. Anything else: Ghidra.
+3. Anything else: Ghidra, on Java. Both ship in `collectors\`; a folder chosen in Preferences wins.
 
 REA's report is parsed while it arrives, turned into a call graph, matched against `rules\code_rules.json` and stored
 as `game_code` evidence rows. The plain sentences on the structure page are made from stored rows when the page is shown

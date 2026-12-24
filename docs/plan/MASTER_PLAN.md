@@ -179,7 +179,7 @@ This plan makes the spec concrete. It does not relax the spec. Where the two dis
   - It ships in the package as `collectors\PresentMon\`.
   - At runtime Ludoris verifies the binary's SHA-256 against the lock before running it.
 - **Ghidra (optional deep analysis):**
-  - Discovered at a user-provided path or `GHIDRA_INSTALL_DIR`. Never bundled and never installed by Ludoris.
+  - Ships inside the ZIP with a JDK since 2026-12-24 (D-10). A folder the player chooses still wins over the shipped one.
   - Ludoris ships only its own GhidraScript, `tools\ghidra\LudorisExport.java`.
 
 ### 3.3 Spec deviations: proposed, need user sign-off, also recorded in the status file
@@ -194,6 +194,7 @@ This plan makes the spec concrete. It does not relax the spec. Where the two dis
 | D-6 | Frame-generation classification is reported as **unavailable** with PresentMon 2.6.1. Its frame-type tracking is avoided because of open bug #758, and it has no NVIDIA DLSS-FG frame-type value. When FG is on or unknown, app-domain metrics are labeled "may include generated presents (unclassified)", and that label is part of the comparison key. The classification code path stays implemented and tested with labeled replay fixtures, ready for a fixed PresentMon release. | The renderer cannot produce DLSS-generated frames, and the pinned collector cannot label them reliably. |
 | D-7 | **User decision 2026-12-23:** an optional in-game readout (frame rate, frame time, recording time) in a corner of the game while recording. Off by default. A separate topmost, click-through, never-focused window; nothing is injected. Recordings store that it was on, and comparisons treat it as a difference in how the run was recorded. | The user asked for an overlay with minimal information. Replaces the spec's "no overlays" for players who turn it on. |
 | D-9 | **User decision 2026-12-23:** while "Watch for game launches" is on, a full-screen program that is not in the library is offered to the player, who decides whether it is added. It can be turned off on its own. **Running programs** on "Add a game" lists programs that have a window, when asked. | The user asked for Ludoris to find a game's path when it launches. Widens watching from library games to the program filling the screen; nothing is added or kept without the player's choice. |
+| D-10 | **User decision 2026-12-24:** Ghidra 12.2 and Eclipse Temurin JDK 25 ship in the portable ZIP, with files Ludoris does not use left out and the rest unchanged. Nothing is downloaded or installed at runtime. | The user asked for deeper analysis to work with nothing to set up. Replaces "never bundled" (§3.2, §3.4) and the spec's "if installed". |
 | D-8 | **User decision 2026-12-23 (planned, `GAME_ANALYSIS_PLAN.md`):** a trimmed copy of REA ships with Ludoris, which runs two of its file-reading commands to name a Unity or .NET game's functions. REA's agent workflow, MCP server and every tool that attaches to a program stay out. | The user asked for REA to be included. Replaces the spec's "do not integrate REA" for these two commands only. |
 
 ### 3.4 Pins from upstream research (checked 2026-12-21; verify locally)
@@ -210,7 +211,7 @@ The research checked primary sources: GitHub release APIs, tagged source code, a
 | `gtest` | 1.18.0 (tests only) | BSD-3-Clause | |
 | `vincentlaucsb-csv-parser` | 5.3.0 (pulls in `mio` and `vincentlaucsb-classify-scalar`) | MIT, plus the dependencies' licenses | |
 | Qt (U1) | **6.12.x LTS** (6.12.1 at research time), via vcpkg `qtbase` and `qtsvg` | LGPLv3 | U1 configure. Fallback: aqtinstall `msvc2022_64` 6.12.1. That build is ABI compatible with MSVC 14.50 under Microsoft's v14x rules, provided the final link uses 14.50 and nobody uses `/GL`. Qt publishes no msvc2026 package. |
-| Ghidra (optional, user-installed) | Supported range **12.1.x–12.2.x**. 12.2 needs **JDK 25**; 12.1.x needs JDK 21. Not bundled. | Apache-2.0 | Only if the user installs it (§2.2) |
+| Ghidra | Ships **12.2** (D-10); a player's own **12.1.x–12.2.x** also works. 12.2 needs **JDK 25**; 12.1.x needs JDK 21. | Apache-2.0 | `deep_real` tests |
 
 **Toolset:** vcpkg has been seen picking MSVC 14.44 instead of 14.50 when VS 2026 is installed (vcpkg issue #47302). Use the overlay triplet `triplets\x64-windows-v145.cmake`, which sets `VCPKG_PLATFORM_TOOLSET v145` and links dynamically. Verify the toolset in the vcpkg build logs.
 

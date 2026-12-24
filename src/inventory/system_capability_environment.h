@@ -13,7 +13,7 @@ struct EnvironmentConfig {
     // presentmon.lock.json. Empty: search <exe dir>\collectors\PresentMon, then walk up from the executable looking
     // for third_party\presentmon (repository checkout).
     std::filesystem::path presentMonLockPath;
-    // Ghidra install folder (the one holding support\analyzeHeadless.bat). Empty: GHIDRA_INSTALL_DIR.
+    // Ghidra install folder (the one holding support\analyzeHeadless.bat). Empty: GHIDRA_INSTALL_DIR, else the shipped one.
     std::filesystem::path ghidraPath;
 };
 

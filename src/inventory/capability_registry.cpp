@@ -67,8 +67,8 @@ constexpr std::array kCatalog = {
                    "CPU sampling with stacks needs the 'Profile system performance' privilege (SeSystemProfilePrivilege) in the process token.",
                    "Only needed for the optional detailed trace. An administrator can grant the privilege through local security policy; Ludoris never grants it itself."},
     CapabilityText{"deep.ghidra", "Deep executable analysis (Ghidra)",
-                   "Optional deep analysis of a game executable uses a Ghidra installation you provide. Ludoris only checks that the headless launcher exists and never runs it during probing.",
-                   "Optional. Install Ghidra yourself, then set the GHIDRA_INSTALL_DIR environment variable or choose its folder in the Ludoris settings."},
+                   "Optional deep analysis of a game executable uses Ghidra: the copy that comes with Ludoris, or one you choose. Ludoris only checks that the headless launcher exists and never runs it during probing.",
+                   "Extract Ludoris again so the collectors folder contains Ghidra, or choose your own Ghidra folder in the Ludoris settings."},
 };
 }  // namespace
 

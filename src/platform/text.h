@@ -13,4 +13,8 @@ std::wstring fromUtf8(std::string_view utf8);
 std::string pathToUtf8(const std::filesystem::path& p);
 std::filesystem::path pathFromUtf8(std::string_view utf8);
 
+// Whether every character exists in this PC's Windows code page. Programs that take their command line as narrow text
+// (Java's launcher does) lose the others.
+bool fitsAnsiCodePage(std::wstring_view wide);
+
 }  // namespace ludoris

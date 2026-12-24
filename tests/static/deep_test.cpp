@@ -1,5 +1,6 @@
 #include "../../src/inspection/deep_export.h"
 #include "../../src/inspection/ghidra_adapter.h"
+#include "../../src/platform/text.h"
 #include "../support/temp_dir.h"
 
 #include <gtest/gtest.h>
@@ -112,6 +113,18 @@ TEST(DeepDiscoveryTest, CapabilityReportsWhyItIsUnavailable) {
     auto r = a.analyze(dir.path() / "x.exe", kSha, {});
     ASSERT_FALSE(r.ok());
     EXPECT_EQ(r.error().code, ErrorCode::Unsupported);
+}
+
+TEST(DeepDiscoveryTest, FoldersJavaCannotNameAreRefusedWithThatReason) {
+    TempDir dir("cap-names");
+    const fs::path odd = dir.path() / L"tools \u6e2c";
+    if (fitsAnsiCodePage(odd.wstring())) GTEST_SKIP() << "this PC's code page has the character";
+    const auto ghidra = discoverGhidra(fakeGhidra(odd / "ghidra", "12.2"));
+    ASSERT_FALSE(ghidra.ok());
+    EXPECT_NE(ghidra.error().userMessage.find("Java cannot run from a folder"), std::string::npos) << ghidra.error().userMessage;
+    const auto jdk = describeJdk(fakeJdk(odd / "jdk", "25.0.5"));
+    ASSERT_FALSE(jdk.ok());
+    EXPECT_NE(jdk.error().userMessage.find("Java cannot run from a folder"), std::string::npos) << jdk.error().userMessage;
 }
 
 TEST(DeepExportTest, WatchListIsConsistent) {

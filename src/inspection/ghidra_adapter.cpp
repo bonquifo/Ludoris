@@ -59,6 +59,11 @@ bool parseMajorMinor(const std::string& text, int& major, int& minor) {
     return true;
 }
 
+// Java cannot start, or load Ghidra, from such a folder (it takes its own location as narrow text).
+constexpr const char* kFolderJavaCannotName =
+    "Java cannot run from a folder whose name has characters outside this PC's Windows language. Move it (or Ludoris, for "
+    "the copies that come with it) to a folder with plain letters.";
+
 int leadingMajor(const std::string& version) {
     int a = 0, b = 0;
     if (!parseMajorMinor(version, a, b)) return 0;
@@ -117,6 +122,22 @@ fs::path envPath(const wchar_t* name) {
     return fs::path(std::wstring(buf, n));
 }
 
+// <appDir>\collectors\<shipped>, else external\<source> above appDir; recognized by the lock file copied into both.
+fs::path findShipped(const fs::path& appDir, const wchar_t* shipped, const wchar_t* source) {
+    if (appDir.empty()) return {};
+    std::error_code ec;
+    const auto has = [&ec](const fs::path& folder) { return fs::is_regular_file(folder / L"ghidra.lock.json", ec); };
+    if (const fs::path folder = appDir / L"collectors" / shipped; has(folder)) return folder;
+    fs::path dir = appDir;
+    for (int i = 0; i < 8 && !dir.empty(); ++i) {
+        if (const fs::path folder = dir / L"external" / source; has(folder)) return folder;
+        const fs::path parent = dir.parent_path();
+        if (parent == dir) break;
+        dir = parent;
+    }
+    return {};
+}
+
 std::wstring buildEnvironment(const std::map<std::wstring, std::wstring>& overrides) {
     std::map<std::wstring, std::wstring> env;   // case-insensitive keys are not needed: we replace by exact upper-cased name
     LPWCH block = GetEnvironmentStringsW();
@@ -155,6 +176,7 @@ Result<GhidraInstall> discoverGhidra(const fs::path& home) {
     if (!fs::is_regular_file(g.analyzeHeadless, ec))
         return unavailable("That folder is not a Ghidra installation (support\\analyzeHeadless.bat is missing).", pathToUtf8(home),
                            "Choose the folder that contains the 'support' and 'Ghidra' folders.");
+    if (!fitsAnsiCodePage(home.wstring())) return unavailable(kFolderJavaCannotName, pathToUtf8(home));
     const auto props = readProperties(home / L"Ghidra" / L"application.properties");
     const auto v = props.find("application.version");
     if (v == props.end()) return unavailable("The Ghidra version could not be read.", "Ghidra\\application.properties has no application.version");
@@ -169,10 +191,13 @@ Result<GhidraInstall> discoverGhidra(const fs::path& home) {
     return g;
 }
 
-std::optional<fs::path> configuredGhidraHome(const std::optional<fs::path>& explicitPath) {
+fs::path shippedGhidra(const fs::path& appDir) { return findShipped(appDir, L"Ghidra", L"ghidra"); }
+fs::path shippedJdk(const fs::path& appDir) { return findShipped(appDir, L"Java", L"jdk"); }
+
+std::optional<fs::path> configuredGhidraHome(const std::optional<fs::path>& explicitPath, const fs::path& appDir) {
     if (explicitPath && !explicitPath->empty()) return explicitPath;
-    const fs::path env = envPath(L"GHIDRA_INSTALL_DIR");
-    if (!env.empty()) return env;
+    if (const fs::path env = envPath(L"GHIDRA_INSTALL_DIR"); !env.empty()) return env;
+    if (const fs::path shipped = shippedGhidra(appDir); !shipped.empty()) return shipped;
     return std::nullopt;
 }
 
@@ -181,6 +206,7 @@ Result<JdkInfo> describeJdk(const fs::path& home) {
     if (!fs::is_regular_file(home / L"bin" / L"javac.exe", ec))
         return unavailable("That folder is not a JDK (bin\\javac.exe is missing).", pathToUtf8(home),
                            "Choose the folder of a Java Development Kit, not a Java runtime.");
+    if (!fitsAnsiCodePage(home.wstring())) return unavailable(kFolderJavaCannotName, pathToUtf8(home));
     const auto rel = readProperties(home / L"release");
     const auto it = rel.find("JAVA_VERSION");
     if (it == rel.end()) return unavailable("The JDK\'s version could not be read.", "the 'release' file has no JAVA_VERSION");
@@ -230,8 +256,9 @@ Result<JdkInfo> chooseJdkFolder(const fs::path& chosen, int requiredJavaMajor) {
     });
 }
 
-GhidraOptions ghidraOptionsFromPreferences(storage::Store& store) {
+GhidraOptions ghidraOptionsFromPreferences(storage::Store& store, const fs::path& appDir) {
     GhidraOptions options;
+    options.appDirectory = appDir;
     storage::PreferenceService preferences(store);
     const auto folder = [&preferences](const char* key) -> std::optional<fs::path> {
         const auto entry = preferences.get(key);
@@ -243,9 +270,10 @@ GhidraOptions ghidraOptionsFromPreferences(storage::Store& store) {
     return options;
 }
 
-Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::path>& override) {
+Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::path>& override, const fs::path& appDir) {
     std::vector<std::pair<fs::path, std::string>> candidates;
     if (override) candidates.push_back({*override, "configured Java folder"});
+    if (auto shipped = shippedJdk(appDir); !shipped.empty()) candidates.push_back({shipped, "the Java that comes with Ludoris"});
     if (auto j = envPath(L"JAVA_HOME"); !j.empty()) candidates.push_back({j, "JAVA_HOME"});
     {
         wchar_t buf[MAX_PATH];
@@ -272,11 +300,11 @@ Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::
         return jdk;
     }
     return unavailable("Deep analysis needs a JDK " + std::to_string(ghidra.requiredJavaMajor) + " or newer for Ghidra " + ghidra.version + ".", lastProblem,
-                       "Install a JDK and choose its folder under Preferences; Ludoris never installs one.");
+                       "Choose a Java Development Kit folder under Preferences, or extract Ludoris again to restore the one it comes with.");
 }
 
 MetricStatus GhidraAnalyzer::capabilityStatus(const std::filesystem::path&, std::string& reason) const {
-    const auto home = configuredGhidraHome(options_.ghidraHome);
+    const auto home = configuredGhidraHome(options_.ghidraHome, options_.appDirectory);
     if (!home) {
         reason = "no Ghidra folder is chosen";
         return MetricStatus::Unsupported;
@@ -286,7 +314,7 @@ MetricStatus GhidraAnalyzer::capabilityStatus(const std::filesystem::path&, std:
         reason = g.error().userMessage;
         return MetricStatus::Unsupported;
     }
-    auto j = resolveJdk(g.value(), options_.javaHome);
+    auto j = resolveJdk(g.value(), options_.javaHome, options_.appDirectory);
     if (!j) {
         reason = j.error().userMessage + " (" + j.error().technicalDetail + ")";
         return MetricStatus::Unsupported;
@@ -296,10 +324,10 @@ MetricStatus GhidraAnalyzer::capabilityStatus(const std::filesystem::path&, std:
 }
 
 Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const std::string& sha256, std::stop_token stop) {
-    const auto home = configuredGhidraHome(options_.ghidraHome);
+    const auto home = configuredGhidraHome(options_.ghidraHome, options_.appDirectory);
     if (!home) return unavailable("Deep analysis is not available because no Ghidra folder is configured.", "GHIDRA_INSTALL_DIR is not set", "Choose the Ghidra folder under Preferences.");
     LUDORIS_TRY(install, discoverGhidra(*home));
-    LUDORIS_TRY(jdk, resolveJdk(install.value(), options_.javaHome));
+    LUDORIS_TRY(jdk, resolveJdk(install.value(), options_.javaHome, options_.appDirectory));
 
     // ---- private working directory (created here, deleted afterwards) ----
     // Ghidra rejects project paths with an element that starts with '.', so a data folder such as "C:\\x\\.data" cannot
@@ -319,7 +347,8 @@ Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const st
             logWarn("inspection", "could not remove the temporary analysis folder");
         }
     } cleanup;
-    if (!dotElement) {
+    // Every path on Java's command line must survive as narrow text, the work folder's included.
+    if (!dotElement && fitsAnsiCodePage(work.wstring())) {
         LUDORIS_TRY(workOwned, root_.resolve(work));
         LUDORIS_CHECK(root_.ensureDirectory(workOwned.value()));
         cleanup.remove = [this, owned = workOwned.value()] { return static_cast<bool>(root_.removeTree(owned)); };
@@ -330,6 +359,8 @@ Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const st
         work = fs::path(std::wstring(tmp, tn)) / pathFromUtf8("ludoris-" + workName);
         for (const auto& part : work.relative_path())
             if (!part.empty() && part.native()[0] == L'.') return unavailable("Deep analysis cannot run because the temporary folder path contains an element starting with '.'.");
+        if (!fitsAnsiCodePage(work.wstring()))
+            return unavailable("Deep analysis cannot run because the data and temporary folder names have characters Java cannot read.");
         std::error_code mk;
         fs::create_directories(work, mk);
         if (mk) return makeError(ErrorCode::IoError, Subsystem::Inspection, "The temporary analysis folder could not be created.", mk.message());
@@ -344,6 +375,19 @@ Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const st
         std::error_code ec;
         fs::create_directories(work / sub, ec);
         if (ec) return makeError(ErrorCode::IoError, Subsystem::Inspection, "The temporary analysis folder could not be created.", ec.message());
+    }
+    // A program in a folder Java cannot name is analyzed as a copy in the work folder, with its symbol file if one is beside it.
+    fs::path input = executable;
+    if (!fitsAnsiCodePage(executable.wstring())) {
+        std::error_code ec;
+        fs::create_directories(work / L"input", ec);
+        const std::wstring name = executable.filename().wstring();
+        input = work / L"input" / (fitsAnsiCodePage(name) ? name : L"program" + executable.extension().wstring());
+        if (!ec) fs::copy_file(executable, input, ec);
+        if (ec) return makeError(ErrorCode::IoError, Subsystem::Inspection, "The program could not be copied for analysis.", ec.message());
+        const fs::path symbols = fs::path(executable).replace_extension(L".pdb");
+        std::error_code ignored;
+        if (fs::is_regular_file(symbols, ignored)) fs::copy_file(symbols, work / L"input" / symbols.filename(), ignored);
     }
     const fs::path watchFile = work / L"watch.txt";
     const fs::path outFile = work / L"export.json";
@@ -366,7 +410,7 @@ Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const st
     // ---- command line: java.exe is started directly (Ghidra's .bat launcher would save its JDK choice under %APPDATA%) ----
     const fs::path javaExe = jdk.value().home / L"bin" / L"java.exe";
     std::vector<std::wstring> args = {L"-XX:ParallelGCThreads=2", L"-XX:CICompilerCount=2", L"-Xmx2G"};
-    if (const fs::path profile = envPath(L"USERPROFILE"); !profile.empty()) args.push_back(L"-Duser.home=" + profile.wstring());
+    if (const fs::path profile = envPath(L"USERPROFILE"); !profile.empty() && fitsAnsiCodePage(profile.wstring())) args.push_back(L"-Duser.home=" + profile.wstring());
     for (auto& a : launchVmArgs(install.value().home / L"support" / L"launch.properties")) args.push_back(std::move(a));
     args.push_back(L"-Dapplication.settingsdir=" + (work / L"settings").wstring());
     args.push_back(L"-Dapplication.cachedir=" + (work / L"cache").wstring());
@@ -375,7 +419,7 @@ Result<DeepOutcome> GhidraAnalyzer::analyze(const fs::path& executable, const st
     args.push_back((install.value().home / L"Ghidra" / L"Framework" / L"Utility" / L"lib" / L"Utility.jar").wstring());
     for (const wchar_t* a : {L"ghidra.Ghidra", L"ghidra.app.util.headless.AnalyzeHeadless"}) args.push_back(a);
     for (const std::wstring& a : std::vector<std::wstring>{
-             (work / L"proj").wstring(), L"ludoris", L"-import", executable.wstring(), L"-scriptPath", (work / L"scripts").wstring(), L"-preScript",
+             (work / L"proj").wstring(), L"ludoris", L"-import", input.wstring(), L"-scriptPath", (work / L"scripts").wstring(), L"-preScript",
              L"LudorisPre.java", L"-postScript", L"LudorisExport.java", watchFile.wstring(), outFile.wstring(), std::to_wstring(options_.maxFunctionsPerApi),
              L"-deleteProject", L"-analysisTimeoutPerFile", std::to_wstring(options_.analysisTimeoutPerFileSeconds), L"-max-cpu",
              std::to_wstring(std::max(1, options_.maxCpu)), L"-log", appLog.wstring(), L"-scriptlog", scriptLog.wstring()})

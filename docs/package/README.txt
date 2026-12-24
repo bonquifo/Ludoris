@@ -25,6 +25,8 @@ game while recording. It does not appear over exclusive fullscreen.
 "Deeper analysis" on a game's profile reads the game's code files while the game is closed. For Unity and .NET games
 it uses REA (collectors\REA, with Node.js). REA is a tool made for AI agents; Ludoris uses only its two file readers,
 with no agent, no AI model and no network.
+Other games are read with Ghidra on Java (collectors\Ghidra and collectors\Java), which come with Ludoris. Ghidra leaves
+empty ".lock" files in its own folder; that is normal.
 
 The package is not code-signed, so Windows SmartScreen may warn when you first run it.
 

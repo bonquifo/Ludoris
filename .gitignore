@@ -15,6 +15,11 @@ CMakeUserPresets.json
 /external/rea-full/
 /external/rea-download/
 
+# Ghidra and the JDK fetched by tools/bootstrap-ghidra.ps1
+/external/ghidra/
+/external/jdk/
+/external/ghidra-download/
+
 # Local dev/test data stores (never commit session databases or traces)
 /.data/
 *.sqlite

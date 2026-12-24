@@ -300,7 +300,7 @@ ludoris-cli inspect [OPTIONS]
 ```
 
 With `--deep`, Unity and .NET games have their own code read by the shipped copy of REA; other programs are read with
-Ghidra (`GHIDRA_INSTALL_DIR` and `JAVA_HOME`, or the folders saved in Preferences). It refuses while the game is running.
+Ghidra: the folder saved in Preferences, else `GHIDRA_INSTALL_DIR`, else the copy that comes with Ludoris; Java likewise: saved, else included, else `JAVA_HOME`. It refuses while the game is running.
 Game code results are evidence rows with `source` = `game_code`; `peField` says how the call is reached (`per_frame`,
 `per_frame_named` or `call`) and `observed` holds the chain of calls. `data.inspection.facts.deep` says what was read.
 

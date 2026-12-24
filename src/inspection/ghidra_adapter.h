@@ -1,6 +1,6 @@
 #pragma once
-// Optional deep analysis through the user's own Ghidra installation (headless, offline, in a private temporary project).
-// Ludoris never installs Ghidra or a JDK; it only discovers them. See docs/validation/B2.md for the isolation checks.
+// Optional deep analysis through Ghidra (headless, offline, in a private temporary project): the copy that comes with
+// Ludoris, or one the player chooses. Nothing is downloaded or installed. See docs/validation/B2.md for the isolation checks.
 #include "deep_export.h"
 #include "inspection_service.h"
 
@@ -31,15 +31,23 @@ Result<JdkInfo> describeJdk(const std::filesystem::path& home);
 // unpack into a nested folder). `requiredJavaMajor` 0 accepts any JDK.
 Result<GhidraInstall> chooseGhidraFolder(const std::filesystem::path& chosen);
 Result<JdkInfo> chooseJdkFolder(const std::filesystem::path& chosen, int requiredJavaMajor);
-// Order: explicit override, JAVA_HOME, java.exe on PATH, Ghidra's launch.properties (JAVA_HOME_OVERRIDE). Must be a JDK
-// (javac present, Ghidra compiles its scripts) whose major version satisfies the install.
-Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<std::filesystem::path>& javaHomeOverride);
-// Locates a Ghidra folder: explicit path, else the GHIDRA_INSTALL_DIR environment variable.
-std::optional<std::filesystem::path> configuredGhidraHome(const std::optional<std::filesystem::path>& explicitPath);
+// The Ghidra and the JDK that come with Ludoris: <appDir>\collectors\Ghidra and \Java, else (in a source checkout)
+// external\ghidra and external\jdk above appDir. Empty when they are not there, or appDir is empty.
+std::filesystem::path shippedGhidra(const std::filesystem::path& appDir);
+std::filesystem::path shippedJdk(const std::filesystem::path& appDir);
+// Order: explicit override, the shipped JDK, JAVA_HOME, java.exe on PATH, Ghidra's launch.properties
+// (JAVA_HOME_OVERRIDE). Must be a JDK (javac present, Ghidra compiles its scripts) whose major version satisfies the
+// install. The shipped one comes before the PC's own so that another installed Java cannot get in the way.
+Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<std::filesystem::path>& javaHomeOverride,
+                           const std::filesystem::path& appDir = {});
+// Locates a Ghidra folder: explicit path, else the GHIDRA_INSTALL_DIR environment variable, else the shipped one.
+std::optional<std::filesystem::path> configuredGhidraHome(const std::optional<std::filesystem::path>& explicitPath,
+                                                          const std::filesystem::path& appDir = {});
 
 struct GhidraOptions {
     std::optional<std::filesystem::path> ghidraHome;
     std::optional<std::filesystem::path> javaHome;
+    std::filesystem::path appDirectory;   // where to look for the shipped copies; empty = do not
     std::chrono::seconds timeout{15 * 60};
     int analysisTimeoutPerFileSeconds = 600;
     int maxCpu = 4;
@@ -47,7 +55,7 @@ struct GhidraOptions {
 };
 
 // The options with the folders saved in Preferences (deep.ghidra_path, deep.java_path).
-GhidraOptions ghidraOptionsFromPreferences(storage::Store& store);
+GhidraOptions ghidraOptionsFromPreferences(storage::Store& store, const std::filesystem::path& appDir = {});
 
 class GhidraAnalyzer final : public IDeepAnalyzer {
 public:

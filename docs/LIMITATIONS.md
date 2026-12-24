@@ -31,7 +31,12 @@ What this version cannot do, or has not been shown to do.
   minutes.
 - The reader is REA on Node.js. It is started with file-access limits, but Node.js cannot limit network access; Ludoris
   runs only REA's two local file commands.
-- `ludoris-cli doctor` reports Ghidra from the `GHIDRA_INSTALL_DIR` variable only, not from the folder chosen in
+- The included Ghidra is stopped after 15 minutes, which a large game can exceed. Its databases that name Microsoft
+  runtime functions built into a program are left out: the counts are the same, those functions are just unnamed.
+- Java cannot run from a folder whose name has characters outside the Windows code page (for example Chinese characters on
+  an English Windows). Ludoris kept in such a folder says so instead of analyzing native games; move it. Games in such
+  folders are analyzed from a temporary copy.
+- `ludoris-cli doctor` reports Ghidra from the `GHIDRA_INSTALL_DIR` variable or the included copy, not from a folder chosen in
   Preferences.
 
 ## By design or by platform

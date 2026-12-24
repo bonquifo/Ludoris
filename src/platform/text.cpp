@@ -25,4 +25,11 @@ std::wstring fromUtf8(std::string_view utf8) {
 std::string pathToUtf8(const std::filesystem::path& p) { return toUtf8(p.native()); }
 std::filesystem::path pathFromUtf8(std::string_view utf8) { return std::filesystem::path(fromUtf8(utf8)); }
 
+bool fitsAnsiCodePage(std::wstring_view wide) {
+    if (wide.empty() || GetACP() == CP_UTF8) return true;
+    BOOL lost = FALSE;
+    const int size = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, &lost);
+    return size > 0 && !lost;
+}
+
 }  // namespace ludoris

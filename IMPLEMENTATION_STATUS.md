@@ -179,6 +179,18 @@ Living record. Updated after every work package with commands run and actual res
   picking a windowed renderer from **Running programs**. Rendered at the minimum window size.
 - Not checked: the Windows notification itself and clicking it, the tray panel buttons, a real game.
 
+## Ghidra and Java in the download (2026-12-24, D-10)
+The user asked for deeper analysis to need no setup. The portable ZIP now carries Ghidra 12.2 and Temurin JDK 25.0.5,
+trimmed by leaving files out (`third_party\ghidra`, `tools\bootstrap-ghidra.ps1`). Measurements:
+docs/validation/bundled-tools.md.
+- A folder chosen in Preferences wins; the shipped Java comes before `JAVA_HOME` and `PATH`.
+- Trimmed against full: identical results on four self-built programs; 10 runtime functions unnamed in a `/MT` one.
+- Found while checking it, both fixed: Java cannot run from a folder whose name lacks a code-page character (now said
+  plainly), and a game in such a folder could not be analyzed, with a user's own Ghidra too (now a temporary copy).
+- `-Suite fast`: 870 tests, 0 failures in `x64-debug`, `x64-release`, `x64-asan`. `deep_real` 8/8 (debug).
+  `package.ps1` OK: 228.1 MB, 2769 files. `smoke.ps1` passed. The real suite was not rerun.
+- Publishing the ZIP means offering the two source archives `package.ps1` puts beside it (JDK and JavaHelp).
+
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.
 

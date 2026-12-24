@@ -16,7 +16,7 @@ std::unique_ptr<inspection::IDeepAnalyzer> makeDeepAnalyzer(storage::Store& stor
     options.isRunning = [](const std::filesystem::path& executable) {
         return capture::programIsRunning(executable, *capture::makeSystemProcessApi());
     };
-    auto native = std::make_unique<inspection::GhidraAnalyzer>(store.root(), inspection::ghidraOptionsFromPreferences(store));
+    auto native = std::make_unique<inspection::GhidraAnalyzer>(store.root(), inspection::ghidraOptionsFromPreferences(store, executableDirectory()));
     return std::make_unique<inspection::gamecode::GameCodeAnalyzer>(store.root(), std::move(options), std::move(native));
 }
 

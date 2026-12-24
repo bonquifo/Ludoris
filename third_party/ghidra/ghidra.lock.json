@@ -1,0 +1,33 @@
+{
+  "name": "Ghidra with Eclipse Temurin JDK",
+  "ghidra": {
+    "version": "12.2",
+    "asset": "ghidra_12.2_PUBLIC_20261016.zip",
+    "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+    "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+    "sha256Source": "GitHub release asset digest and release notes",
+    "top": "ghidra_12.2_PUBLIC/",
+    "license": "Apache-2.0 and third-party notices (LICENSE, NOTICE, licenses\\)",
+    "helpSource": {
+      "asset": "javahelp-2.0.05-sources.jar",
+      "url": "https://repo1.maven.org/maven2/javax/help/javahelp/2.0.05/javahelp-2.0.05-sources.jar",
+      "sha256": "a6c4fd6d86d2002609c5d1753378304255f2bbcf0c5055efd5025b4ead3184f9",
+      "note": "JavaHelp (GPL-2.0 with Classpath Exception), which Ghidra needs to start"
+    }
+  },
+  "jdk": {
+    "name": "Eclipse Temurin JDK",
+    "version": "25.0.5",
+    "asset": "OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+    "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+    "sha256": "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b",
+    "sha256Source": "GitHub release asset digest, matching the Adoptium API",
+    "top": "jdk-25.0.5.1+2/",
+    "license": "GPL-2.0 with Classpath Exception (legal\\, NOTICE)",
+    "source": {
+      "asset": "OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz",
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz",
+      "sha256": "3fb4af3a690f6c0f47462f3f813a8f09dc4a237f0c6ab462a764f15bc15313a7"
+    }
+  }
+}

@@ -26,7 +26,10 @@ $problems = @()
 
 foreach ($required in 'ludoris.exe', 'ludoris-cli.exe', 'platforms\qwindows.dll', 'imageformats\qjpeg.dll', 'vcruntime140.dll',
                       'collectors\PresentMon\presentmon.lock.json', 'collectors\REA\node.exe', 'collectors\REA\NODE_LICENSE.txt',
-                      'collectors\REA\rea.lock.json', 'collectors\REA\package\scripts\rea.mjs', 'docs\user-guide.md', 'docs\THIRD_PARTY_NOTICES.txt', 'README.txt') {
+                      'collectors\REA\rea.lock.json', 'collectors\REA\package\scripts\rea.mjs', 'collectors\Ghidra\ghidra.lock.json',
+                      'collectors\Ghidra\support\analyzeHeadless.bat', 'collectors\Ghidra\LICENSE', 'collectors\Java\ghidra.lock.json',
+                      'collectors\Java\bin\java.exe', 'collectors\Java\bin\javac.exe', 'collectors\Java\NOTICE',
+                      'docs\user-guide.md', 'docs\THIRD_PARTY_NOTICES.txt', 'README.txt') {
     if (-not (Test-Path (Join-Path $package $required))) { $problems += "missing $required" }
 }
 foreach ($f in $files | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -match '^(gtest|gmock)' -or $_.Name -match 'test-renderer|_tests\.exe$' }) {
@@ -50,6 +53,22 @@ foreach ($line in Get-Content (Join-Path $root 'third_party\rea\files.txt')) {
 }
 foreach ($f in $files | Where-Object { $_.FullName.StartsWith("$reaHome\package\", [StringComparison]::OrdinalIgnoreCase) }) {
     if (-not $listed.ContainsKey($f.FullName.ToLowerInvariant())) { $problems += "unlisted file in REA: $($f.Name)" }
+}
+
+# Ghidra and the JDK: exactly the listed files, unchanged.
+$listed = @{}
+foreach ($line in Get-Content (Join-Path $root 'third_party\ghidra\files.txt')) {
+    if (-not $line -or $line.StartsWith('#')) { continue }
+    $hash, $relative = $line -split '  ', 2
+    $part, $rest = $relative -split '/', 2
+    $folder = if ($part -eq 'jdk') { 'Java' } else { 'Ghidra' }
+    $path = Join-Path (Join-Path $package "collectors\$folder") $rest.Replace('/', '\')
+    $listed[$path.ToLowerInvariant()] = $true
+    if (-not (Test-Path -LiteralPath $path)) { $problems += "missing file $relative" }
+    elseif ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { $problems += "changed file $relative" }
+}
+foreach ($f in $files | Where-Object { $_.FullName -match '\\collectors\\(Ghidra|Java)\\' -and $_.Name -ne 'ghidra.lock.json' }) {
+    if (-not $listed.ContainsKey($f.FullName.ToLowerInvariant())) { $problems += "unlisted file: $($f.FullName.Substring($package.Length + 1))" }
 }
 
 # Every imported DLL must be in the package or part of Windows. The Visual C++ runtime does not count as part of Windows.
@@ -84,6 +103,8 @@ foreach ($f in $files) {
 
 Remove-Item -Recurse -Force $check
 if ($problems.Count) { $problems | ForEach-Object { Write-Host "  $_" }; throw "package check failed ($($problems.Count) problems)" }
+# Whoever publishes the ZIP has to offer these beside it (GPL parts of the JDK and Ghidra).
+& (Join-Path $PSScriptRoot 'bootstrap-ghidra.ps1') -SourcesTo $out
 $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$($zip.FullName).sha256", "$hash  $($zip.Name)`n")
 Write-Host ("package OK: out\package\{0} ({1:N1} MB, {2} files)" -f $zip.Name, ($zip.Length / 1MB), $files.Count)

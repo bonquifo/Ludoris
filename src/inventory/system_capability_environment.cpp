@@ -188,8 +188,20 @@ ProbeOutcome SystemCapabilityEnvironment::probeGhidra() {
         }
     }
     if (root.empty()) {
+        // The copy that comes with Ludoris; in a source checkout, external\ghidra above the program.
+        fs::path dir = executableDirectory();
+        if (!dir.empty() && fileExists(dir / "collectors" / "Ghidra" / "ghidra.lock.json")) root = dir / "collectors" / "Ghidra";
+        for (int i = 0; root.empty() && i < 8 && !dir.empty(); ++i) {
+            if (fileExists(dir / "external" / "ghidra" / "ghidra.lock.json")) root = dir / "external" / "ghidra";
+            const fs::path parent = dir.parent_path();
+            if (parent == dir) break;
+            dir = parent;
+        }
+        if (!root.empty()) origin = "the copy that comes with Ludoris";
+    }
+    if (root.empty()) {
         out.status = MetricStatus::Unsupported;
-        out.reason = "no Ghidra location is configured (GHIDRA_INSTALL_DIR is not set and no path was chosen)";
+        out.reason = "no Ghidra was found (none came with this copy, GHIDRA_INSTALL_DIR is not set and no path was chosen)";
         return out;
     }
     const fs::path launcher = root / "support" / "analyzeHeadless.bat";

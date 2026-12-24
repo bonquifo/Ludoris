@@ -32,7 +32,7 @@ first that the game's rules allow third-party windows on top, especially with an
 
 ## Deeper analysis
 With the game closed, try **Deeper analysis…** on one Unity Mono game, one Unity IL2CPP game and one Unreal game (the
-last needs Ghidra, and takes much longer). Check the game's licence terms first if that matters to you. Note:
+last uses the included Ghidra and takes much longer; a large game may run past the 15-minute limit). Check the game's licence terms first if that matters to you. Note:
 
 - the engine and its version, if you know them;
 - what was found, the coverage line under "Structure and evidence", and how long it took;

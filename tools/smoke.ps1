@@ -1,7 +1,7 @@
 # R1 smoke test of the portable ZIP, run from a fresh temporary folder (its path has spaces and non-English letters) with
 # only Windows on the PATH. The capture uses the self-owned test renderer as the "game"; it needs real capture rights, an
 # NVIDIA GPU and an unlocked desktop. The deeper analysis reads copies of the self-built Unity fixtures, which are never
-# started (tools\build-unity-fixture.ps1).
+# started (tools\build-unity-fixture.ps1). The renderer's own program is read with the packaged Ghidra and Java.
 [CmdletBinding()]
 param(
     [string]$Zip,
@@ -29,17 +29,21 @@ function Get-RealDataState {
     return "{0} items, newest {1:o}" -f $items.Count, ($items | Measure-Object LastWriteTimeUtc -Maximum).Maximum
 }
 
-# Spaces and letters outside English, written as codes so the script's own encoding does not matter.
-$letters = -join [char[]](0x00E9, 0x00FC, 0x00F1, 0x6E2C)
+# Spaces and letters outside English, written as codes so the script's own encoding does not matter. The program folder
+# and the game folder also get a Chinese character, which most Windows code pages lack.
+$letters = -join [char[]](0x00E9, 0x00FC, 0x00F1)
+$cjk = [string][char]0x6E2C
 $work = Join-Path ([IO.Path]::GetTempPath()) ("ludoris smoke $letters " + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force $work, (Join-Path $work 'game') | Out-Null
+$appRoot = Join-Path $work "app $cjk"
+$gameDir = Join-Path $work "game $cjk"
+New-Item -ItemType Directory -Force $work, $gameDir | Out-Null
 $before = Get-RealDataState
 $oldPath = $env:PATH
 $started = @()
 try {
-    Expand-Archive -Path $Zip -DestinationPath (Join-Path $work 'app')
-    $app = (Get-ChildItem (Join-Path $work 'app') -Directory | Select-Object -First 1).FullName
-    $game = Join-Path $work 'game\ludoris-test-renderer.exe'
+    Expand-Archive -Path $Zip -DestinationPath $appRoot
+    $app = (Get-ChildItem $appRoot -Directory | Select-Object -First 1).FullName
+    $game = Join-Path $gameDir 'ludoris-test-renderer.exe'
     Copy-Item $Renderer $game
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     $cli = Join-Path $app 'ludoris-cli.exe'
@@ -88,7 +92,7 @@ try {
 
     # Deeper analysis with the packaged reader: Mono uses one REA command, IL2CPP the other.
     foreach ($kind in 'Mono2x', 'IL2CPP') {
-        $copy = Join-Path $work "game\$kind"
+        $copy = Join-Path $gameDir $kind
         Copy-Item -Recurse (Join-Path $Fixtures $kind) $copy
         $hashes = { (Get-ChildItem $copy -Recurse -File | Sort-Object FullName | Get-FileHash).Hash -join ',' }
         $untouched = & $hashes
@@ -105,6 +109,32 @@ try {
         Assert-That ((& $hashes) -eq $untouched) "$kind fixture files changed"
         Write-Host "  deeper analysis ($kind): $($deep.evidenceRows) rows by $($deep.reader)"
     }
+
+    # A program without readable code files: the packaged Ghidra on the packaged Java, with no other copy to fall back on.
+    $env:GHIDRA_INSTALL_DIR = $null
+    $env:JAVA_HOME = $null
+    # Java cannot run from the folder with the Chinese character, and Ludoris has to say so rather than fail obscurely.
+    $refused = & $cli --data-dir $data inspect --game $gameId --deep --confirm-authorized | ConvertFrom-Json
+    Assert-That ($refused.data.inspection.facts.deep.reason -like '*Java cannot run from a folder*') `
+        "no plain reason: $($refused.data.inspection.facts.deep.reason)"
+    Write-Host '  deeper analysis (native) from a folder Java cannot use: refused with the reason'
+    # From a folder with spaces and accented letters it works, on a game that is still under the Chinese character.
+    $plain = Join-Path $work "app $letters"
+    Rename-Item -LiteralPath $appRoot -NewName (Split-Path $plain -Leaf)
+    $app = (Get-ChildItem $plain -Directory | Select-Object -First 1).FullName
+    $cli = Join-Path $app 'ludoris-cli.exe'
+    # (Any Ghidra leaves empty "<language>.sla.lock" files beside its processor definitions; nothing else may change.)
+    $shippedState = { $i = Get-ChildItem (Join-Path $app 'collectors') -Recurse -File |
+            Where-Object { -not ($_.Name -like '*.sla.lock' -and $_.Length -eq 0) }; "{0} files, {1} bytes, newest {2:o}" -f `
+        $i.Count, ($i | Measure-Object Length -Sum).Sum, ($i | Measure-Object LastWriteTimeUtc -Maximum).Maximum }
+    $asShipped = & $shippedState
+    $inspected = & $cli --data-dir $data inspect --game $gameId --deep --confirm-authorized | ConvertFrom-Json
+    $deep = $inspected.data.inspection.facts.deep
+    Assert-That ($LASTEXITCODE -eq 0 -and $deep.status -eq 'ok') "native analysis: $($deep.status) $($deep.reason)"
+    Assert-That ($deep.ghidraVersion -eq '12.2' -and $deep.javaVersion -like '25.0.5*') "not the shipped tools: $($deep.ghidraVersion) / $($deep.javaVersion)"
+    Assert-That (@($inspected.data.evidence | Where-Object source -eq 'ghidra').Count -gt 0) 'native analysis found nothing'
+    Assert-That ((& $shippedState) -eq $asShipped) 'the analysis wrote into the program folder'
+    Write-Host "  deeper analysis (native): $($deep.evidenceRows) rows by Ghidra $($deep.ghidraVersion), JDK $($deep.javaVersion)"
 
     Assert-That ((Get-RealDataState) -eq $before) "the real data folder changed: was $before, is $(Get-RealDataState)"
     Write-Host "  real data folder untouched ($before)"

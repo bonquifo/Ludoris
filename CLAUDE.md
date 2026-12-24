@@ -18,6 +18,8 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 - **Runtime behavior:**
   - No AI/ML, LLM, network or cloud at runtime.
   - From REA, only the two file-reading commands named in GAME_ANALYSIS_PLAN.md (user decision 2026-12-23).
+  - The portable ZIP includes Ghidra and a JDK (Eclipse Temurin 25) so deeper analysis needs no setup, trimmed by
+    leaving files out, never by changing them (user decision 2026-12-24). Nothing is downloaded at runtime.
   - Monitor only after an explicit arm, or while the player has turned on "Watch for game launches" (off by default;
     user decision 2026-12-23). While watching, Ludoris may ask about a full-screen program that is not in the library, and
     adds it only on the player's yes (user decision 2026-12-23).
@@ -57,7 +59,7 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 ## Commands
 Commands are filled in during B0. Keep this section accurate.
 - Environment: `powershell -File tools\dev-env.ps1`
-- Bootstrap dependencies: `powershell -File tools\bootstrap.ps1`
+- Bootstrap dependencies: `powershell -File tools\bootstrap.ps1` (PresentMon, REA, and Ghidra with its JDK; about 800 MB of downloads)
 - Build: `powershell -File tools\build.ps1 -Preset x64-debug` (also `x64-release`, `x64-asan`)
 - Desktop: `powershell -File tools\build.ps1 -Preset x64-release-desktop` (`x64-desktop-dev` adds the screenshot harness: `ludoris.exe --data-dir <dir> --dev-screenshots <outdir>`; never packaged)
 - Test: `powershell -File tools\test.ps1 -Preset x64-debug -Suite fast|real|all`

@@ -67,7 +67,28 @@ foreach(_line IN LISTS _rea_files)
   install(FILES "${_from}" DESTINATION "collectors/REA/package/${_folder}" COMPONENT ludoris)
 endforeach()
 
-install(FILES "${CMAKE_SOURCE_DIR}/src/inspection/deep/LudorisExport.java" DESTINATION ghidra COMPONENT ludoris)
+# Ghidra and the JDK it runs on, for programs without readable code files: exactly the files listed in
+# third_party\ghidra\files.txt (upstream files, some left out, none changed), each checked against its hash.
+set(_tools_lock "${CMAKE_SOURCE_DIR}/third_party/ghidra/ghidra.lock.json")
+file(STRINGS "${CMAKE_SOURCE_DIR}/third_party/ghidra/files.txt" _tool_files REGEX "^[0-9a-f]+  ")
+foreach(_line IN LISTS _tool_files)
+  string(SUBSTRING "${_line}" 0 64 _sha)
+  string(SUBSTRING "${_line}" 66 -1 _relative)
+  set(_from "${CMAKE_SOURCE_DIR}/external/${_relative}")
+  if(NOT EXISTS "${_from}")
+    message(FATAL_ERROR "File missing: external/${_relative}: run tools\\bootstrap.ps1")
+  endif()
+  file(SHA256 "${_from}" _actual)
+  if(NOT _actual STREQUAL _sha)
+    message(FATAL_ERROR "File changed: external/${_relative}: run tools\\bootstrap.ps1")
+  endif()
+  string(REGEX REPLACE "^ghidra/" "Ghidra/" _placed "${_relative}")
+  string(REGEX REPLACE "^jdk/" "Java/" _placed "${_placed}")
+  get_filename_component(_folder "${_placed}" DIRECTORY)
+  install(FILES "${_from}" DESTINATION "collectors/${_folder}" COMPONENT ludoris)
+endforeach()
+install(FILES "${_tools_lock}" DESTINATION collectors/Ghidra COMPONENT ludoris)
+install(FILES "${_tools_lock}" DESTINATION collectors/Java COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/package/README.txt" DESTINATION . COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/user-guide.md" "${CMAKE_SOURCE_DIR}/docs/LIMITATIONS.md" "${CMAKE_SOURCE_DIR}/docs/cli.md"
               "${CMAKE_SOURCE_DIR}/docs/live-game-testing.md"
@@ -85,6 +106,16 @@ file(WRITE "${_notices}" "Ludoris third-party notices\n\n"
 "  package\\LICENSE; each library keeps its licence in its own folder under package\\node_modules, and\n"
 "  package\\licenses\\npm-runtime-notices.txt holds every library's text, including those whose folder has none.\n"
 "  REA's notices also describe optional components that are not part of this copy.\n\n"
+"Ghidra 12.2 (Apache-2.0, https://github.com/NationalSecurityAgency/ghidra)\n"
+"  collectors\\Ghidra holds Ghidra with parts Ludoris does not use left out; no file is changed. Its licence and notices\n"
+"  are LICENSE, NOTICE and licenses\\ there, and each module's Module.manifest names the licences of the libraries in it.\n"
+"  Its graph library JGraphT is used under the Eclipse Public License 2.0. JavaHelp, which Ghidra needs to start, is\n"
+"  under the GNU General Public License version 2 with the Classpath Exception; its source is javahelp-2.0.05-sources.jar,\n"
+"  offered beside this package.\n\n"
+"Eclipse Temurin JDK 25.0.5 (GNU General Public License version 2 with the Classpath Exception, https://adoptium.net)\n"
+"  collectors\\Java holds the JDK with its module archives, headers and sources left out; no file is changed. Its licences\n"
+"  and notices are NOTICE and legal\\ there. The matching source, OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz, is offered\n"
+"  beside this package and at https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2\n\n"
 "Qt (LGPL version 3)\n"
 "  Ludoris links the Qt libraries dynamically. You may replace the Qt6*.dll files and plugins with your own build.\n"
 "  Source: Qt 6.12.1 as built by vcpkg commit ${LUDORIS_VCPKG_PIN}\n"

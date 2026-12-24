@@ -1,6 +1,7 @@
 #include "preferences_page.h"
 
 #include "application/format.h"
+#include "platform/app_paths.h"
 #include "platform/autostart.h"
 #include "storage/maintenance.h"
 #include "widgets.h"
@@ -160,8 +161,8 @@ QWidget* PreferencesPage::makeToolsPanel() {
     auto* panel = makePanel();
     auto* layout = panelLayout(panel);
     layout->addWidget(makeLabel(tr("Program analysis tools"), "h2"));
-    layout->addWidget(makeLabel(tr("Deeper analysis of games without readable code files uses your own copy of Ghidra and a "
-                                   "Java Development Kit. Ludoris never installs either one."),
+    layout->addWidget(makeLabel(tr("Deeper analysis of games without readable code files uses Ghidra and Java. Both come with "
+                                   "Ludoris, so there is nothing to set up. You can choose your own copies instead."),
                                 "note", true));
     const auto add = [this, layout](const QString& title, const QString& name, application::AnalysisTool tool) {
         ToolRow made;
@@ -205,7 +206,7 @@ void PreferencesPage::showTools() {
     AppController* c = &controller_;
     QPointer<QLabel> ghidra = ghidra_.detail;
     controller_.run(
-        [c] { return application::loadAnalysisTools(c->store()); },
+        [c] { return application::loadAnalysisTools(c->store(), executableDirectory()); },
         [this, ghidra](application::AnalysisTools tools) {
             if (!ghidra || ghidra != ghidra_.detail) return;   // the page was rebuilt meanwhile
             const auto fill = [](const ToolRow& row, const application::ToolState& state) {
@@ -226,7 +227,7 @@ void PreferencesPage::chooseTool(application::AnalysisTool tool) {
     AppController* c = &controller_;
     controller_.run(
         [c, tool, chosen = std::filesystem::path(folder.toStdWString())] {
-            const auto status = application::chooseAnalysisTool(c->store(), tool, chosen);
+            const auto status = application::chooseAnalysisTool(c->store(), tool, chosen, executableDirectory());
             return status ? std::string() : status.error().userMessage;
         },
         [this](std::string error) {

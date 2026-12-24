@@ -1,0 +1,32 @@
+# What Ludoris leaves out of Ghidra and the JDK: "<part> <regular expression on the path inside the part>".
+# Ludoris only runs Ghidra headless, on Windows programs, to list which functions call which Windows functions.
+# Any change here needs the comparison in docs\validation\bundled-tools.md to be run again.
+
+# Documentation, optional extensions and source archives.
+ghidra ^docs/
+ghidra ^Extensions/
+ghidra -src\.zip$
+# GPL-licensed native programs (GNU demangler, DMG reader), used for Linux and macOS files.
+ghidra ^GPL/
+ghidra ^Ghidra/Features/GnuDemangler/
+# The debugger, the shared-project server, Python support and similarity databases.
+ghidra ^Ghidra/Debug/
+ghidra ^server/
+ghidra ^Ghidra/Features/(BSim|BSimFeatureVisualizer|VersionTrackingBSim|GhidraServer|PyGhidra)/
+# Native programs for other operating systems.
+ghidra /os/(linux|mac)_[a-z0-9_]+/
+# Processors other than x86 and 64-bit ARM.
+ghidra ^Ghidra/Processors/(?!x86/|AARCH64/)
+# Databases that name Microsoft runtime functions built into a program. Without them every count Ludoris reads is the
+# same; those functions are just left unnamed.
+ghidra ^Ghidra/Features/FunctionID/data/.*\.fidbf$
+# Type libraries for Go and macOS programs.
+ghidra ^Ghidra/Features/Base/data/typeinfo/(golang|mac_10\.9)/
+
+# Startup caches for Java settings Ghidra does not use.
+jdk ^bin/server/classes_[a-z_]+\.jsa$
+# The JDK's module archives (only used to build custom runtimes), C headers and class library sources.
+jdk ^jmods/
+jdk ^include/
+jdk ^demo/
+jdk ^lib/src\.zip$

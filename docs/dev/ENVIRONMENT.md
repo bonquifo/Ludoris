@@ -25,7 +25,7 @@ Record every tool installed on this machine here with version, source and date.
 | Tool | Version | Source | Date | Purpose |
 |---|---|---|---|---|
 | Eclipse Temurin JDK | 25.0.5+1 (LTS) | Adoptium release ZIP `OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip`, SHA-256 `849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b` verified against the Adoptium API; extracted to `C:\Tools\jdk-25` (user-level ZIP instead of the MSI/winget package, which would need UAC) | 2026-12-21 | Runs Ghidra 12.2 for the optional deep inspection (B2.8) |
-| Ghidra | 12.2 (build 20261016) | Official GitHub release ZIP `ghidra_12.2_PUBLIC_20261016.zip`, SHA-256 `2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67` (from the release notes) verified before extraction; extracted to `C:\Tools\ghidra_12.2_PUBLIC` | 2026-12-21 | Optional deep inspection adapter and its `deep_real` tests (B2.8). Never bundled or installed by Ludoris itself |
+| Ghidra | 12.2 (build 20261016) | Official GitHub release ZIP `ghidra_12.2_PUBLIC_20261016.zip`, SHA-256 `2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67` (from the release notes) verified before extraction; extracted to `C:\Tools\ghidra_12.2_PUBLIC` | 2026-12-21 | Deep inspection adapter and its `deep_real` tests (B2.8), and the full copy the shipped one is compared against. Since 2026-12-24 `tools\bootstrap-ghidra.ps1` also fetches the pinned copies that ship (D-10) |
 
 Downloaded into the repository's ignored `external\` folder by `tools\bootstrap-rea.ps1`, not installed on the machine
 (2026-12-23): REA (`rea-agents`) 7.1.0 and Node.js 24.24.0 win-x64, pinned in `third_party/rea/rea.lock.json`.
