@@ -77,6 +77,10 @@ protected:
 private:
     QWidget* makeTopBar();
     QWidget* makeSideNav();
+    // The strip above the pages that asks about a game found while watching, and says what came of it.
+    QWidget* makeOfferBar();
+    void showOffer();
+    void showOfferResult(const QString& message);
     void showPage(QWidget* page, const QString& crumb, QPushButton* nav);
     void loadGraphicsName();
     void connectPage(Page* page);
@@ -125,6 +129,11 @@ private:
     QStackedWidget* pages_ = nullptr;
     LibraryPage* library_ = nullptr;
     AddGamePage* addGame_ = nullptr;
+    QWidget* offerBar_ = nullptr;
+    QLabel* offerText_ = nullptr;
+    QPushButton* offerAdd_ = nullptr;
+    QPushButton* offerRefuse_ = nullptr;
+    QPushButton* offerClose_ = nullptr;
     Drawer* drawer_ = nullptr;
 };
 

@@ -86,6 +86,10 @@ void PreferencesPage::open() {
         controller_.setFlag("background.watch_for_games", on);
         emit watchChanged(on);
     });
+    bind(row(left, tr("Offer to add new games"),
+             tr("While watching, ask about a full-screen program that is not in your library."),
+             stored("background.offer_new_games")),
+         "background.offer_new_games");
     auto* corner = new QComboBox;
     corner->setAccessibleName(tr("Readout corner"));
     corner->addItem(tr("Top left corner"), "top_left");

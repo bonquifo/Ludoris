@@ -65,6 +65,10 @@ Tray::Tray(CaptureController& capture, QObject* parent) : QObject(parent), captu
         else if (reason == QSystemTrayIcon::DoubleClick) emit openRequested();
     });
     connect(&capture_, &CaptureController::changed, this, &Tray::refresh);
+    // Clicking the notification says yes to it.
+    connect(&icon_, &QSystemTrayIcon::messageClicked, this, [this] {
+        if (!offer_.isEmpty()) emit offerAccepted();
+    });
     icon_.setIcon(stateIcon(capture_.phase()));
     icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(capture_.phase(), watching_)));
     icon_.show();
@@ -88,6 +92,18 @@ void Tray::setWatching(bool watching, const QString& problem) {
     watching_ = watching;
     problem_ = problem;
     icon_.setToolTip(tr("Ludoris \xE2\x80\x94 %1").arg(stateName(capture_.phase(), watching_)));
+}
+
+void Tray::setOffer(const QString& name) {
+    offer_ = name;
+    if (panel_) panel_->close();   // what it offers has changed
+}
+
+void Tray::notifyOffer() {
+    if (offer_.isEmpty()) return;
+    icon_.showMessage(tr("Add %1 to Ludoris?").arg(offer_),
+                      tr("It is running full screen and is not in your library. Click to add it and record it."),
+                      stateIcon(capture_.phase()), 15000);
 }
 
 QFrame* Tray::makePanel() {
@@ -131,6 +147,11 @@ QFrame* Tray::makePanel() {
         if (watching_ && !problem_.isEmpty())
             layout->addWidget(makeLabel(tr("The last automatic recording did not start: %1").arg(problem_), "note", true));
     }
+    const bool offering = !offer_.isEmpty() && !capture_.active();
+    if (offering) {
+        layout->addWidget(makeRule());
+        layout->addWidget(makeLabel(tr("%1 ran full screen and is not in your library.").arg(offer_), "secondary", true));
+    }
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(15);
@@ -147,6 +168,10 @@ QFrame* Tray::makePanel() {
         add(tr("Discard"), "", [this] { capture_.discard(); });
     } else if (phase == CaptureController::Phase::Armed || phase == CaptureController::Phase::Starting) {
         add(tr("Cancel capture"), "", [this] { capture_.stop(); });
+    }
+    if (offering) {
+        add(tr("Add and record"), "primary", [this] { emit offerAccepted(); });
+        add(tr("Not a game"), "", [this] { emit offerRefused(); });
     }
     add(tr("Open Ludoris"), "", [this] { emit openRequested(); });
     buttons->addStretch();

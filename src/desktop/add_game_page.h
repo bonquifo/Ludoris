@@ -37,6 +37,7 @@ protected:
 
 private:
     struct Outcome;
+    void chooseRunning();
     void start();
     void cancel();
     void apply(const Outcome& outcome);
@@ -60,6 +61,7 @@ private:
     QLabel* error_ = nullptr;
     QPushButton* file_ = nullptr;
     QPushButton* folder_ = nullptr;
+    QPushButton* running_ = nullptr;
     QPushButton* cancel_ = nullptr;
     QPushButton* inspect_ = nullptr;
 };

@@ -167,6 +167,18 @@ Living record. Updated after every work package with commands run and actual res
   Dragging onto the icon in File Explorer was not tried.
 - `tools\package.ps1`: 52.7 MB, 992 files, sha256 `9fc7714e...`; `tools\smoke.ps1` passed. `check-placeholders` OK.
 
+## Finding games that are running (2026-12-23, asked for by the user; D-9)
+- **Add game -> Running programs...** lists programs that have a window; the chosen one's path is filled in.
+- While watching, a full-screen program that is not in the library is offered: Windows notification, a bar in the window
+  and two tray buttons. It is added only on a yes. New preferences `background.offer_new_games` (on) and
+  `background.ignored_programs`. The Add page now scrolls when the window is short.
+- `-Suite fast`: 866 tests (7 new), 0 failures in `x64-debug`, `x64-release`, `x64-asan`. `ui-lifecycle.ps1` and
+  `ui-lifecycle.ps1 -Watch` passed. The real suite was not rerun. `check-placeholders` OK.
+- Built `x64-release-desktop` driven through UI Automation, data under `.data`, the test renderer (borderless) as the
+  game: offered, **Add and record**, window went to the tray, one report saved (with `pretend-game` in the library); and
+  picking a windowed renderer from **Running programs**. Rendered at the minimum window size.
+- Not checked: the Windows notification itself and clicking it, the tray panel buttons, a real game.
+
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.
 

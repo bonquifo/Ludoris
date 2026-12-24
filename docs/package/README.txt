@@ -16,6 +16,9 @@ Before the first recording
 To record automatically, turn on Preferences -> "Watch for game launches" (off by default). Ludoris then waits in the
 system tray and records a game from your library when it starts.
 
+While watching, Ludoris also asks whether to add a full-screen program that is not in your library; nothing is added
+unless you say so. On "Add a game", "Running programs" lists what is open so you can pick a game from it.
+
 Preferences -> "In-game readout" (off by default) shows the frame rate, frame time and recording time in a corner of the
 game while recording. It does not appear over exclusive fullscreen.
 

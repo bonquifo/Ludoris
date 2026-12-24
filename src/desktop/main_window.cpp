@@ -85,7 +85,11 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
         pages_->addWidget(page);
         connectPage(page);
     }
-    body->addWidget(pages_, 1);
+    auto* content = new QVBoxLayout;
+    content->setSpacing(0);
+    content->addWidget(makeOfferBar());
+    content->addWidget(pages_, 1);
+    body->addLayout(content, 1);
     root->addLayout(body, 1);
 
     drawer_ = new Drawer(controller_, pages_);
@@ -160,6 +164,12 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     });
     overlay_ = std::make_unique<Overlay>(controller_, capture_);
     watch_ = new AutoCapture(controller_, capture_, this);
+    connect(watch_, &AutoCapture::offerChanged, this, &MainWindow::showOffer);
+    connect(watch_, &AutoCapture::offerNotice, this, [this] { tray_->notifyOffer(); });
+    connect(watch_, &AutoCapture::offerAnswered, this, &MainWindow::showOfferResult);
+    connect(watch_, &AutoCapture::libraryChanged, library_, &LibraryPage::reload);
+    connect(tray_.get(), &Tray::offerAccepted, watch_, &AutoCapture::acceptOffer);
+    connect(tray_.get(), &Tray::offerRefused, watch_, &AutoCapture::refuseOffer);
     connect(preferences_, &PreferencesPage::watchChanged, this, &MainWindow::setWatching);
     connect(&capture_, &CaptureController::changed, this, [this] { tray_->setWatching(watch_->enabled(), watch_->problem()); });
     // Leftovers of an earlier run: cut-off captures are reconciled and temporary recordings removed.
@@ -291,6 +301,52 @@ QWidget* MainWindow::makeSideNav() {
     capture->addStretch();
     column->addLayout(capture);
     return nav;
+}
+
+QWidget* MainWindow::makeOfferBar() {
+    offerBar_ = new QWidget;
+    auto* around = new QVBoxLayout(offerBar_);
+    around->setContentsMargins(20, 14, 20, 0);
+    auto* panel = makePanel();
+    around->addWidget(panel);
+    auto* row = new QHBoxLayout(panel);
+    row->setContentsMargins(20, 12, 20, 12);
+    row->setSpacing(12);
+    offerText_ = makeLabel({}, "secondary", true);
+    row->addWidget(offerText_, 1);
+    offerAdd_ = makeButton(tr("Add and record"), "primary");
+    offerRefuse_ = makeButton(tr("Not a game"));
+    offerClose_ = makeButton(tr("Close"));
+    row->addWidget(offerAdd_);
+    row->addWidget(offerRefuse_);
+    row->addWidget(offerClose_);
+    connect(offerAdd_, &QPushButton::clicked, this, [this] { watch_->acceptOffer(); });
+    connect(offerRefuse_, &QPushButton::clicked, this, [this] { watch_->refuseOffer(); });
+    connect(offerClose_, &QPushButton::clicked, offerBar_, &QWidget::hide);
+    offerBar_->hide();
+    return offerBar_;
+}
+
+void MainWindow::showOffer() {
+    const auto& offer = watch_->offer();
+    const QString name = offer ? QString::fromStdWString(offer->program.stem().wstring()) : QString();
+    tray_->setOffer(name);
+    if (offer) {
+        offerText_->setText(tr("%1 ran full screen and is not in your library.\n%2")
+                                .arg(name, QString::fromStdWString(offer->program.wstring())));
+    }
+    offerAdd_->setVisible(offer.has_value());
+    offerRefuse_->setVisible(offer.has_value());
+    offerClose_->setVisible(!offer.has_value());
+    offerBar_->setVisible(offer.has_value());
+}
+
+void MainWindow::showOfferResult(const QString& message) {
+    offerText_->setText(message);
+    offerAdd_->hide();
+    offerRefuse_->hide();
+    offerClose_->show();
+    offerBar_->show();
 }
 
 void MainWindow::showPage(QWidget* page, const QString& crumb, QPushButton* nav) {

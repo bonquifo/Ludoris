@@ -13,6 +13,7 @@
    You can also give Ludoris the path when you start it, `ludoris.exe "<path to the program or folder>"`, or drag the
    program onto `ludoris.exe` in File Explorer. It opens **Add game** with that path chosen; nothing is read until you
    choose **Inspect game files**. A desktop shortcut to a game will not work, only the program itself or its folder.
+   If the game is already running, choose **Running programs…** and pick it from the list of programs with a window.
 3. The **game profile** shows what the files say (graphics API, engine, libraries) and what they cannot say.
 4. **My hardware** takes a snapshot of this PC when you ask.
 
@@ -43,6 +44,18 @@ with nothing to arm. Turn on **Start with Windows** too if it should work from s
 - Automatic recordings have no test conditions, so the settings are unknown. For comparisons and estimates, arm the
   capture yourself and state them.
 - Recordings add up: roughly 160 MiB per hour of play at 190 frames per second, more at higher frame rates.
+
+### New games
+While watching, Ludoris also asks about a program that fills the screen and is not in your library. Turn that off under
+**Preferences → Offer to add new games**.
+
+- It shows a Windows notification, a bar in the Ludoris window and two buttons in the tray panel. **Add and record**, or
+  a click on the notification, adds the program with its path, inspects it, and records it (now if it is still running,
+  otherwise when it next starts). **Not a game** means it is never asked about again.
+- Windows often holds notifications back while something is full screen. Ludoris repeats it once after you leave the
+  program.
+- It asks once each time Ludoris runs, and only about the program in front of you. A game in a window is not noticed:
+  add it with **Running programs…**. Common browsers, video players and office programs are never asked about.
 
 ### In-game readout
 Turn on **Preferences → In-game readout** (off by default) to see the frame rate, frame time and recording time in a

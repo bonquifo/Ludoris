@@ -124,6 +124,9 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(boolPref("background.pause_analysis_during_play", "background", true, "Do not analyze while a game is being recorded"));
         v.push_back(boolPref("background.run_after_close", "background", false, "Keep running in the background after the window closes"));
         v.push_back(boolPref("background.watch_for_games", "background", false, "Record games from the library when they start"));
+        v.push_back(boolPref("background.offer_new_games", "background", true,
+                             "While watching, ask about a full-screen program that is not in the library"));
+        v.push_back(stringPref("background.ignored_programs", "background", 16000, "Programs you said are not games (JSON list)"));
         v.push_back(boolPref("overlay.enabled", "overlay", false, "Show a small frame rate readout over the game while recording"));
         v.push_back(enumPref("overlay.corner", "overlay", "top_left", {"top_left", "top_right", "bottom_left", "bottom_right"},
                              "Corner of the game window the readout sits in"));

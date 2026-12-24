@@ -1,6 +1,6 @@
 #pragma once
 // The tray icon (screen 08). Its colour dot shows the capture state; a click opens a small panel the player asked for.
-// It never opens by itself and no notification is ever sent.
+// It never opens by itself. The one notification is the question whether to add a game found while watching.
 #include "capture_controller.h"
 
 #include <QObject>
@@ -29,11 +29,16 @@ public:
 
     // While watching for game launches the idle tray says so, and says why the last automatic recording did not start.
     void setWatching(bool watching, const QString& problem);
+    // The program the player may add; empty when there is none. notifyOffer() shows the Windows notification for it.
+    void setOffer(const QString& name);
+    void notifyOffer();
 
 signals:
     void openRequested();
     void reviewRequested();       // "Stop & review"
     void quitRequested();
+    void offerAccepted();
+    void offerRefused();
 
 private:
     void showPanel();
@@ -47,6 +52,7 @@ private:
     CaptureController::Phase shown_ = CaptureController::Phase::Idle;
     bool watching_ = false;
     QString problem_;
+    QString offer_;
 };
 
 }  // namespace ludoris::desktop

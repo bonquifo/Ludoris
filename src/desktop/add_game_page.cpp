@@ -1,5 +1,9 @@
 #include "add_game_page.h"
 
+#include "application/open_programs.h"
+#include "capture/desktop_windows.h"
+#include "capture/process_watcher.h"
+
 #include "inspection/inspection_service.h"
 #include "platform/text.h"
 #include "storage/profile_service.h"
@@ -13,6 +17,7 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QMimeData>
 #include <QProgressBar>
 #include <QRadioButton>
@@ -31,7 +36,17 @@ struct AddGamePage::Outcome {
 AddGamePage::AddGamePage(AppController& controller, QWidget* parent) : QWidget(parent), controller_(controller) {
     setObjectName("page");
     setAcceptDrops(true);
-    auto* page = new QVBoxLayout(this);
+    // Scrolls when the window is too short, so this page never makes the window taller than the screen.
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* view = new QScrollArea;
+    view->setWidgetResizable(true);
+    view->setFrameShape(QFrame::NoFrame);
+    auto* content = new QWidget;
+    content->setObjectName("page");
+    view->setWidget(content);
+    outer->addWidget(view);
+    auto* page = new QVBoxLayout(content);
     page->setContentsMargins(32, 27, 32, 24);
     page->setSpacing(22);
 
@@ -58,15 +73,12 @@ AddGamePage::AddGamePage(AppController& controller, QWidget* parent) : QWidget(p
     auto* drop = new QFrame;
     drop->setObjectName("dropZone");
     auto* zone = new QVBoxLayout(drop);
-    zone->setContentsMargins(16, 24, 16, 22);
+    zone->setContentsMargins(16, 12, 16, 12);
     zone->setSpacing(6);
     zone->addWidget(makeIcon("folder", theme::kLime, 41), 0, Qt::AlignHCenter);
     auto* dropTitle = makeLabel(tr("Drop a game file or folder here"), "h2");
     dropTitle->setAlignment(Qt::AlignCenter);
     zone->addWidget(dropTitle);
-    auto* dropHint = makeLabel(tr("Windows executable (.exe) or game folder"), "secondary");
-    dropHint->setAlignment(Qt::AlignCenter);
-    zone->addWidget(dropHint);
     auto* browse = new QHBoxLayout;
     browse->addStretch();
     file_ = makeButton(tr("Choose file\xE2\x80\xA6"), {}, "file");
@@ -76,6 +88,9 @@ AddGamePage::AddGamePage(AppController& controller, QWidget* parent) : QWidget(p
     browse->addStretch();
     zone->addSpacing(8);
     zone->addLayout(browse);
+    // On its own row: three side by side would squeeze the panel beside this one in the smallest window.
+    running_ = makeButton(tr("Running programs\xE2\x80\xA6"), {}, "scan");
+    zone->addWidget(running_, 0, Qt::AlignHCenter);
     form->addWidget(drop);
 
     selection_ = new QWidget;
@@ -180,6 +195,7 @@ AddGamePage::AddGamePage(AppController& controller, QWidget* parent) : QWidget(p
         const QString chosenFolder = QFileDialog::getExistingDirectory(window(), tr("Choose the game\xE2\x80\x99s folder"));
         if (!chosenFolder.isEmpty()) selectPath(chosenFolder);
     });
+    connect(running_, &QPushButton::clicked, this, &AddGamePage::chooseRunning);
     connect(cancel_, &QPushButton::clicked, this, &AddGamePage::cancel);
     connect(inspect_, &QPushButton::clicked, this, &AddGamePage::start);
     reset();
@@ -218,11 +234,33 @@ void AddGamePage::setBusy(bool busy) {
     busy_ = busy;
     file_->setEnabled(!busy);
     folder_->setEnabled(!busy);
+    running_->setEnabled(!busy);
     remember_->setEnabled(!busy);
     candidates_->setEnabled(!busy);
     inspect_->setEnabled(!busy && !path_.isEmpty());
     progress_->setVisible(busy);
     status_->setVisible(!status_->text().isEmpty());
+}
+
+void AddGamePage::chooseRunning() {
+    // Looked up now, at the player's request, and forgotten when the menu closes.
+    const auto windows = capture::makeSystemDesktopWindows();
+    const auto processes = capture::makeSystemProcessApi();
+    const auto programs = application::openPrograms(*windows, *processes, application::systemProgramFilter());
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    if (programs.empty()) menu.addAction(tr("No running program with a window was found."))->setEnabled(false);
+    for (const auto& program : programs) {
+        const QString file = QString::fromStdWString(program.program.filename().wstring());
+        const QString title = QString::fromStdString(program.title);
+        QString label = title.isEmpty() || title == file ? file
+                                                         : tr("%1  \xE2\x80\x94  %2").arg(menu.fontMetrics().elidedText(title, Qt::ElideRight, 360), file);
+        label.replace('&', QStringLiteral("&&"));   // not a keyboard shortcut
+        const QString path = QString::fromStdWString(program.program.wstring());
+        auto* action = menu.addAction(label, this, [this, path] { selectPath(path); });
+        action->setToolTip(path);
+    }
+    menu.exec(running_->mapToGlobal(QPoint(0, running_->height())));
 }
 
 void AddGamePage::showError(const QString& message) {
