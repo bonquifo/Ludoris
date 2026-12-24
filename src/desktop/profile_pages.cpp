@@ -1,6 +1,5 @@
 #include "profile_pages.h"
 
-#include "application/deep_analyzer.h"
 #include "application/format.h"
 #include "inspection/inspection_service.h"
 #include "platform/text.h"
@@ -56,8 +55,7 @@ QWidget* makeScroll(QVBoxLayout** content) {
 
 struct ProfileLoad {
     Result<application::GameProfileView> view;
-    MetricStatus deepStatus;
-    std::string deepReason;
+    application::DeepAnalysis deep;
 };
 
 }  // namespace
@@ -192,8 +190,8 @@ void ProfilePage::reload() {
     controller_.run(
         [controller, id = *game_] {
             ProfileLoad load{application::loadGameProfile(controller->store(), id, application::systemNow()),
-                             MetricStatus::Unsupported, {}};
-            load.deepStatus = application::deepAnalysisStatus(controller->store(), id, load.deepReason);
+                             {}};
+            load.deep = application::deepAnalysisStatus(controller->store(), id);
             return load;
         },
         [this, generation](ProfileLoad load) {
@@ -206,9 +204,10 @@ void ProfilePage::reload() {
                 show(*view_);
                 emit loaded(*view_);
             }
-            const bool available = load.deepStatus == MetricStatus::Ok;
+            const bool available = load.deep.status == MetricStatus::Ok;
+            deepReader_ = load.deep.reader;
             deep_->setProperty("available", available);
-            deepReason_->setText(available ? QString() : tr("Deeper analysis is unavailable: %1").arg(text(load.deepReason)));
+            deepReason_->setText(available ? QString() : tr("Deeper analysis is unavailable: %1").arg(text(load.deep.reason)));
             updateActions();
         });
 }
@@ -273,10 +272,26 @@ void ProfilePage::show(const application::GameProfileView& view) {
 void ProfilePage::askDeepAnalysis() {
     QMessageBox box(window());
     box.setWindowTitle(tr("Deeper analysis"));
-    box.setText(tr("Analyze this program offline with Ghidra?"));
-    box.setInformativeText(
-        tr("It reads a copy of the program while the game stays closed and can take several minutes. Only continue if you are "
-           "authorized to analyze this software. Protected programs are refused."));
+    QString what;
+    switch (deepReader_) {
+        case application::DeepReader::GameCode:
+            box.setText(tr("Analyze this game\xE2\x80\x99s code?"));
+            what = tr("It reads the game\xE2\x80\x99s own code files while the game stays closed, and usually takes seconds.");
+            break;
+        case application::DeepReader::Ghidra:
+            box.setText(tr("Analyze this program offline with Ghidra?"));
+            what = tr("It reads a copy of the program while the game stays closed and can take several minutes.");
+            break;
+        case application::DeepReader::Unknown:
+            box.setText(tr("Analyze this program offline?"));
+            what = tr("It reads the files while the game stays closed. A Unity or .NET game usually takes seconds; other "
+                      "programs are read with Ghidra and can take several minutes.");
+            break;
+    }
+    box.setInformativeText(what + QStringLiteral("\n\n") +
+                           tr("Some games\xE2\x80\x99 licence terms forbid this kind of analysis, and whether to run it is your "
+                              "choice. Only continue if you are authorized to analyze this software. Protected programs are "
+                              "refused."));
     auto* go = box.addButton(tr("I am authorized, analyze"), QMessageBox::AcceptRole);
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));
     box.exec();
@@ -294,7 +309,9 @@ void ProfilePage::inspect(bool deep) {
     }
     operation_ = std::stop_source();
     busy_ = true;
-    status_->setText(deep ? tr("Analyzing. This can take several minutes; Cancel stops it.")
+    status_->setText(deep && deepReader_ == application::DeepReader::GameCode
+                         ? tr("Reading the game\xE2\x80\x99s code. Cancel stops it.")
+                     : deep ? tr("Analyzing. This can take several minutes; Cancel stops it.")
                           : tr("Reading the game\xE2\x80\x99s files\xE2\x80\xA6"));
     updateActions();
     AppController* controller = &controller_;
@@ -332,6 +349,8 @@ StructurePage::StructurePage(QWidget* parent) : QWidget(parent) {
     connect(back, &QPushButton::clicked, this, &StructurePage::backRequested);
     heading->addWidget(back, 0, Qt::AlignVCenter);
     page->addLayout(heading);
+    codeCoverage_ = makeLabel({}, "note", true);
+    page->addWidget(codeCoverage_);
 
     auto* columns = new QHBoxLayout;
     columns->setSpacing(23);
@@ -351,8 +370,10 @@ StructurePage::StructurePage(QWidget* parent) : QWidget(parent) {
     columns->addWidget(left, 130);
 
     auto* right = makePanel();
-    auto* detail = new QVBoxLayout(right);
-    detail->setContentsMargins(29, 24, 29, 20);
+    auto* frame = new QVBoxLayout(right);
+    frame->setContentsMargins(29, 24, 25, 20);
+    QVBoxLayout* detail = nullptr;
+    frame->addWidget(makeScroll(&detail));   // in a small window the words scroll instead of being cut off
     detail->setSpacing(10);
     eyebrow_ = makeLabel({}, "eyebrow");
     heading_ = makeLabel({}, "h2");
@@ -362,6 +383,7 @@ StructurePage::StructurePage(QWidget* parent) : QWidget(parent) {
     references_->setReadOnly(true);
     references_->setLineWrapMode(QPlainTextEdit::NoWrap);
     references_->setAccessibleName(tr("References found in the files"));
+    references_->setMinimumHeight(150);
     conclusion_ = makeLabel({}, "secondary", true);
     detail->addWidget(eyebrow_);
     detail->addWidget(heading_);
@@ -380,6 +402,8 @@ void StructurePage::show(const application::GameProfileView& view) {
     view_ = view;
     subtitle_->setText(text(view.game.name) + " / " + tr("Read-only inspection of the files"));
     coverage_->setText(view.partial ? tr("Partial coverage") : tr("Static evidence only"));
+    codeCoverage_->setText(text(view.codeCoverage));
+    codeCoverage_->setVisible(!view.codeCoverage.empty());
     for (auto* button : group_->buttons()) group_->removeButton(button);
     clearLayout(list_);
     int index = 0;
@@ -426,19 +450,23 @@ void StructurePage::showArea(int index) {
     QString listing;
     for (const auto& group : area.references) {
         imports = imports || text(group.module).endsWith(".dll", Qt::CaseInsensitive);
-        code = code || text(group.module).startsWith("Program code");
+        code = code || text(group.module).startsWith("Program code") || text(group.module) == "Game code";
         listing += text(group.module) + "\n";
-        for (std::size_t i = 0; i < group.items.size(); ++i)
-            listing += (i + 1 == group.items.size() ? QStringLiteral("\u2514\u2500 ") : QStringLiteral("\u251C\u2500 ")) +
-                       text(group.items[i]) + "\n";
+        for (std::size_t i = 0; i < group.items.size(); ++i) {
+            const bool last = i + 1 == group.items.size();
+            // A chain of calls reads down the page, one step per line, instead of running off its right edge.
+            QString item = text(group.items[i]);
+            if (group.module == "Game code")
+                item.replace(QStringLiteral(" > "),
+                             (last ? QStringLiteral("\n     \u2192 ") : QStringLiteral("\n\u2502    \u2192 ")));
+            listing += (last ? QStringLiteral("\u2514\u2500 ") : QStringLiteral("\u251C\u2500 ")) + item + "\n";
+        }
     }
-    if (area.references.empty()) {
+    if (area.references.empty())
         heading_->setText(tr("No references found"));
-        explain_->setText(tr("Nothing in the files inspected points to this. That is not proof the game does not use it."));
-    } else {
+    else
         heading_->setText(imports && !code ? tr("Imported functions and libraries") : tr("Found in the files"));
-        explain_->setText(tr("These references suggest where a follow-up recording could be useful."));
-    }
+    explain_->setText(text(area.explanation));
     references_->setVisible(!area.references.empty());
     references_->setPlainText(listing.trimmed());
     QStringList conclusions;

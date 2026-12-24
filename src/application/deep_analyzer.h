@@ -10,8 +10,17 @@ namespace ludoris::application {
 
 std::unique_ptr<inspection::IDeepAnalyzer> makeDeepAnalyzer(storage::Store& store);
 
-// Whether this game can be analyzed now, and if not, why. A game whose location was not saved can be, when REA is there:
-// its file is asked for when the analysis starts.
-MetricStatus deepAnalysisStatus(storage::Store& store, const GameId& game, std::string& reason);
+// What would read this game: its own code files (Unity and .NET), Ghidra, or not known until its file is chosen.
+enum class DeepReader { GameCode, Ghidra, Unknown };
+
+struct DeepAnalysis {
+    MetricStatus status = MetricStatus::Unsupported;
+    std::string reason;                              // why not, when status is not Ok
+    DeepReader reader = DeepReader::Unknown;
+};
+
+// Whether this game can be analyzed now, and by what. A game whose location was not saved can be, when REA is there: its
+// file is asked for when the analysis starts.
+DeepAnalysis deepAnalysisStatus(storage::Store& store, const GameId& game);
 
 }  // namespace ludoris::application

@@ -1,5 +1,7 @@
 #include "screenshots.h"
 
+#include "application/game_profile.h"
+
 #include "../add_game_page.h"
 #include "../conditions_dialog.h"
 #include "../drawer.h"
@@ -131,6 +133,25 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
             window.showLibrary();
         }
     }
+    // Each inspected game's profile and code pages (memory, file loading, game loop), for the code analysis results.
+    if (const auto all = application::loadLibrary(*window.libraryStore(), {}, application::systemNow())) {
+        int number = 24;
+        for (const auto& card : all.value().games) {
+            const auto view = application::loadGameProfile(*window.libraryStore(), card.id, application::systemNow());
+            if (!view || !view.value().inspected) continue;
+            const QString name = QString::number(number++) + "-" + QString::fromStdString(card.name);
+            window.chooseGame(card.id);
+            window.showProfile();
+            settle(2000);
+            shot(name + "-profile");
+            window.showStructure();
+            for (const int area : {1, 2, 5}) {
+                window.structure().select(area);
+                shot(name + "-area" + QString::number(area));
+            }
+            window.showLibrary();
+        }
+    }
     window.showHardware();
     settle(8000);
     shot("05-hardware");
@@ -158,7 +179,11 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
             break;
         }
     }
-    if (!game) return 1;
+    if (!game) {
+        QFile partial(out.filePath("accessibility.txt"));
+        if (partial.open(QIODevice::WriteOnly)) partial.write(accessibility.join('\n').toUtf8() + '\n');
+        return 1;
+    }
 
     const auto page = [&](Screen screen, const QString& name, int milliseconds = 4000,
                           const std::optional<SessionId>& session = std::nullopt,

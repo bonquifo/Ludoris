@@ -66,6 +66,7 @@ void listManaged(const fs::path& folder, CodeLayout& out) {
         else
             out.assemblies.push_back(f.path);
     }
+    out.leftOut = tooLarge + beyond;
     if (tooLarge) out.notes.push_back(std::to_string(tooLarge) + " game assemblies over 64 MB were not read.");
     if (beyond)
         out.notes.push_back(std::to_string(beyond) + " smaller game assemblies were not read (at most " +

@@ -14,6 +14,7 @@ namespace ludoris::inspection::gamecode {
 
 struct CodeRule {
     std::string family, version, label, meaning;
+    std::string can;   // completes "the code can ...", for the explanations
     EvidenceArea area = EvidenceArea::Runtime;
     std::vector<std::string> targets;
     std::string ruleId() const { return "code." + family; }

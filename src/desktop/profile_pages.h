@@ -1,6 +1,7 @@
 #pragma once
 // "Game profile" (file inspection, screen 04) and "Structure and evidence" (screen 16).
 #include "app_controller.h"
+#include "application/deep_analyzer.h"
 #include "application/game_profile.h"
 
 #include <QWidget>
@@ -46,6 +47,7 @@ private:
     std::optional<GameId> game_;
     std::optional<application::GameProfileView> view_;
     bool busy_ = false;
+    application::DeepReader deepReader_ = application::DeepReader::Unknown;
     std::stop_source operation_;
     quint64 generation_ = 0;
 
@@ -82,6 +84,7 @@ private:
     std::optional<application::GameProfileView> view_;
     QLabel* subtitle_ = nullptr;
     QLabel* coverage_ = nullptr;
+    QLabel* codeCoverage_ = nullptr;
     QVBoxLayout* list_ = nullptr;
     QButtonGroup* group_ = nullptr;
     QLabel* eyebrow_ = nullptr;

@@ -30,6 +30,7 @@ struct CodeArea {
     std::string title;
     std::string summary;
     Certainty certainty = Certainty::Unknown;
+    std::string explanation;                // one to four sentences in plain words
     std::vector<ReferenceGroup> references;
     std::vector<std::string> conclusions;   // what the evidence permits saying
     std::string cannotShow;                 // what only a recording could show
@@ -44,6 +45,7 @@ struct GameProfileView {
     std::vector<std::string> notes;
     std::vector<ProfileRow> rows;
     std::vector<CodeArea> subsystems;
+    std::string codeCoverage;          // how much of the game's own code was read; empty when none was asked for
     // The graphics API card; empty title when the files name none.
     std::string graphicsTitle;
     std::vector<std::string> graphicsModules;

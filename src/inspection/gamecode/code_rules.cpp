@@ -29,11 +29,12 @@ Result<CodeRules> CodeRules::parse(const nlohmann::json& document) {
             rule.version = r.at("version").get<std::string>();
             rule.label = r.at("label").get<std::string>();
             rule.meaning = r.at("meaning").get<std::string>();
+            rule.can = r.at("can").get<std::string>();
             const auto area = parseEnum<EvidenceArea>(r.at("subsystem").get<std::string>());
             if (!area) return invalid("unknown subsystem in " + rule.family);
             rule.area = *area;
             rule.targets = r.at("targets").get<std::vector<std::string>>();
-            if (rule.family.empty() || rule.label.empty() || rule.meaning.empty() || rule.targets.empty())
+            if (rule.family.empty() || rule.label.empty() || rule.meaning.empty() || rule.can.empty() || rule.targets.empty())
                 return invalid("incomplete rule " + rule.family);
             if (!families.insert(rule.family).second) return invalid("duplicate family " + rule.family);
             const std::size_t index = out.rules_.size();

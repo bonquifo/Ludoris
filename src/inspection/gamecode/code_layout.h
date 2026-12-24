@@ -16,6 +16,7 @@ struct CodeLayout {
     std::vector<std::filesystem::path> assemblies;   // UnityMono and DotNet, in the order to read them
     std::filesystem::path metadata, binary;          // UnityIl2cpp
     std::vector<std::string> notes;                  // game files left out, and why
+    std::size_t leftOut = 0;                         // how many assemblies those are
 };
 
 inline constexpr std::size_t kMaxAssemblies = 12;

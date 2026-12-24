@@ -1,6 +1,7 @@
 #include "deep_analyzer.h"
 
 #include "../capture/process_watcher.h"
+#include "../inspection/gamecode/code_layout.h"
 #include "../inspection/gamecode/game_code_analyzer.h"
 #include "../inspection/ghidra_adapter.h"
 #include "../platform/app_paths.h"
@@ -19,17 +20,24 @@ std::unique_ptr<inspection::IDeepAnalyzer> makeDeepAnalyzer(storage::Store& stor
     return std::make_unique<inspection::gamecode::GameCodeAnalyzer>(store.root(), std::move(options), std::move(native));
 }
 
-MetricStatus deepAnalysisStatus(storage::Store& store, const GameId& game, std::string& reason) {
+DeepAnalysis deepAnalysisStatus(storage::Store& store, const GameId& game) {
     std::optional<std::string> path;
     {
         auto lock = store.lock();
         if (auto row = storage::games::get(lock.db(), game)) path = row.value().profile.selectedPath;
     }
+    DeepAnalysis out;
     if (!path && inspection::discoverRea(executableDirectory())) {
-        reason.clear();
-        return MetricStatus::Ok;
+        out.status = MetricStatus::Ok;
+        return out;
     }
-    return makeDeepAnalyzer(store)->capabilityStatus(path ? pathFromUtf8(*path) : std::filesystem::path(), reason);
+    const std::filesystem::path executable = path ? pathFromUtf8(*path) : std::filesystem::path();
+    if (path)
+        out.reader = inspection::gamecode::detectCodeLayout(executable).kind == inspection::gamecode::CodeKind::Native
+                         ? DeepReader::Ghidra
+                         : DeepReader::GameCode;
+    out.status = makeDeepAnalyzer(store)->capabilityStatus(executable, out.reason);
+    return out;
 }
 
 }  // namespace ludoris::application

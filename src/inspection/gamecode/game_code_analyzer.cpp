@@ -99,6 +99,7 @@ struct Job {
             return makeError(ErrorCode::Timeout, Subsystem::Inspection, "Reading this game's code took too long and was stopped.");
         }
         report(builder.finish(), input);
+        outcome.details["codeFiles"] = {{"read", files.size()}, {"total", layout.assemblies.size() + layout.leftOut}};
         return Ok();
     }
 

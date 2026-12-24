@@ -84,7 +84,7 @@ Living record. Updated after every work package with commands run and actual res
 | WP1 make "Deeper analysis" usable | **done** 2026-12-23 (below) |
 | WP2 ship REA, and its runner | **done** 2026-12-23 (below) |
 | WP3 results into evidence | **done** 2026-12-23 (below) |
-| WP4 explanations, app and command line | not started |
+| WP4 explanations, app and command line | **done** 2026-12-23 (below) |
 | WP5 documents, package, release check | not started |
 
 ### WP1 (done 2026-12-23)
@@ -131,6 +131,20 @@ Living record. Updated after every work package with commands run and actual res
 - `-Suite fast`: 848 tests, 0 failures in `x64-debug`, `x64-release` and `x64-asan`. `gamecode_real` + `rea_real`: 6 passed
   in each. `x64-release` `capture_real` (one at a time): 28, 0 failures, 6 skipped (need elevation); `deep_real`: 6 passed.
   `x64-release-desktop` builds. Both check scripts OK.
+
+### WP4 (done 2026-12-23)
+- `src/application/code_explain.{h,cpp}`: one to four plain sentences for each profile area, made when the page is shown,
+  from game code, Ghidra, imports and files. Each rule in `code_rules.json` has a `can` phrase. A test sweeps every rule
+  and area for words that would claim behavior or cost.
+- Structure page: the explanation above the references, a coverage line, call chains one step per line, per-frame ones
+  first. The right-hand panel now scrolls (text was clipped at 960x640). The "Deeper analysis" dialog says what will read
+  this game, and that some licence terms forbid it.
+- `ludoris-cli inspect --deep` uses the same analyzer; the JSON gained rows only.
+- Dev screenshots on both Unity fixtures, a native program (Ghidra) and a copy of the IL2CPP fixture with damaged
+  metadata, at 1340x900, 960x640 and 150 % scaling. Accessibility audit: no findings. The harness exits 1 on a data folder
+  without recordings, as before.
+- `-Suite fast`: 857 tests, 0 failures, 0 skipped in `x64-debug`, `x64-release` and `x64-asan`. `gamecode_real` +
+  `rea_real`: 6 passed in each. `x64-release-desktop` builds. Both check scripts OK.
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.

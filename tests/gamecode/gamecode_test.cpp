@@ -54,7 +54,7 @@ TEST(CodeRuleFile, ShipsRulesThatMatchByFullNameOrNamespace) {
 
 TEST(CodeRuleFile, RefusesDocumentsThatAreNotRight) {
     const json good = {{"schema", "ludoris.code_rules/1.0"}, {"rulesetVersion", "1"},
-                       {"rules", json::array({{{"family", "a"}, {"version", "1"}, {"label", "A"}, {"meaning", "M"},
+                       {"rules", json::array({{{"family", "a"}, {"version", "1"}, {"label", "A"}, {"meaning", "M"}, {"can", "c"},
                                                {"subsystem", "memory_api"}, {"targets", {"X.Y"}}}})}};
     EXPECT_TRUE(CodeRules::parse(good));
     for (const auto& [pointer, value] : std::vector<std::pair<std::string, json>>{
