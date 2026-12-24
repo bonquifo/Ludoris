@@ -1,5 +1,6 @@
 #include "game_profile.h"
 
+#include "../inspection/gamecode/code_rules.h"
 #include "../inspection/inspection_service.h"
 #include "../inspection/rules.h"
 #include "format.h"
@@ -42,6 +43,8 @@ const std::vector<Area>& areas() {
          "How many threads run, and where they wait, needs a trace."},
         {"sync", "trace", "Synchronization", {EvidenceArea::SyncApi}, "No wait operation reference found",
          "Contention and time spent waiting need a trace."},
+        {"game_loop", "clock", "Game loop and frame pacing", {EvidenceArea::GameLoop}, "No frame pacing setting found in code",
+         "How long each frame takes, and how evenly frames arrive, needs a recording."},
         {"engine", "pc", "Engine", {EvidenceArea::Engine}, "No engine evidence found",
          "Finding no engine marker is not evidence that the game has none."},
         {"features", "scan", "Upscaling and latency",
@@ -64,6 +67,7 @@ std::map<std::string, std::string> ruleLabels() {
     labels["deep.api_refs.file_io"] = "File functions called in code";
     labels["deep.api_refs.thread"] = "Thread functions called in code";
     labels["deep.api_refs.sync"] = "Wait functions called in code";
+    for (const auto& rule : inspection::gamecode::CodeRules::embedded().rules()) labels[rule.ruleId()] = rule.label;
     return labels;
 }
 
@@ -106,6 +110,8 @@ CodeArea makeCodeArea(const Area& area, const std::vector<InspectionEvidence>& e
         else conclusions.insert(e.conclusion);
         if (e.source == "ghidra") {
             groups["Program code (Ghidra)"].insert(ghidraItem(e));
+        } else if (e.source == "game_code") {
+            groups["Game code"].insert(e.observed);
         } else if (e.source == "pe_import" || e.source == "pe_delay_import") {
             const auto bang = e.observed.find('!');
             groups[e.moduleName.value_or("Imports")].insert(
@@ -197,9 +203,15 @@ std::vector<ProfileRow> makeRows(const inspection::InspectionResult& result, con
     }
 
     rows.push_back({"chip", "CPU scheduling", "Worker distribution requires a trace", Certainty::Unknown});
-    const bool memoryApi = byKey(subsystems, "memory").certainty != Certainty::Unknown;
+    const auto memoryFrom = [&result](bool gameCode) {
+        return std::any_of(result.evidence.begin(), result.evidence.end(), [gameCode](const InspectionEvidence& e) {
+            return e.area == EvidenceArea::MemoryApi && (e.source == "game_code") == gameCode;
+        });
+    };
     rows.push_back({"ram", "Memory management",
-                    memoryApi ? "Memory APIs imported; allocator behavior requires a trace" : "Allocator behavior requires a trace",
+                    memoryFrom(true)    ? "Game code creates or frees memory; how often requires a trace"
+                    : memoryFrom(false) ? "Memory APIs imported; allocator behavior requires a trace"
+                                        : "Allocator behavior requires a trace",
                     Certainty::Unknown});
     return rows;
 }

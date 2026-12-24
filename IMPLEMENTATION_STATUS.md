@@ -83,7 +83,7 @@ Living record. Updated after every work package with commands run and actual res
 |---|---|
 | WP1 make "Deeper analysis" usable | **done** 2026-12-23 (below) |
 | WP2 ship REA, and its runner | **done** 2026-12-23 (below) |
-| WP3 results into evidence | not started |
+| WP3 results into evidence | **done** 2026-12-23 (below) |
 | WP4 explanations, app and command line | not started |
 | WP5 documents, package, release check | not started |
 
@@ -114,6 +114,23 @@ Living record. Updated after every work package with commands run and actual res
 - The trimmed copy and the full package gave identical answers in eight success and failure cases. No TCP connection
   belonged to the child during a run, and the game and REA folders were unchanged afterwards.
 - Not tested: IL2CPP metadata versions other than 31 (REA's repository has no usable files).
+
+### WP3 (done 2026-12-23)
+- `src/inspection/gamecode/`: decides the kind of game, reads Unity Mono and .NET assemblies and Unity IL2CPP through the
+  two REA commands, builds a call graph, and writes `game_code` evidence rows from the versioned list in
+  `rules/code_rules.json`. Other programs still go to Ghidra. It refuses while the game is running.
+- The desktop app and `ludoris-cli inspect --deep` use one factory (`src/application/deep_analyzer.cpp`). The profile has
+  a ninth area, "Game loop and frame pacing", and a "Game code" reference group. Plain-word explanations are WP4.
+- CLI run on both Unity fixtures (files only, never started): Mono 9 rows, IL2CPP 13 rows, all Appendix A facts present.
+  IL2CPP also reports the frame rate setting, which the plan expected it might miss.
+- Differences from the plan:
+  - A small IL2CPP function with no unwind entry (a leaf) is scanned for its final jump only, up to 64 bytes. Without this
+    `ChunkStreamer.ReadBlocking > File.ReadAllBytes` was missed.
+  - .NET method signatures come from a `methods` section in the same REA run, not a second `--type` run.
+  - "Scrambled names" also needs at least 20 classes, so a tiny game with short names is not flagged.
+- `-Suite fast`: 848 tests, 0 failures in `x64-debug`, `x64-release` and `x64-asan`. `gamecode_real` + `rea_real`: 6 passed
+  in each. `x64-release` `capture_real` (one at a time): 28, 0 failures, 6 skipped (need elevation); `deep_real`: 6 passed.
+  `x64-release-desktop` builds. Both check scripts OK.
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.

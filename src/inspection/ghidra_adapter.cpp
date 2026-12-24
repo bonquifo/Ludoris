@@ -275,7 +275,7 @@ Result<JdkInfo> resolveJdk(const GhidraInstall& ghidra, const std::optional<fs::
                        "Install a JDK and choose its folder under Preferences; Ludoris never installs one.");
 }
 
-MetricStatus GhidraAnalyzer::capabilityStatus(std::string& reason) const {
+MetricStatus GhidraAnalyzer::capabilityStatus(const std::filesystem::path&, std::string& reason) const {
     const auto home = configuredGhidraHome(options_.ghidraHome);
     if (!home) {
         reason = "no Ghidra folder is chosen";

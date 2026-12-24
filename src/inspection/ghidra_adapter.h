@@ -53,7 +53,7 @@ class GhidraAnalyzer final : public IDeepAnalyzer {
 public:
     GhidraAnalyzer(const storage::DataRoot& root, GhidraOptions options) : root_(root), options_(std::move(options)) {}
 
-    MetricStatus capabilityStatus(std::string& reason) const override;
+    MetricStatus capabilityStatus(const std::filesystem::path& executable, std::string& reason) const override;
     Result<DeepOutcome> analyze(const std::filesystem::path& executable, const std::string& sha256, std::stop_token stop) override;
 
 private:

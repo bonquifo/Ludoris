@@ -60,7 +60,8 @@ struct DeepOutcome {
 class IDeepAnalyzer {
 public:
     virtual ~IDeepAnalyzer() = default;
-    virtual MetricStatus capabilityStatus(std::string& reason) const = 0;
+    // Whether this program can be analyzed here and now, and if not, why.
+    virtual MetricStatus capabilityStatus(const std::filesystem::path& executable, std::string& reason) const = 0;
     virtual Result<DeepOutcome> analyze(const std::filesystem::path& executable, const std::string& sha256, std::stop_token stop) = 0;
 };
 

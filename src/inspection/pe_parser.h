@@ -80,6 +80,8 @@ struct PeInfo {
     bool isManaged = false;                 // CLR header present
     bool hasSecurityDirectory = false;
     std::uint32_t securityDirectorySize = 0;
+    std::uint32_t exceptionRva = 0;         // the x64 exception directory (.pdata); 0 when there is none
+    std::uint32_t exceptionSize = 0;
     std::uint64_t overlaySize = 0;          // bytes after the last section's raw data (includes any certificate table)
     std::vector<ProtectorMarker> protectorMarkers;
 
@@ -100,5 +102,17 @@ Result<PeInfo> parsePe(const ByteSource& source, const PeLimits& limits = {});
 std::optional<std::uint64_t> rvaToFileOffset(const PeInfo& pe, std::uint32_t rva, std::uint32_t length = 1);
 
 const char* machineName(PeMachine m);
+
+// A stretch of code and the function it belongs to: a compiler may split one function into several stretches, which the
+// unwind data chains back to the first.
+struct PeFunctionRange {
+    std::uint32_t begin = 0, end = 0;   // RVAs; end is past the last byte
+    std::uint32_t function = 0;         // RVA at which the owning function starts
+};
+
+// The x64 exception directory. Entries that cannot be read or followed are left out. Errors: unsupported (not x64),
+// parse_error (no directory inside the file), limit_exceeded.
+Result<std::vector<PeFunctionRange>> readFunctionRanges(const ByteSource& source, const PeInfo& pe,
+                                                        std::size_t maxEntries = 4'000'000);
 
 }  // namespace ludoris::inspection

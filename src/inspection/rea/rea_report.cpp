@@ -90,6 +90,7 @@ public:
         frames_.back().key = std::move(k);
         return true;
     }
+    // A method's "body" lists every instruction in it; nothing here reads it, so it is never built.
     bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception&) override { return false; }
 
 private:
@@ -122,6 +123,7 @@ private:
     }
 
     bool value(json v) {
+        if (skipped_) return true;
         if (!building_.empty()) {
             if (++entryValues_ > kMaxEntryValues) return false;
             place(std::move(v));
@@ -155,7 +157,9 @@ private:
 
     bool open(json container, bool isArray) {
         if (frames_.size() >= kMaxDepth) return false;
-        if (!building_.empty()) {
+        if (skipped_ || (building_.size() == 1 && frames_.back().key == "body")) {
+            ++skipped_;
+        } else if (!building_.empty()) {
             if (++entryValues_ > kMaxEntryValues) return false;
             building_.push_back(place(std::move(container)));
         } else if (inList()) {
@@ -171,7 +175,9 @@ private:
 
     bool close() {
         frames_.pop_back();
-        if (!building_.empty()) {
+        if (skipped_) {
+            --skipped_;
+        } else if (!building_.empty()) {
             building_.pop_back();
             if (building_.empty()) handler_(frames_[1].key, entry_);
         }
@@ -184,6 +190,7 @@ private:
     std::vector<json*> building_;   // the containers of the entry being built, outermost first
     json entry_;
     std::size_t entryValues_ = 0;
+    std::size_t skipped_ = 0;   // depth inside a part that is being left out
 };
 
 Error failure(ErrorCode code, const char* message, std::string detail) {

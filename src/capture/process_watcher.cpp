@@ -84,6 +84,19 @@ std::unique_ptr<IProcessSystem> makeSystemProcessApi() { return std::make_unique
 
 bool processHasExited(HANDLE handle) { return WaitForSingleObject(handle, 0) == WAIT_OBJECT_0; }
 
+bool programIsRunning(const std::filesystem::path& executable, IProcessSystem& system) {
+    const auto wanted = system.imageFileId(executable);
+    if (!wanted) return false;
+    const std::string name = lowerAscii(pathToUtf8(executable.filename()));
+    for (const std::uint32_t pid : system.enumerate()) {
+        const auto info = system.inspect(pid);
+        if (!info || info.value().exited || lowerAscii(pathToUtf8(info.value().imagePath.filename())) != name) continue;
+        const auto id = system.imageFileId(info.value().imagePath);
+        if (id && id.value() == wanted.value()) return true;
+    }
+    return false;
+}
+
 ProcessWatcher::ProcessWatcher(WatchTarget target, std::unique_ptr<IProcessSystem> system) : target_(std::move(target)), system_(std::move(system)) {
     target_.imageBaseName = lowerAscii(target_.imageBaseName);
 }

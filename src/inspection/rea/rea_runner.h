@@ -28,6 +28,7 @@ struct ManagedRequest {
     std::filesystem::path assembly;
     std::string sha256;
     std::chrono::milliseconds timeout{std::chrono::seconds(120)};
+    bool withMethods = false;   // also the method list, which holds parameter types; it roughly triples the report
 };
 struct Il2cppRequest {
     std::filesystem::path metadata, binary;   // binary is read only when link is set

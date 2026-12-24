@@ -74,6 +74,9 @@ private:
     bool reportedBefore(std::uint32_t pid, std::int64_t creation);
 };
 
+// Is the program in this very file running? Processes that may not be looked at do not count.
+bool programIsRunning(const std::filesystem::path& executable, IProcessSystem& system);
+
 // True when the process behind `handle` has exited.
 bool processHasExited(HANDLE handle);
 

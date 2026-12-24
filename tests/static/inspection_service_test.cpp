@@ -37,7 +37,7 @@ PeBuilder gamePe(std::uint32_t salt = 0) {
 
 struct FakeDeep final : IDeepAnalyzer {
     int calls = 0;
-    MetricStatus capabilityStatus(std::string&) const override { return MetricStatus::Ok; }
+    MetricStatus capabilityStatus(const std::filesystem::path&, std::string&) const override { return MetricStatus::Ok; }
     Result<DeepOutcome> analyze(const std::filesystem::path&, const std::string&, std::stop_token) override {
         ++calls;
         InspectionEvidence e;

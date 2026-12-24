@@ -160,6 +160,7 @@ Result<ReaRun> NodeReaRunner::run(const ManagedRequest& request, const Sink& sin
     c.arguments = {L"inspect-managed-members", assembly.value().wstring(), L"--max-metadata-representation-bytes", L"4294967296",
                    L"--detail", L"complete", L"--json", L"--no-retain", L"--filter-output",
                    L"subject,operation,evidence_format,normalized_result.coverage,normalized_result.types,normalized_result.call_edges"};
+    if (request.withMethods) c.arguments.back() += L",normalized_result.methods";
     c.timeout = request.timeout;
     return launch(c, sink, stop);
 }

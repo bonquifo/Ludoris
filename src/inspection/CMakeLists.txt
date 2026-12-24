@@ -13,7 +13,9 @@ ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/inspection_rules.json" kEm
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisExport.java" kLudorisExportScript _export_cpp)
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisPre.java" kLudorisPreScript _pre_cpp)
 ludoris_embed_text("${CMAKE_SOURCE_DIR}/third_party/rea/rea.lock.json" kReaLockJson _rea_cpp)
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/code_rules.json" kEmbeddedCodeRulesJson _code_rules_cpp)
 
 ludoris_add_library(ludoris_inspection LINK ludoris_domain ludoris_platform ludoris_storage)
-target_sources(ludoris_inspection PRIVATE "${_rules_cpp}" "${_export_cpp}" "${_pre_cpp}" "${_rea_cpp}")
+target_sources(ludoris_inspection PRIVATE "${_rules_cpp}" "${_export_cpp}" "${_pre_cpp}" "${_rea_cpp}"
+                                           "${_code_rules_cpp}")
 target_link_libraries(ludoris_inspection PUBLIC version wintrust crypt32)

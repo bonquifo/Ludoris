@@ -1,6 +1,6 @@
 #include "../commands.h"
 #include "../store_access.h"
-#include "../../inspection/ghidra_adapter.h"
+#include "../../application/deep_analyzer.h"
 #include "../../inspection/inspection_service.h"
 
 #include <iostream>
@@ -41,11 +41,8 @@ void registerInspect(CLI::App& app, CliContext& ctx) {
         if (!parseGameId(ctx, "inspect", *game, id)) return;
         auto store = openStore(ctx);
         if (!store) return fail(ctx, "inspect", store.error());
-        std::unique_ptr<inspection::GhidraAnalyzer> analyzer;
-        if (*deep) {
-            analyzer = std::make_unique<inspection::GhidraAnalyzer>(store.value()->root(),
-                                                                    inspection::ghidraOptionsFromPreferences(*store.value()));
-        }
+        std::unique_ptr<inspection::IDeepAnalyzer> analyzer;
+        if (*deep) analyzer = application::makeDeepAnalyzer(*store.value());
         inspection::InspectionService svc(*store.value(), analyzer.get());
         inspection::InspectOptions o;
         o.hash = !*noHash;

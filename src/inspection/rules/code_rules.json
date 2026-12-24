@@ -1,0 +1,89 @@
+{
+  "schema": "ludoris.code_rules/1.0",
+  "rulesetVersion": "1.0.0",
+  "description": "Calls in a game's own code that bear on memory, file loading, threads, waiting and the game loop. A match says that the code contains the call, never how often it runs or what it costs.",
+  "rules": [
+    {
+      "family": "forced_cleanup", "version": "1.0.0", "subsystem": "memory_api", "label": "Forced memory cleanup",
+      "meaning": "Asks for memory to be cleaned up now instead of when the engine chooses.",
+      "targets": ["System.GC.Collect", "UnityEngine.Resources.UnloadUnusedAssets"]
+    },
+    {
+      "family": "object_creation", "version": "1.0.0", "subsystem": "memory_api", "label": "Creating game objects",
+      "meaning": "Creates a new game object, which takes new memory.",
+      "targets": ["UnityEngine.Object.Instantiate", "UnityEngine.GameObject..ctor"]
+    },
+    {
+      "family": "object_pool", "version": "1.0.0", "subsystem": "memory_api", "label": "Reusing pooled objects",
+      "meaning": "Takes an object or buffer from a pool so that it can be used again.",
+      "targets": ["UnityEngine.Pool.*", "System.Buffers.ArrayPool.Rent"]
+    },
+    {
+      "family": "blocking_load", "version": "1.0.0", "subsystem": "file_io_api", "label": "Loading that waits",
+      "meaning": "Loads from disk and does not return until the data is there.",
+      "targets": ["System.IO.File.ReadAllBytes", "System.IO.File.ReadAllText", "System.IO.File.ReadAllLines",
+                  "UnityEngine.AssetBundle.LoadFromFile", "UnityEngine.AssetBundle.LoadFromMemory", "UnityEngine.Resources.Load",
+                  "UnityEngine.Resources.LoadAll", "UnityEngine.SceneManagement.SceneManager.LoadScene",
+                  "UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle.WaitForCompletion"]
+    },
+    {
+      "family": "background_load", "version": "1.0.0", "subsystem": "file_io_api", "label": "Loading in the background",
+      "meaning": "Starts a load and lets the game continue while it runs.",
+      "targets": ["UnityEngine.AssetBundle.LoadFromFileAsync", "UnityEngine.AssetBundle.LoadFromMemoryAsync",
+                  "UnityEngine.Resources.LoadAsync", "UnityEngine.SceneManagement.SceneManager.LoadSceneAsync",
+                  "System.IO.File.ReadAllBytesAsync", "System.IO.File.ReadAllTextAsync",
+                  "UnityEngine.AddressableAssets.Addressables.LoadAssetAsync",
+                  "UnityEngine.AddressableAssets.Addressables.LoadSceneAsync"]
+    },
+    {
+      "family": "own_thread", "version": "1.0.0", "subsystem": "thread_api", "label": "Starting its own threads",
+      "meaning": "Starts a thread that runs alongside the main one.",
+      "targets": ["System.Threading.Thread.Start"]
+    },
+    {
+      "family": "pool_thread", "version": "1.0.0", "subsystem": "thread_api", "label": "Work on the shared thread pool",
+      "meaning": "Hands work to the pool of threads that .NET shares.",
+      "targets": ["System.Threading.ThreadPool.QueueUserWorkItem", "System.Threading.ThreadPool.UnsafeQueueUserWorkItem",
+                  "System.Threading.Tasks.Task.Run", "System.Threading.Tasks.TaskFactory.StartNew"]
+    },
+    {
+      "family": "unity_jobs", "version": "1.0.0", "subsystem": "thread_api", "label": "Unity jobs",
+      "meaning": "Schedules a job for Unity's worker threads.",
+      "targets": ["Unity.Jobs.IJobExtensions.Schedule", "Unity.Jobs.IJobParallelForExtensions.Schedule",
+                  "Unity.Jobs.IJobForExtensions.Schedule", "Unity.Jobs.IJobForExtensions.ScheduleParallel",
+                  "UnityEngine.Jobs.IJobParallelForTransformExtensions.Schedule"]
+    },
+    {
+      "family": "lock", "version": "1.0.0", "subsystem": "sync_api", "label": "Locks",
+      "meaning": "Takes a lock, so only one thread at a time runs the protected part.",
+      "targets": ["System.Threading.Monitor.Enter", "System.Threading.Monitor.TryEnter"]
+    },
+    {
+      "family": "wait", "version": "1.0.0", "subsystem": "sync_api", "label": "Waiting",
+      "meaning": "Makes the calling thread wait.",
+      "targets": ["System.Threading.Thread.Sleep", "System.Threading.Thread.Join", "System.Threading.Tasks.Task.Wait",
+                  "System.Threading.Tasks.Task.WaitAll", "System.Threading.Tasks.Task.WaitAny", "System.Threading.WaitHandle.WaitOne",
+                  "System.Threading.ManualResetEventSlim.Wait", "System.Threading.SemaphoreSlim.Wait",
+                  "Unity.Jobs.JobHandle.Complete", "Unity.Jobs.JobHandle.CompleteAll"]
+    },
+    {
+      "family": "frame_pacing", "version": "1.0.0", "subsystem": "game_loop", "label": "Frame rate settings",
+      "meaning": "Sets how fast the game tries to draw frames.",
+      "targets": ["UnityEngine.Application.set_targetFrameRate", "UnityEngine.QualitySettings.set_vSyncCount",
+                  "Microsoft.Xna.Framework.Game.set_TargetElapsedTime", "Microsoft.Xna.Framework.Game.set_IsFixedTimeStep"]
+    },
+    {
+      "family": "resolution_scaling", "version": "1.0.0", "subsystem": "game_loop", "label": "Changing the render resolution",
+      "meaning": "Changes the resolution the game renders at while it runs.",
+      "targets": ["UnityEngine.ScalableBufferManager.ResizeBuffers"]
+    },
+    {
+      "family": "scene_search", "version": "1.0.0", "subsystem": "game_loop", "label": "Searching the scene",
+      "meaning": "Looks through the objects of the scene to find some.",
+      "targets": ["UnityEngine.GameObject.Find", "UnityEngine.GameObject.FindWithTag", "UnityEngine.GameObject.FindGameObjectWithTag",
+                  "UnityEngine.GameObject.FindGameObjectsWithTag", "UnityEngine.Object.FindObjectOfType",
+                  "UnityEngine.Object.FindObjectsOfType", "UnityEngine.Object.FindObjectsByType",
+                  "UnityEngine.Object.FindFirstObjectByType", "UnityEngine.Object.FindAnyObjectByType"]
+    }
+  ]
+}

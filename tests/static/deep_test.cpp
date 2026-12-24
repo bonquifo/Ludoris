@@ -106,7 +106,7 @@ TEST(DeepDiscoveryTest, CapabilityReportsWhyItIsUnavailable) {
     o.ghidraHome = dir.path() / "nowhere";
     GhidraAnalyzer a(store.value()->root(), o);
     std::string reason;
-    EXPECT_EQ(a.capabilityStatus(reason), MetricStatus::Unsupported);
+    EXPECT_EQ(a.capabilityStatus({}, reason), MetricStatus::Unsupported);
     EXPECT_FALSE(reason.empty());
 
     auto r = a.analyze(dir.path() / "x.exe", kSha, {});

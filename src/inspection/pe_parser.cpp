@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <set>
 
 namespace ludoris::inspection {
@@ -13,7 +14,7 @@ constexpr std::uint32_t kDelayDescriptorSize = 32;
 constexpr std::uint16_t kMagicPe32 = 0x10B;
 constexpr std::uint16_t kMagicPe32Plus = 0x20B;
 
-enum DirIndex { kDirExport = 0, kDirImport = 1, kDirSecurity = 4, kDirDebug = 6, kDirTls = 9, kDirDelayImport = 13, kDirClr = 14 };
+enum DirIndex { kDirExport = 0, kDirImport = 1, kDirException = 3, kDirSecurity = 4, kDirDebug = 6, kDirTls = 9, kDirDelayImport = 13, kDirClr = 14 };
 
 struct DataDir {
     std::uint32_t rva = 0;
@@ -439,6 +440,8 @@ Result<PeInfo> parsePe(const ByteSource& src, const PeLimits& limits) {
     pe.isManaged = dirs[kDirClr].rva != 0 && dirs[kDirClr].size != 0;
     pe.hasSecurityDirectory = dirs[kDirSecurity].rva != 0 && dirs[kDirSecurity].size != 0;   // RVA field is a file offset here
     pe.securityDirectorySize = dirs[kDirSecurity].size;
+    pe.exceptionRva = dirs[kDirException].rva;
+    pe.exceptionSize = dirs[kDirException].size;
 
     if (pe.hasExports) {
         if (const auto off = rvaToFileOffset(pe, dirs[kDirExport].rva, 40)) {
@@ -458,6 +461,68 @@ Result<PeInfo> parsePe(const ByteSource& src, const PeLimits& limits) {
         if (dirs[kDirDelayImport].rva != 0 && dirs[kDirDelayImport].size != 0) parseDelayImports(src, pe, limits, dirs[kDirDelayImport]);
     }
     return pe;
+}
+
+Result<std::vector<PeFunctionRange>> readFunctionRanges(const ByteSource& src, const PeInfo& pe, std::size_t maxEntries) {
+    constexpr std::uint32_t kEntry = 12, kMaxFunctionBytes = 16u << 20, kChainedInfo = 4;
+    constexpr int kMaxChain = 32;
+    if (pe.machine != PeMachine::X64)
+        return makeError(ErrorCode::Unsupported, Subsystem::Inspection, "Function boundaries are read from 64-bit x86 programs only.");
+    const std::size_t count = pe.exceptionSize / kEntry;
+    if (count > maxEntries) return makeError(ErrorCode::LimitExceeded, Subsystem::Inspection, "The program has too many functions to read.");
+    const std::uint32_t bytes = static_cast<std::uint32_t>(count * kEntry);
+    const auto at = count ? rvaToFileOffset(pe, pe.exceptionRva, bytes) : std::nullopt;
+    if (!at) return parseError("The program's function table is missing or outside the file.");
+
+    struct Entry {
+        std::uint32_t begin, end, unwind;
+    };
+    const auto entryAt = [&](std::uint32_t rva) -> std::optional<Entry> {
+        const auto off = rvaToFileOffset(pe, rva, kEntry);
+        if (!off) return std::nullopt;
+        std::uint32_t v[3];
+        if (!src.read(*off, v, sizeof(v))) return std::nullopt;
+        return Entry{v[0], v[1], v[2]};
+    };
+    // Where the function that owns this entry starts, following chained unwind data to the first stretch.
+    const auto owner = [&](Entry e) -> std::optional<std::uint32_t> {
+        for (int depth = 0; depth < kMaxChain; ++depth) {
+            std::optional<Entry> parent;
+            if (e.unwind & 1) {
+                parent = entryAt(e.unwind & ~1u);
+            } else {
+                const auto off = rvaToFileOffset(pe, e.unwind, 4);
+                if (!off) return std::nullopt;
+                std::uint8_t header[4];
+                if (!src.read(*off, header, sizeof(header))) return std::nullopt;
+                if (!((header[0] >> 3) & kChainedInfo)) return e.begin;
+                const std::uint32_t codes = (header[2] + 1u) & ~1u;   // unwind codes come in pairs
+                if (e.unwind > UINT32_MAX - 4 - codes * 2) return std::nullopt;
+                parent = entryAt(e.unwind + 4 + codes * 2);
+            }
+            if (!parent) return std::nullopt;
+            e = *parent;
+        }
+        return std::nullopt;
+    };
+
+    std::vector<PeFunctionRange> out;
+    out.reserve(count);
+    std::vector<std::uint8_t> table;
+    constexpr std::size_t kPerRead = 65536;   // entries
+    for (std::size_t first = 0; first < count; first += kPerRead) {
+        table.resize(std::min(kPerRead, count - first) * kEntry);
+        LUDORIS_CHECK(src.read(*at + first * kEntry, table.data(), table.size()));
+        for (std::size_t i = 0; i < table.size(); i += kEntry) {
+            Entry e{};
+            std::memcpy(&e.begin, table.data() + i, 4);
+            std::memcpy(&e.end, table.data() + i + 4, 4);
+            std::memcpy(&e.unwind, table.data() + i + 8, 4);
+            if (e.begin == 0 || e.end <= e.begin || e.end - e.begin > kMaxFunctionBytes) continue;
+            if (const auto function = owner(e)) out.push_back({e.begin, e.end, *function});
+        }
+    }
+    return out;
 }
 
 }  // namespace ludoris::inspection

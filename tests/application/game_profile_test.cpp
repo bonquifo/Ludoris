@@ -19,7 +19,7 @@ const Now kNow{UtcMicros(1'800'000'000'000'000), 0};
 // Stands in for Ghidra: its export format, turned into evidence by the production reader.
 class ExportingAnalyzer : public inspection::IDeepAnalyzer {
 public:
-    MetricStatus capabilityStatus(std::string&) const override { return MetricStatus::Ok; }
+    MetricStatus capabilityStatus(const std::filesystem::path&, std::string&) const override { return MetricStatus::Ok; }
     Result<inspection::DeepOutcome> analyze(const std::filesystem::path&, const std::string& sha256, std::stop_token) override {
         const auto doc = nlohmann::json::parse(R"({
           "schema":"ludoris.deep_export/1.0","ghidraVersion":"12.2","imageBase":5368709120,"analyzed":true,"functionCount":50,
@@ -83,7 +83,7 @@ TEST_F(GameProfileTest, InspectionBecomesRowsThatSeparateFactsFromUnknowns) {
     EXPECT_EQ(row("CPU scheduling").certainty, Certainty::Unknown);
     EXPECT_EQ(row("Memory management").certainty, Certainty::Unknown);
 
-    ASSERT_EQ(view.subsystems.size(), 8u);
+    ASSERT_EQ(view.subsystems.size(), 9u);
     for (const auto& s : view.subsystems) {
         EXPECT_FALSE(s.summary.empty()) << s.key;
         EXPECT_FALSE(s.cannotShow.empty()) << s.key;
@@ -124,6 +124,64 @@ TEST_F(GameProfileTest, GhidraResultsHaveNamesTheirOwnGroupAndOneConclusion) {
     }
     EXPECT_EQ(view.graphicsTitle.find("deep."), std::string::npos);
     EXPECT_EQ(std::count(view.graphicsModules.begin(), view.graphicsModules.end(), "D3D11CreateDevice"), 0);
+}
+
+// Stands in for the game code reader: rows as it writes them.
+class CodeAnalyzer : public inspection::IDeepAnalyzer {
+public:
+    MetricStatus capabilityStatus(const std::filesystem::path&, std::string&) const override { return MetricStatus::Ok; }
+    Result<inspection::DeepOutcome> analyze(const std::filesystem::path&, const std::string&, std::stop_token) override {
+        inspection::DeepOutcome out;
+        const auto row = [&out](const char* rule, EvidenceArea area, const char* observed) {
+            InspectionEvidence e;
+            e.id = newId<EvidenceTag>();
+            e.area = area;
+            e.source = "game_code";
+            e.ruleId = rule;
+            e.ruleVersion = "1.0.0";
+            e.strength = EvidenceStrength::Strong;
+            e.status = MetricStatus::Ok;
+            e.observed = observed;
+            e.conclusion = "A function that runs every frame can reach it.";
+            out.evidence.push_back(std::move(e));
+        };
+        row("code.forced_cleanup", EvidenceArea::MemoryApi, "EnemySpawner.Update > GC.Collect");
+        row("code.frame_pacing", EvidenceArea::GameLoop, "EnemySpawner.Start > Application.set_targetFrameRate");
+        return out;
+    }
+};
+
+TEST_F(GameProfileTest, GameCodeFactsHaveTheirOwnGroupAndTheGameLoopArea) {
+    const auto id = addCopyOfOwnExecutable();
+    CodeAnalyzer analyzer;
+    inspection::InspectionService inspector(*store, &analyzer);
+    inspection::InspectOptions options;
+    options.deep = true;
+    options.confirmAuthorized = true;
+    ASSERT_TRUE(inspector.inspect(id, options).ok());
+    const auto view = loadGameProfile(*store, id, kNow).value();
+
+    const auto area = [&view](const char* key) {
+        return *std::find_if(view.subsystems.begin(), view.subsystems.end(), [key](const CodeArea& s) { return s.key == key; });
+    };
+    const auto gameCode = [](const CodeArea& s) {
+        std::vector<std::string> items;
+        for (const auto& g : s.references)
+            if (g.module == "Game code") items = g.items;
+        return items;
+    };
+    EXPECT_EQ(gameCode(area("memory")), (std::vector<std::string>{"EnemySpawner.Update > GC.Collect"}));
+    EXPECT_NE(area("memory").summary.find("Forced memory cleanup"), std::string::npos) << area("memory").summary;
+    EXPECT_EQ(gameCode(area("game_loop")),
+              (std::vector<std::string>{"EnemySpawner.Start > Application.set_targetFrameRate"}));
+    EXPECT_EQ(area("game_loop").certainty, Certainty::Detected);
+    // A frame pacing fact is not a graphics API, and a code fact is not called an import.
+    EXPECT_EQ(area("game_loop").summary.find("code."), std::string::npos);
+    EXPECT_EQ(view.graphicsTitle.find("code."), std::string::npos);
+    const auto memoryRow = std::find_if(view.rows.begin(), view.rows.end(),
+                                        [](const ProfileRow& r) { return r.title == "Memory management"; });
+    ASSERT_NE(memoryRow, view.rows.end());
+    EXPECT_EQ(memoryRow->detail, "Game code creates or frees memory; how often requires a trace");
 }
 
 TEST_F(GameProfileTest, AnUnknownGameIsAnError) {

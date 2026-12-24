@@ -12,7 +12,7 @@
 namespace ludoris {
 
 enum class EvidenceArea { GraphicsApi, Engine, MemoryApi, FileIoApi, SyncApi, ThreadApi, Upscaler, FrameGeneration, LowLatency,
-                          Audio, AntiCheat, Protection, Runtime, FileIdentity, Signing, Container };
+                          Audio, AntiCheat, Protection, Runtime, FileIdentity, Signing, Container, GameLoop };
 LUDORIS_ENUM(EvidenceArea, {EvidenceArea::GraphicsApi, "graphics_api"}, {EvidenceArea::Engine, "engine"},
              {EvidenceArea::MemoryApi, "memory_api"}, {EvidenceArea::FileIoApi, "file_io_api"},
              {EvidenceArea::SyncApi, "sync_api"}, {EvidenceArea::ThreadApi, "thread_api"},
@@ -20,7 +20,8 @@ LUDORIS_ENUM(EvidenceArea, {EvidenceArea::GraphicsApi, "graphics_api"}, {Evidenc
              {EvidenceArea::LowLatency, "low_latency"}, {EvidenceArea::Audio, "audio"},
              {EvidenceArea::AntiCheat, "anti_cheat"}, {EvidenceArea::Protection, "protection"},
              {EvidenceArea::Runtime, "runtime"}, {EvidenceArea::FileIdentity, "file_identity"},
-             {EvidenceArea::Signing, "signing"}, {EvidenceArea::Container, "container"})
+             {EvidenceArea::Signing, "signing"}, {EvidenceArea::Container, "container"},
+             {EvidenceArea::GameLoop, "game_loop"})
 
 enum class EvidenceStrength { Strong, Weak, None };
 LUDORIS_ENUM(EvidenceStrength, {EvidenceStrength::Strong, "strong"}, {EvidenceStrength::Weak, "weak"}, {EvidenceStrength::None, "none"})
@@ -39,10 +40,10 @@ LUDORIS_ENUM(SigningStatus, {SigningStatus::SignedValid, "signed_valid"}, {Signi
 struct InspectionEvidence {
     EvidenceId id;
     EvidenceArea area = EvidenceArea::Runtime;
-    std::string source;                          // pe_import | pe_delay_import | pe_header | pe_section | file_scan | version_info | authenticode | ghidra
+    std::string source;                          // pe_import | pe_delay_import | pe_header | pe_section | file_scan | version_info | authenticode | ghidra | game_code
     std::optional<std::string> moduleName;       // DLL or file name
     std::optional<std::string> fileRelpath;      // relative to the install root (redacted on export)
-    std::optional<std::string> peField;          // e.g. "ImportDescriptor[3].Name"
+    std::optional<std::string> peField;          // e.g. "ImportDescriptor[3].Name"; for game_code, how it is reached
     std::optional<std::uint64_t> fileOffset;
     std::optional<std::uint32_t> rva;
     EvidenceStrength strength = EvidenceStrength::Weak;

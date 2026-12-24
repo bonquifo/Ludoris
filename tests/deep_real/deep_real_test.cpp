@@ -54,7 +54,7 @@ struct Env {
             o.javaHome = tools.jdk;
             GhidraAnalyzer a(store->root(), o);
             std::string reason;
-            usable = a.capabilityStatus(reason) == MetricStatus::Ok;
+            usable = a.capabilityStatus({}, reason) == MetricStatus::Ok;
         }
     }
     GhidraOptions options() const {

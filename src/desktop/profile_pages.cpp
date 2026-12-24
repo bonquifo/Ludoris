@@ -1,7 +1,7 @@
 #include "profile_pages.h"
 
+#include "application/deep_analyzer.h"
 #include "application/format.h"
-#include "inspection/ghidra_adapter.h"
 #include "inspection/inspection_service.h"
 #include "platform/text.h"
 #include "theme.h"
@@ -52,11 +52,6 @@ QWidget* makeScroll(QVBoxLayout** content) {
     scroll->viewport()->setAutoFillBackground(false);
     holder->setAutoFillBackground(false);
     return scroll;
-}
-
-std::unique_ptr<inspection::GhidraAnalyzer> makeAnalyzer(AppController& controller) {
-    return std::make_unique<inspection::GhidraAnalyzer>(controller.store().root(),
-                                                        inspection::ghidraOptionsFromPreferences(controller.store()));
 }
 
 struct ProfileLoad {
@@ -198,7 +193,7 @@ void ProfilePage::reload() {
         [controller, id = *game_] {
             ProfileLoad load{application::loadGameProfile(controller->store(), id, application::systemNow()),
                              MetricStatus::Unsupported, {}};
-            load.deepStatus = makeAnalyzer(*controller)->capabilityStatus(load.deepReason);
+            load.deepStatus = application::deepAnalysisStatus(controller->store(), id, load.deepReason);
             return load;
         },
         [this, generation](ProfileLoad load) {
@@ -305,8 +300,8 @@ void ProfilePage::inspect(bool deep) {
     AppController* controller = &controller_;
     controller_.run(
         [controller, id = *game_, deep, chosen, stop = operation_.get_token()] {
-            std::unique_ptr<inspection::GhidraAnalyzer> analyzer;
-            if (deep) analyzer = makeAnalyzer(*controller);
+            std::unique_ptr<inspection::IDeepAnalyzer> analyzer;
+            if (deep) analyzer = application::makeDeepAnalyzer(controller->store());
             inspection::InspectionService service(controller->store(), analyzer.get());
             inspection::InspectOptions options;
             options.deep = deep;
