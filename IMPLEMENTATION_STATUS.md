@@ -85,7 +85,7 @@ Living record. Updated after every work package with commands run and actual res
 | WP2 ship REA, and its runner | **done** 2026-12-23 (below) |
 | WP3 results into evidence | **done** 2026-12-23 (below) |
 | WP4 explanations, app and command line | **done** 2026-12-23 (below) |
-| WP5 documents, package, release check | not started |
+| WP5 documents, package, release check | **done** 2026-12-23 (below); live test is the user's |
 
 ### WP1 (done 2026-12-23)
 - Added `deep.java_path`, a "Program analysis tools" panel in Preferences (folder pickers that accept a ZIP's outer
@@ -145,6 +145,17 @@ Living record. Updated after every work package with commands run and actual res
   without recordings, as before.
 - `-Suite fast`: 857 tests, 0 failures, 0 skipped in `x64-debug`, `x64-release` and `x64-asan`. `gamecode_real` +
   `rea_real`: 6 passed in each. `x64-release-desktop` builds. Both check scripts OK.
+
+### WP5 (done 2026-12-23)
+- User guide, limitations, architecture, command line, live testing and package README updated. Measurements:
+  `docs\validation\game-analysis.md`.
+- `tools\package.ps1`: `Ludoris-0.1.0-win64.zip`, 52.7 MB, 992 files, sha256 `bc0b763b…`.
+- `tools\smoke.ps1` now runs from a folder with spaces and non-English letters and also runs the deeper analysis on both
+  Unity fixtures with the packaged REA (9 and 13 rows). Passed.
+- `-Suite fast`: 857, 0 failures, 0 skipped in each of `x64-release`, `x64-debug`, `x64-asan`. `-Suite real`: 85 / 84 / 84,
+  0 failures; skipped 6 / 6 / 7 (ETW tests that need elevation or no tracing rights, and one overhead test under ASan).
+- `tools\e2e.ps1`, `ui-lifecycle.ps1` and `ui-lifecycle.ps1 -CloseWhileRecording` passed. Both check scripts OK.
+- **Left for the user:** the live test on real games (`docs\live-game-testing.md`, "Deeper analysis").
 
 ## Known limitations
 See docs/LIMITATIONS.md (and the "Not checked" list in docs/validation/release.md). Deviations D-1 to D-6 are listed there too; rationale in MASTER_PLAN §3.3.

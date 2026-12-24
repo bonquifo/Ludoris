@@ -1,7 +1,7 @@
 # Architecture
 
 C++20, MSVC, CMake with vcpkg. One process (the app or the command line) plus PresentMon as a child process during a
-capture. No service, driver, network access or AI/ML at run time.
+capture, and Node.js running REA during a deeper analysis. No service, driver, network access or AI/ML at run time.
 
 ## Modules (`src\`, each a static library `ludoris_<name>`)
 
@@ -11,7 +11,7 @@ capture. No service, driver, network access or AI/ML at run time.
 | `platform` | Thin Windows helpers: paths and text, hashing, ids, clock, registry autostart. |
 | `storage` | SQLite (WAL) behind one locked connection, migrations, profiles, preferences, data-folder ownership, redaction. |
 | `inventory` | Read-only hardware and capability probing (DXGI, SMBIOS, NVML, storage, trust checks). |
-| `inspection` | Read-only PE and folder inspection; optional offline Ghidra analysis of a build you authorize. |
+| `inspection` | Read-only PE and folder inspection, and the deeper analysis of a build you authorize: game code through REA (`rea\`, `gamecode\`), other programs through Ghidra. |
 | `capture` | `CaptureService`: waits for the chosen program, records frames (PresentMon), sensors and optional ETW detail, spools to disk, finalizes into the store. Never launches or touches the target. |
 | `analysis` | Frame metrics, hitches, sensor windows, diagnostic rules, comparison, prediction, report export, external-log cross-check. |
 | `application` | View models for each screen. No Qt, so they are unit tested directly. |
@@ -31,6 +31,19 @@ a backend target links Qt when the desktop is off.
 States: idle, preflight, armed, recording, stopping, finalizing, then completed, canceled, discarded, failed or
 interrupted.
 
+## Deeper analysis
+`application::makeDeepAnalyzer` gives the desktop app and the command line the same analyzer. It refuses while the game
+runs, then picks a reader from the files beside the program:
+
+1. Unity Mono or .NET: each game assembly goes through `rea inspect-managed-members`.
+2. Unity IL2CPP: `rea inspect-il2cpp-metadata` names the functions; Ludoris itself reads the direct calls and jumps in
+   `GameAssembly.dll`, within the function bounds of its unwind table.
+3. Anything else: Ghidra.
+
+REA's report is parsed while it arrives, turned into a call graph, matched against `rules\code_rules.json` and stored
+as `game_code` evidence rows. The plain sentences on the structure page are made from stored rows when the page is shown
+(`application\code_explain.cpp`), so better wording reaches old inspections.
+
 ## Data
 `%LOCALAPPDATA%\Ludoris` (or `--data-dir`): `db`, `sessions` (staging and committed), `artwork`, `cache`, `logs`, `tmp`,
 `exports`. Deletion goes only through paths proven to be inside that folder. Missing values are stored as null with a
@@ -43,5 +56,6 @@ only place that switches screens. `Tray` shows the capture state and never opens
 
 ## Tests
 CTest labels per module; fakes exist only under `tests\`, behind the provider and probe interfaces. Real-capture tests
-use `ludoris-test-renderer.exe`, a small Direct3D 11 program with known timing. Scripts: `tools\test.ps1`, `e2e.ps1`,
+use `ludoris-test-renderer.exe`, a small Direct3D 11 program with known timing. Game code tests use a Unity project
+in `tests\fixtures\unity`, built by `tools\build-unity-fixture.ps1`; its builds are read, never started. Scripts: `tools\test.ps1`, `e2e.ps1`,
 `overhead.ps1`, `ui-lifecycle.ps1`, `package.ps1`, `smoke.ps1`.

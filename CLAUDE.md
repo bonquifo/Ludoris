@@ -5,7 +5,7 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 ## Where things are
 - **Spec (authoritative):** [docs/handoff/CLAUDE.md](docs/handoff/CLAUDE.md) and `docs\handoff\docs\ludoris\*.md`. This is a hash-verified verbatim copy of the original handoff. Never edit it.
 - **Execution plan:** [docs/plan/MASTER_PLAN.md](docs/plan/MASTER_PLAN.md). Follow its phases (B0 → B5 → G1 → U1 → U2 → R1) and work packages in order. All are complete.
-- **Current work:** [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (game code structure with REA, plain-word explanations, "Deeper analysis" fixes). Do WP1 to WP5 in order.
+- **Current work:** [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (game code structure with REA, plain-word explanations, "Deeper analysis" fixes). WP1 to WP5 are done; the live test with real games is the user's.
 - **Living status:** `IMPLEMENTATION_STATUS.md`. Read it first in every session, and update it after every work package with commands and actual results.
 - **Validation evidence:** `docs\validation\`.
 
@@ -63,4 +63,5 @@ Commands are filled in during B0. Keep this section accurate.
 - End-to-end: `powershell -File tools\e2e.ps1`
 - UI capture lifecycle: `powershell -File tools\ui-lifecycle.ps1` (add `-CloseWhileRecording`; needs the `x64-desktop-dev` build)
 - Overhead: `powershell -File tools\overhead.ps1`
-- Package: `powershell -File tools\package.ps1` (ZIP under `out\package\`), then `powershell -File tools\smoke.ps1`
+- Package: `powershell -File tools\package.ps1` (ZIP under `out\package\`), then `powershell -File tools\smoke.ps1` (needs the Unity fixtures)
+- Unity fixtures for game code tests: `powershell -File tools\build-unity-fixture.ps1` (builds are only read, never started)

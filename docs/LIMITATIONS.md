@@ -13,6 +13,27 @@ What this version cannot do, or has not been shown to do.
 - The real taskbar tray interaction, a screen reader pass, window snapping and moving between monitors of different
   scaling were not checked by hand.
 
+- **Deeper analysis has not been run on a real game.** It was checked on a small Unity 6 project built for the test (Mono
+  and IL2CPP), on Unity's own 10 MB editor library, and on Ludoris's test renderer (Ghidra).
+
+## Deeper analysis
+- It reads files only, so it shows what code can do, never what runs, how often, or what it costs.
+- Only Unity and .NET games have their own functions named. Other programs need Ghidra and show Windows functions only.
+- "Every frame" means reachable within 4 calls from `Update`, `LateUpdate`, `FixedUpdate`, `OnGUI` or `OnRenderImage`
+  (XNA: `Update` and `Draw`). Deeper chains, coroutines and calls through events or delegates are listed without that
+  mark, a lambda counts as part of the function that defines it, and an override reached only through its base method may
+  be missed.
+- At most 12 places are listed for each kind of call, and at most 12 of a game's assemblies (64 MB each) are read.
+- Unity IL2CPP: calls the compiler merged into their caller, and calls through pointers, interfaces or generic code, are
+  not seen. Only metadata version 31 has been tried. When the report about a very large game exceeds the reader's limit,
+  only the number of classes and functions is shown.
+- The reader needs about 4 GB of free memory and used 1.6 GB for a 10 MB assembly. Reading game code stops after 5
+  minutes.
+- The reader is REA on Node.js. It is started with file-access limits, but Node.js cannot limit network access; Ludoris
+  runs only REA's two local file commands.
+- `ludoris-cli doctor` reports Ghidra from the `GHIDRA_INSTALL_DIR` variable only, not from the folder chosen in
+  Preferences.
+
 ## By design or by platform
 - Frame timing needs membership of **Performance Log Users** (or running elevated). Ludoris never elevates itself.
 - Per-thread CPU scheduling, hard page faults and CPU sampling need Ludoris to be started elevated. Without that, the

@@ -30,6 +30,16 @@ first that the game's rules allow third-party windows on top, especially with an
 - Any stutter, focus change, window or sound from Ludoris while playing?
 - Did the report and findings make sense?
 
+## Deeper analysis
+With the game closed, try **Deeper analysis…** on one Unity Mono game, one Unity IL2CPP game and one Unreal game (the
+last needs Ghidra, and takes much longer). Check the game's licence terms first if that matters to you. Note:
+
+- the engine and its version, if you know them;
+- what was found, the coverage line under "Structure and evidence", and how long it took;
+- whether the plain sentences were right, understandable and useful.
+
+Keep what a real game's analysis shows to yourself unless you choose to share it; it is never part of this repository.
+
 ## Reporting back
 In **Sessions**, export the recording as JSON (leave "Include file paths in exports" off). The export removes paths and
 your user and computer names; still read it before sharing. Note the game, what you saw, and what you expected.

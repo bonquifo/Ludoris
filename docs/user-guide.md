@@ -58,20 +58,41 @@ afterwards.
 follow-up runs. Per-thread CPU evidence additionally needs Ludoris itself to be started elevated.
 
 ## Deeper analysis
-**Deeper analysis…** on a game's profile reads the program itself to find which Windows functions its code calls: memory,
-files, threads, waiting and graphics start-up. It asks first whether you are authorized to analyze that software.
+**Deeper analysis…** on a game's profile reads the program's code, with the game closed and without ever starting it. It
+asks first whether you are authorized to analyze that software. Some games' licence terms forbid this kind of analysis;
+whether to run it is your choice. Protected programs are refused.
 
-To set it up, open **Preferences → Program analysis tools**:
+### Unity and .NET games
+Nothing to set up. Ludoris reads the game's own code files, which usually takes seconds, and looks for code that can:
+
+- ask for a memory cleanup, create game objects or reuse them from a pool;
+- load files while the game waits, or in the background;
+- start threads, hand work to background threads or Unity jobs, take locks or wait;
+- change the frame rate limit, screen sync or render resolution, or search the scene for objects.
+
+It also says whether such a call can be reached from code that runs every frame.
+
+The files are read by [REA](https://github.com/morluto/rea), which ships inside Ludoris. REA is made to be used by AI
+agents; Ludoris uses only its two file readers, with no agent, no AI model and no network.
+
+- With a Unity **IL2CPP** game, calls the compiler merged into their caller, or made through pointers, are not visible.
+- When a game's names are scrambled, only counts are shown.
+- A protected game, or an engine version Ludoris does not know, is reported as unreadable.
+- It needs about 4 GB of free memory.
+
+### Other games
+Programs written in C++ and the like are read with Ghidra, which you install yourself. Open **Preferences → Program
+analysis tools**:
 1. Choose your own **Ghidra** folder (12.x).
 2. Choose a **Java Development Kit** folder. Ghidra 12.2 needs JDK 25, 12.1 needs JDK 21. Ludoris may already find one.
 
-Ludoris installs neither. If you pick the folder a ZIP unpacked into, it uses the installation inside it.
+Ludoris installs neither. If you pick the folder a ZIP unpacked into, it uses the installation inside it. This shows
+which Windows functions the code calls, and can take from half a minute to many minutes. **Cancel** stops it.
 
-- It reads a copy of the program while the game is closed, without starting it. Protected programs are refused.
-- It can take from half a minute to many minutes for a large game. **Cancel** stops it.
-- Results appear under **Inspect structure**, under "Program code (Ghidra)".
-- They show that code *can* call a function, not how often, or whether that code runs while you play. They never change
-  a finding, a comparison or an estimate.
+### Reading the results
+Open **Inspect structure**. Each area begins with a few plain sentences, then lists what they rest on; a line under the
+title says how much code was read. These results show what code *can* do, not how often, or whether it runs while you
+play. They never change a finding, a comparison or an estimate.
 
 ## Read the results
 - **Session report**: average frame rate, **1% low**, 99th percentile frame time, the frame-time chart and the main

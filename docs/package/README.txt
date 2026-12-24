@@ -19,6 +19,10 @@ system tray and records a game from your library when it starts.
 Preferences -> "In-game readout" (off by default) shows the frame rate, frame time and recording time in a corner of the
 game while recording. It does not appear over exclusive fullscreen.
 
+"Deeper analysis" on a game's profile reads the game's code files while the game is closed. For Unity and .NET games
+it uses REA (collectors\REA, with Node.js). REA is a tool made for AI agents; Ludoris uses only its two file readers,
+with no agent, no AI model and no network.
+
 The package is not code-signed, so Windows SmartScreen may warn when you first run it.
 
 Your data is stored in %LOCALAPPDATA%\Ludoris. To uninstall, turn "Start with Windows" off if you turned it on, delete
