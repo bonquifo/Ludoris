@@ -323,6 +323,16 @@ TEST(Rules, D10NeedsReasonsLowerClocksAndSlowerFrames) {
     EXPECT_EQ(f.run("D10").state, RuleState::NotEvaluable);
 }
 
+// A constant processor workload paces frames as evenly as a limiter: at an unusual rate a full core explains it.
+TEST(Rules, EvenFramesAtAnUnusualRateWithAFullCoreAreNotACap) {
+    auto f = cpuBound();
+    f.each([](WindowFeatures& w) { w.pacingShare = 0.97; w.pacingRateFps = 43.4; w.busiestThreadCores = 0.98; });
+    EXPECT_EQ(f.run("D11").state, RuleState::NotTriggered);
+    EXPECT_EQ(f.run("D02").state, RuleState::Triggered);
+    f.each([](WindowFeatures& w) { w.busiestThreadCores = 0.2; });
+    EXPECT_EQ(f.run("D11").state, RuleState::Triggered);
+}
+
 TEST(Rules, D11NegativeForUnevenFrames) {
     auto f = gpuBound();
     f.each([](WindowFeatures& w) { w.pacingShare = 0.4; w.pacingRateFps = 60; });

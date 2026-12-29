@@ -144,6 +144,8 @@ double namedRate(double rate) {
     return std::fabs(nearest - rate) <= 0.015 * nearest ? nearest : rate;
 }
 
+bool isCommonRate(double rate) { return std::find(kCommonRates.begin(), kCommonRates.end(), rate) != kCommonRates.end(); }
+
 std::optional<FrameCluster> dominantCluster(const std::vector<double>& durationsMs, double tolerance) {
     if (durationsMs.empty() || tolerance <= 0) return std::nullopt;
     std::vector<double> sorted = durationsMs;

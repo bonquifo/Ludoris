@@ -60,6 +60,7 @@ void SensorTickEngine::begin(const SensorTargetInfo& info) {
     info_ = info;
     logical_ = src_.logicalProcessorCount();
     attribution_ = std::make_unique<AdapterAttribution>(info_.adapters, cfg_.adapterKey, cfg_.attribution);
+    if (cfg_.sampleThreads) src_.primeThreads();
 }
 
 void SensorTickEngine::put(std::string metricId, MetricScope scope, const std::string& entity, const char* unit, const char* source,
@@ -360,8 +361,9 @@ void SensorTickEngine::tickThreads() {
     threadsDenied_ = std::max(threadsDenied_, r.denied);
     threadsTotalPeak_ = std::max(threadsTotalPeak_, r.total);
     threadsTruncated_ = threadsTruncated_ || r.truncated;
-    put(std::string(sm::kProcessThreads) + ".listed", MetricScope::Process, pidText_, "count", kSrcThreads, MetricStatus::Ok,
-        static_cast<double>(r.total));
+    if (r.listed)
+        put(std::string(sm::kProcessThreads) + ".listed", MetricScope::Process, pidText_, "count", kSrcThreads, MetricStatus::Ok,
+            static_cast<double>(r.total));
 
     std::vector<std::pair<double, std::uint32_t>> shares;   // (cores, thread number)
     for (const ThreadReading& t : r.threads) {

@@ -40,6 +40,8 @@ struct FrameCluster {
 std::optional<FrameCluster> dominantCluster(const std::vector<double>& durationsMs, double tolerance);
 // `rate` itself, or the common setting it matches (30, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240, 360).
 double namedRate(double rate);
+// Whether `rate` is one of those common settings.
+bool isCommonRate(double rate);
 
 struct WindowResult {
     std::vector<WindowFeatures> windows;

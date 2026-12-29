@@ -1,6 +1,7 @@
 #include "rules.h"
 
 #include "../metrics/stat_util.h"
+#include "../windows/window_features.h"
 
 #include <algorithm>
 #include <array>
@@ -33,7 +34,12 @@ bool windowIsCapped(const WindowFeatures& w, const RulesConfig& c) {
     if (w.configuredCapShare) {
         return *w.configuredCapShare > c.capClusterShare && (!w.gpuBusyRatio || *w.gpuBusyRatio < c.capGpuHeadroomRatio);
     }
-    return w.pacingShare && *w.pacingShare > c.pacingClusterShare && w.gpuBusyRatio && *w.gpuBusyRatio < c.pacingGpuHeadroomRatio;
+    if (!(w.pacingShare && *w.pacingShare > c.pacingClusterShare && w.gpuBusyRatio && *w.gpuBusyRatio < c.pacingGpuHeadroomRatio))
+        return false;
+    // A constant workload paces frames as evenly as a limiter does. At a rate limiters are not usually set to, a thread
+    // using nearly a whole core says it is the workload.
+    const bool usualRate = !w.pacingRateFps || isCommonRate(*w.pacingRateFps);
+    return usualRate || !(w.busiestThreadCores && *w.busiestThreadCores >= c.hotThreadCores);
 }
 
 namespace {

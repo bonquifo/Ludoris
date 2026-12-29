@@ -96,7 +96,8 @@ struct ThreadReading {
 };
 struct ThreadsReading {
     std::vector<ThreadReading> threads;             // threads that could be opened
-    int total = 0;                                  // threads the process has
+    int total = 0;                                  // threads the process had when they were last listed
+    bool listed = true;                             // `total` was counted for this reading
     int denied = 0;                                 // threads that could not be opened (counted once each)
     bool truncated = false;                         // more threads than are followed
 };
@@ -134,6 +135,8 @@ public:
     virtual PdhSnapshot readPdh(bool reexpandInstances) = 0;
     // The game's threads. nullopt when the source does not collect them.
     virtual std::optional<Measured<ThreadsReading>> threads() { return std::nullopt; }
+    // Called once during setup, only when threads are to be sampled: the first, costly listing happens here.
+    virtual void primeThreads() {}
     // Versions and settings stored with the session.
     virtual nlohmann::json describe() const { return nlohmann::json::object(); }
 };
