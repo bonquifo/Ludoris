@@ -190,6 +190,38 @@ TEST_F(EtwDecoderTest, ManifestFileDiskProcessMemory) {
     EXPECT_EQ(e.bytes, 250u);
 }
 
+// Layouts as TDH reports them on Windows 11 build 26300; the values are synthetic.
+TEST_F(EtwDecoderTest, ImageLoadCarriesBaseSizeProcessAndPath) {
+    Payload p;   // v3
+    p.ptr(0x7FF700000000).ptr(0x200000).u32(100).u32(0).u32(0).u8(0).u8(0).u16(0).ptr(0x140000000).u32(0).u32(0).u32(0).u32(0);
+    p.wstr(L"\\Device\\HarddiskVolume3\\Games\\Sample\\sample.dll");
+    auto r = classicRecord(kClassImage, 10, 3, msToTicks(2), p);
+    EtwEvent e;
+    ASSERT_TRUE(decode(r, EtwOrigin::Kernel, e));
+    EXPECT_EQ(e.kind, EtwEventKind::ImageLoad);
+    EXPECT_EQ(e.address, 0x7FF700000000u);
+    EXPECT_EQ(e.bytes, 0x200000u);
+    EXPECT_EQ(e.pid, 100u);
+    EXPECT_EQ(e.name, L"\\Device\\HarddiskVolume3\\Games\\Sample\\sample.dll");
+}
+
+TEST_F(EtwDecoderTest, ThreadNameIsReadAndAnUnterminatedOneIsBounded) {
+    Payload p;   // v2: ProcessId ThreadId ThreadName
+    p.u32(100).u32(35).wstr(L"render");
+    auto r = classicRecord(kClassThread, 72, 2, msToTicks(2), p);
+    EtwEvent e;
+    ASSERT_TRUE(decode(r, EtwOrigin::Kernel, e));
+    EXPECT_EQ(e.kind, EtwEventKind::ThreadName);
+    EXPECT_EQ(e.tid, 35u);
+    EXPECT_EQ(e.name, L"render");
+
+    Payload open;
+    open.u32(100).u32(35);
+    for (int i = 0; i < 5000; ++i) open.u16(L'x');
+    auto longName = classicRecord(kClassThread, 72, 2, msToTicks(3), open);
+    if (decode(longName, EtwOrigin::Kernel, e)) EXPECT_LE(e.name.size(), 1024u);
+}
+
 TEST_F(EtwDecoderTest, SchemasAreCachedPerProviderEventAndVersion) {
     EtwEvent e;
     for (int i = 0; i < 5; ++i) {

@@ -1,4 +1,4 @@
-// D01-D12: positive, negative and missing-data fixtures plus the counterexamples of MASTER_PLAN B4. Every window here is a
+// D01-D15: positive, negative and missing-data fixtures plus the counterexamples of MASTER_PLAN B4. Every window here is a
 // SYNTHETIC fixture built in the test; nothing is a measurement.
 #include "analysis/rules/rules.h"
 
@@ -63,11 +63,11 @@ Fixture cpuBound() {
     return f;
 }
 
-TEST(Rules, ReturnsAllTwelveRulesInOrder) {
+TEST(Rules, ReturnsAllFifteenRulesInOrder) {
     const Fixture f;
     const auto all = evaluateRules(RuleInputs{f.windows, f.hitches, f.session, f.config});
-    ASSERT_EQ(all.size(), 12u);
-    for (int i = 0; i < 12; ++i) EXPECT_EQ(all[static_cast<std::size_t>(i)].ruleId, (i < 9 ? "D0" : "D") + std::to_string(i + 1));
+    ASSERT_EQ(all.size(), 15u);
+    for (int i = 0; i < 15; ++i) EXPECT_EQ(all[static_cast<std::size_t>(i)].ruleId, (i < 9 ? "D0" : "D") + std::to_string(i + 1));
 }
 
 TEST(Rules, NoDataIsNeverNotTriggeredForSignalRules) {
@@ -227,10 +227,72 @@ TEST(Rules, D07GpuIdleDuringRepeatedHitches) {
     EXPECT_EQ(f.run("D07").state, RuleState::NotTriggered);
 }
 
-TEST(Rules, D08IsAlwaysUnavailable) {
-    const auto r = gpuBound().run("D08");
-    EXPECT_EQ(r.state, RuleState::NotEvaluable);
-    EXPECT_EQ(r.confidence, Confidence::Unavailable);
+TEST(Rules, D08NeedsMeasuredCachesAndNeverExceedsPossible) {
+    Fixture f;
+    EXPECT_EQ(f.run("D08").state, RuleState::NotEvaluable) << "the caches were not measured";
+    f.hitches = {Fixture::hitch(5), Fixture::hitch(20)};
+    f.session.shaderCacheBytesGrown = 0.0;
+    EXPECT_EQ(f.run("D08").state, RuleState::NotTriggered);
+    // Small writes right around repeated hitches count even when the caches grew little.
+    f.session.gameCacheWriteBytes = 4096.0;
+    f.hitches[0].cacheWriteBytes = 2048.0;
+    EXPECT_EQ(f.run("D08").state, RuleState::NotTriggered) << "one coincidence is not repetition";
+    f.hitches[1].cacheWriteBytes = 2048.0;
+    const auto r = f.run("D08");
+    EXPECT_EQ(r.state, RuleState::Triggered);
+    EXPECT_EQ(r.confidence, Confidence::Possible);
+}
+
+TEST(Rules, D05UsesPagingOnlyWhenItWasMeasured) {
+    Fixture f;
+    f.session.deviceVramCapacityBytes = 8e9;
+    f.each([](WindowFeatures& w) { w.deviceVramBytes = 7.9e9; });
+    const auto without = f.run("D05");
+    f.session.pagedBytesTotal = 0.0;
+    const auto with = f.run("D05");
+    ASSERT_EQ(with.evidence.size(), without.evidence.size() + 1);
+    EXPECT_FALSE(with.evidence.back().supporting) << "nothing was moved";
+    EXPECT_EQ(with.confidence, Confidence::Observed);
+}
+
+TEST(Rules, DetailedTraceContextAddsEvidenceWithoutRaisingConfidence) {
+    Fixture f;
+    f.session.detailedIo = true;
+    f.hitches = {Fixture::hitch(5), Fixture::hitch(20)};
+    for (auto& h : f.hitches) {
+        h.ioReadBytes = 16.0 * 1024 * 1024;
+        h.gpuBusyRatio = 0.05;
+    }
+    f.session.gameDataReadShare = 0.1;
+    f.session.topWakePair = "main -> worker (60% of wake-ups)";
+    const auto storage = f.run("D06");
+    EXPECT_EQ(storage.confidence, Confidence::Possible);
+    EXPECT_TRUE(std::any_of(storage.evidence.begin(), storage.evidence.end(),
+                            [](const RuleEvidence& e) { return e.metric == "game_folder_read_share" && !e.supporting; }));
+    const auto wait = f.run("D07");
+    EXPECT_EQ(wait.confidence, Confidence::Possible);
+    EXPECT_NE(wait.technical.find("main -> worker"), std::string::npos);
+}
+
+TEST(Rules, D09CountsMemoryRequestsWhenTheyWereTraced) {
+    Fixture f;
+    f.each([](WindowFeatures& w) { w.privateBytes = 2e9 + w.index * 2e8; });
+    f.session.allocationsPerSecond = 1200.0;
+    const auto r = f.run("D09");
+    EXPECT_EQ(r.confidence, Confidence::Possible);
+    EXPECT_TRUE(std::any_of(r.evidence.begin(), r.evidence.end(),
+                            [](const RuleEvidence& e) { return e.metric == "memory_requests_per_second"; }));
+}
+
+TEST(Rules, D15NeedsTheLibraryListAndOnlyReportsWhatWasLoaded) {
+    Fixture f;
+    EXPECT_EQ(f.run("D15").state, RuleState::NotEvaluable);
+    f.session.modulesSeen = true;
+    EXPECT_EQ(f.run("D15").state, RuleState::NotTriggered);
+    f.session.overlayModules = {"gameoverlayrenderer64.dll"};
+    const auto r = f.run("D15");
+    EXPECT_EQ(r.state, RuleState::Triggered);
+    EXPECT_EQ(r.severity, Severity::Info);
 }
 
 TEST(Rules, D09SteadyGrowthOnlyAndNeverALeak) {

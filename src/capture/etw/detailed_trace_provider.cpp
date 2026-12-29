@@ -1,5 +1,8 @@
 #include "detailed_trace_provider.h"
 
+#include "../../inspection/byte_source.h"
+#include "../capture_events.h"
+#include "detail_collector.h"
 #include "etw_decoder.h"
 
 #include <algorithm>
@@ -23,11 +26,13 @@ constexpr unsigned long kKernelFlags = EVENT_TRACE_FLAG_CSWITCH | EVENT_TRACE_FL
                                        EVENT_TRACE_FLAG_FILE_IO | EVENT_TRACE_FLAG_FILE_IO_INIT |
                                        EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS;
 constexpr unsigned long kProfileFlag = EVENT_TRACE_FLAG_PROFILE;
+// Library loads and address-space changes. A Windows that refuses them still gets the flags above.
+constexpr unsigned long kDetailKernelFlags = EVENT_TRACE_FLAG_IMAGE_LOAD | EVENT_TRACE_FLAG_VIRTUAL_ALLOC;
 
 // Keyword masks chosen after TDH probing (docs\validation\B3-detailed.md).
-constexpr std::uint64_t kFileKeywords = 0x100 | 0x200;                    // KERNEL_FILE_KEYWORD_READ | _WRITE (events 15, 16)
+constexpr std::uint64_t kFileKeywords = 0x80 | 0x100 | 0x200;             // KERNEL_FILE_KEYWORD_CREATE | _READ | _WRITE (12, 15, 16)
 constexpr std::uint64_t kDiskKeywords = 0x8000000000000000ull;           // Kernel-Disk has only the Analytic keyword
-constexpr std::uint64_t kProcessKeywords = 0x10 | 0x20;                   // PROCESS | THREAD (events 1-4, 15)
+constexpr std::uint64_t kProcessKeywords = 0x10 | 0x20 | 0x40;            // PROCESS | THREAD | IMAGE (events 1-6, 15)
 constexpr std::uint64_t kMemoryKeywords = 0x80;                           // KERNEL_MEM_KEYWORD_WS_SWAP
 
 // Our own session GUIDs (one per tier), fixed so a session is recognizably ours.
@@ -84,6 +89,43 @@ struct TierRecord {
 bool isDenied(unsigned long code) { return code == kAccessDenied || code == kPrivilegeNotHeld; }
 
 EtwCall stopOutcome(const EtwCall& stop) { return stop.win32 == kInstanceNotFound ? EtwCall{} : stop; }
+
+// Which logical processors share a level-3 cache. Empty when Windows does not say: every processor is then one group.
+std::vector<int> levelThreeGroups() {
+    DWORD bytes = 0;
+    GetLogicalProcessorInformationEx(RelationCache, nullptr, &bytes);
+    std::vector<std::uint8_t> buffer(bytes);
+    if (bytes == 0 || !GetLogicalProcessorInformationEx(RelationCache, reinterpret_cast<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data()), &bytes))
+        return {};
+    std::vector<int> groups;
+    int next = 0;
+    for (DWORD at = 0; at < bytes;) {
+        const auto* info = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data() + at);
+        if (info->Size == 0) break;
+        at += info->Size;
+        if (info->Relationship != RelationCache || info->Cache.Level != 3) continue;
+        const std::size_t base = std::size_t{info->Cache.GroupMask.Group} * 64;
+        for (std::size_t bit = 0; bit < 64; ++bit) {
+            if ((info->Cache.GroupMask.Mask & (KAFFINITY{1} << bit)) == 0) continue;
+            if (groups.size() <= base + bit) groups.resize(base + bit + 1, 0);
+            groups[base + bit] = next;
+        }
+        ++next;
+    }
+    return groups;
+}
+
+// The function table of the game's own program file, read from disk; the running game is not looked at.
+std::vector<inspection::PeFunctionRange> functionRangesOf(const std::filesystem::path& program) {
+    if (program.empty()) return {};
+    auto file = inspection::BoundedFileReader::open(program);
+    if (!file) return {};
+    const auto pe = inspection::parsePe(*file.value());
+    if (!pe) return {};
+    auto ranges = inspection::readFunctionRanges(*file.value(), pe.value());
+    if (!ranges) return {};
+    return std::move(ranges.value());
+}
 
 }  // namespace
 
@@ -188,6 +230,8 @@ struct DetailedTraceProvider::Impl {
 
     std::mutex aggMutex;
     std::unique_ptr<EtwAggregator> agg;
+    std::unique_ptr<DetailCollector> collector;  // guarded by aggMutex, like agg
+    bool kernelDetail = false;                   // the image and address-space flags were accepted
     EtwFamilies families;
     EtwOrigin ioOrigin = EtwOrigin::Manifest;
     std::int64_t startNs = 0;
@@ -295,10 +339,21 @@ void DetailedTraceProvider::Impl::startKernelTier() {
     if (!started.ok()) return;
     k.started = true;
     std::array<unsigned long, 8> masks{};
-    masks[0] = kKernelFlags;
-    const EtwCall flags = api->setSystemFlags(k.handle, masks);
+    unsigned long base = kKernelFlags | kDetailKernelFlags;
+    masks[0] = base;
+    EtwCall flags = api->setSystemFlags(k.handle, masks);
+    kernelDetail = flags.ok();
+    if (!flags.ok() && !isDenied(flags.win32)) {
+        // Refused as a whole, not for lack of rights: once more without the newer flags.
+        tierK.stages.push_back(StageRecord{"TraceSetInformation(TraceSystemTraceEnableFlagsInfo)", k.name, 0, {},
+                                           "IMAGE_LOAD|VIRTUAL_ALLOC refused with " + std::to_string(flags.win32) + "; continuing without them"});
+        base = kKernelFlags;
+        masks[0] = base;
+        flags = api->setSystemFlags(k.handle, masks);
+    }
     tierK.add("TraceSetInformation(TraceSystemTraceEnableFlagsInfo)", k.name, flags,
-              "CSWITCH|DISPATCHER|THREAD|PROCESS|DISK_IO|DISK_IO_INIT|FILE_IO|FILE_IO_INIT|MEMORY_HARD_FAULTS");
+              std::string("CSWITCH|DISPATCHER|THREAD|PROCESS|DISK_IO|DISK_IO_INIT|FILE_IO|FILE_IO_INIT|MEMORY_HARD_FAULTS") +
+                  (kernelDetail ? "|IMAGE_LOAD|VIRTUAL_ALLOC" : ""));
     if (!flags.ok()) {
         const EtwCall stop = api->stopSession(k.name);
         tierK.add("ControlTraceW(STOP)", k.name, stopOutcome(stop), "kernel flags could not be set");
@@ -316,7 +371,7 @@ void DetailedTraceProvider::Impl::startKernelTier() {
     const EtwCall privilege = api->enableSystemProfilePrivilege();
     tierP.add("AdjustTokenPrivileges(SeSystemProfilePrivilege)", "process token", privilege);
     if (!privilege.ok()) return;
-    masks[0] = kKernelFlags | kProfileFlag;
+    masks[0] = base | kProfileFlag;
     const EtwCall profile = api->setSystemFlags(k.handle, masks);
     tierP.add("TraceSetInformation(TraceSystemTraceEnableFlagsInfo)", k.name, profile, "adds PROFILE");
     tierP.started = profile.ok();
@@ -518,7 +573,26 @@ Status DetailedTraceProvider::Impl::start(const ProviderContext& context) {
         std::lock_guard aggLock(aggMutex);
         agg = std::make_unique<EtwAggregator>(config);
         // Threads that already exist: a snapshot of the target's own threads taken after the providers are enabled.
-        agg->seedThreads(api->listThreads(ctx.process.pid));
+        const auto threads = api->listThreads(ctx.process.pid);
+        agg->seedThreads(threads);
+
+        DetailConfig d;
+        d.targetPid = ctx.process.pid;
+        d.originNs = startNs;
+        d.binNs = opt.binNs;
+        d.gameExecutable = ctx.gameExecutable.wstring();
+        d.cpuGroups = opt.cpuGroups.empty() ? levelThreeGroups() : opt.cpuGroups;
+        const bool kernelImages = kRunning && kernelDetail;
+        d.images = kernelImages || (uRunning && enabled.process);
+        d.imageOrigin = kernelImages ? EtwOrigin::Kernel : EtwOrigin::Manifest;
+        if (!d.images) d.imagesNote = "needs Tier U (Kernel-Process) or Tier K";
+        d.files = families.file;
+        d.fileOrigin = ioOrigin;
+        d.allocations = kRunning && kernelDetail;
+        d.scheduler = families.scheduler;
+        d.sampling = families.sampling;
+        collector = std::make_unique<DetailCollector>(std::move(d));
+        collector->seedThreads(threads);
     }
 
     emitUnavailableSamples();
@@ -535,6 +609,7 @@ void DetailedTraceProvider::Impl::onRecord(Sess& s, const EVENT_RECORD& record) 
     if (!s.decoder->decode(record, *ctx.clock, s.origin, event)) return;
     std::lock_guard lock(aggMutex);
     if (agg) agg->ingest(event);
+    if (collector) collector->ingest(event);
 }
 
 void DetailedTraceProvider::Impl::sendRows(std::vector<EtwRow>&& rows) {
@@ -582,6 +657,10 @@ void DetailedTraceProvider::Impl::flusherLoop() {
             if (agg) {
                 agg->advanceWatermark(now - allowanceNs);
                 rows = agg->drain();
+            }
+            if (collector) {
+                auto more = collector->drain(now - allowanceNs);
+                rows.insert(rows.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
             }
         }
         sendRows(std::move(rows));
@@ -647,15 +726,24 @@ void DetailedTraceProvider::Impl::teardown(const std::string& why) {
     if (flusher.joinable() && flusher.get_id() != std::this_thread::get_id()) flusher.join();
 
     std::vector<EtwRow> rows;
+    DetailFacts learned;
+    const std::int64_t endNs = std::max(nowNs(), startNs);
     {
         std::lock_guard aggLock(aggMutex);
         if (agg) {
-            rows = agg->finish(std::max(nowNs(), startNs));
+            rows = agg->finish(endNs);
             finalAggStats = agg->stats();
             totalCpuSamples = agg->totalCpuSamples();
         }
+        if (collector) {
+            auto more = collector->finish(endNs);
+            rows.insert(rows.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+            learned = collector->facts(endNs, [this] { return functionRangesOf(ctx.gameExecutable); });
+        }
     }
     sendRows(std::move(rows));
+    if (ctx.sink)
+        for (auto& [kind, value] : learned) ctx.sink->onEvent(factEvent(kind, ElapsedNs{endNs}, std::move(value)));
 
     // 6. verify that none of our sessions survived (a leftover is a bug: it is reported and stopped by our own name)
     nlohmann::json leftover = nlohmann::json::array();

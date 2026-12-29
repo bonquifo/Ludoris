@@ -95,6 +95,7 @@ public:
     Payload& u32(std::uint32_t v) { return raw(&v, 4); }
     Payload& u64(std::uint64_t v) { return raw(&v, 8); }
     Payload& ptr(std::uint64_t v) { return u64(v); }       // 64-bit records
+    Payload& wstr(const std::wstring& v) { return raw(v.c_str(), (v.size() + 1) * sizeof(wchar_t)); }   // NUL-terminated
     const std::vector<std::uint8_t>& bytes() const { return bytes_; }
 
 private:

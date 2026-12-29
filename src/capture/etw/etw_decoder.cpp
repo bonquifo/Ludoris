@@ -61,6 +61,23 @@ std::uint64_t readLe(const std::uint8_t* p, std::uint8_t size) {
     return v;
 }
 
+constexpr std::size_t kMaxStringChars = 1024;
+
+// A null-terminated string at the end of a payload, never read past it and cut at kMaxStringChars.
+std::wstring readString(const std::uint8_t* p, std::size_t bytes, bool wide) {
+    std::wstring out;
+    if (wide) {
+        for (std::size_t i = 0; i + 1 < bytes && out.size() < kMaxStringChars; i += 2) {
+            const auto c = static_cast<wchar_t>(p[i] | (p[i + 1] << 8));
+            if (c == 0) break;
+            out.push_back(c);
+        }
+    } else {
+        for (std::size_t i = 0; i < bytes && out.size() < kMaxStringChars && p[i] != 0; ++i) out.push_back(static_cast<wchar_t>(p[i]));
+    }
+    return out;
+}
+
 using Ids = std::initializer_list<std::uint16_t>;
 
 // Payload of the classic CSwitch event: NewThreadId u32 @0, OldThreadId u32 @4, NewThreadPriority i8 @8, OldThreadPriority i8 @9,
@@ -103,7 +120,8 @@ std::vector<EtwEventSpec> buildSpecs() {
     // ---- Tier K/P: classic kernel events (system logger session), decoded through the same TDH path ----
     for (const std::uint16_t op : Ids{1, 3})
         s.push_back(spec(kClassThread, true, op, K, EtwEventKind::ThreadStart, false, false, op == 1 ? "Thread Start" : "Thread DCStart",
-                         {{R::Pid, {L"ProcessId"}, true}, {R::Tid, {L"TThreadId"}, true}}));
+                         {{R::Pid, {L"ProcessId"}, true}, {R::Tid, {L"TThreadId"}, true},
+                          {R::Address, {L"Win32StartAddr", L"StartAddr"}, false}, {R::Name, {L"ThreadName"}, false}}));
     for (const std::uint16_t op : Ids{2, 4})
         s.push_back(spec(kClassThread, true, op, K, EtwEventKind::ThreadEnd, false, false, op == 2 ? "Thread End" : "Thread DCEnd",
                          {{R::Pid, {L"ProcessId"}, true}, {R::Tid, {L"TThreadId"}, true}}));
@@ -125,7 +143,32 @@ std::vector<EtwEventSpec> buildSpecs() {
     s.push_back(spec(kClassPageFault, true, 32, K, EtwEventKind::HardFault, false, false, "PageFault HardFault",
                      {{R::Tid, {L"TThreadId"}, true}, {R::Bytes, {L"ByteCount"}, true}}));
     s.push_back(spec(kClassPerfInfo, true, 46, K, EtwEventKind::CpuSample, false, false, "PerfInfo SampledProfile",
-                     {{R::Tid, {L"ThreadId"}, true}}));
+                     {{R::Tid, {L"ThreadId"}, true}, {R::Address, {L"InstructionPointer"}, false}}));
+    // ---- library loads, memory requests, thread names and opened files (GAME_INSIGHT_PLAN WP5) ----
+    for (const std::uint16_t op : Ids{10, 3})
+        s.push_back(spec(kClassImage, true, op, K, EtwEventKind::ImageLoad, false, false, op == 10 ? "Image Load" : "Image DCStart",
+                         {{R::Address, {L"ImageBase"}, true}, {R::Bytes, {L"ImageSize"}, true}, {R::Pid, {L"ProcessId"}, true},
+                          {R::Name, {L"FileName"}, true}}));
+    s.push_back(spec(kClassImage, true, 2, K, EtwEventKind::ImageUnload, false, false, "Image Unload",
+                     {{R::Address, {L"ImageBase"}, true}, {R::Pid, {L"ProcessId"}, true}}));
+    for (const std::uint16_t op : Ids{98, 99})
+        s.push_back(spec(kClassPageFault, true, op, K, EtwEventKind::VirtualAlloc, false, false,
+                         op == 98 ? "PageFault VirtualAlloc" : "PageFault VirtualFree",
+                         {{R::Address, {L"BaseAddress"}, true}, {R::Bytes, {L"RegionSize"}, true}, {R::Pid, {L"ProcessId"}, true},
+                          {R::Flags, {L"Flags"}, true}}));
+    s.push_back(spec(kClassThread, true, 72, K, EtwEventKind::ThreadName, false, false, "Thread SetName",
+                     {{R::Pid, {L"ProcessId"}, true}, {R::Tid, {L"ThreadId", L"TThreadId"}, true}, {R::Name, {L"ThreadName"}, true}}));
+    s.push_back(spec(kClassFileIo, true, 64, K, EtwEventKind::FileCreate, false, true, "FileIo Create",
+                     {{R::Tid, {L"TTID"}, false}, {R::FileObject, {L"FileObject"}, true}, {R::Options, {L"CreateOptions"}, false},
+                      {R::Name, {L"OpenPath"}, true}}));
+    for (const std::uint16_t id : Ids{5, 6})
+        s.push_back(spec(kProviderKernelProcess, false, id, M, id == 5 ? EtwEventKind::ImageLoad : EtwEventKind::ImageUnload, false, false,
+                         id == 5 ? "Kernel-Process ImageLoad" : "Kernel-Process ImageUnload",
+                         {{R::Address, {L"ImageBase"}, true}, {R::Bytes, {L"ImageSize"}, false}, {R::Pid, {L"ProcessID"}, true},
+                          {R::Name, {L"ImageName"}, false}}));
+    s.push_back(spec(kProviderKernelFile, false, 12, M, EtwEventKind::FileCreate, false, true, "Kernel-File Create",
+                     {{R::Tid, {L"IssuingThreadId", L"ThreadId"}, false}, {R::FileObject, {L"FileObject"}, true},
+                      {R::Options, {L"CreateOptions"}, false}, {R::Name, {L"FileName"}, true}}));
     return s;
 }
 
@@ -186,7 +229,8 @@ EtwDecoder::Plan EtwDecoder::buildPlan(const EtwEventSpec& spec, const EVENT_REC
     struct Located {
         std::wstring name;
         std::uint32_t offset;
-        std::uint8_t size;
+        std::uint8_t size;          // 0 marks a null-terminated string
+        bool wide = true;
     };
     std::vector<Located> located;
     std::uint32_t offset = 0;
@@ -196,8 +240,11 @@ EtwDecoder::Plan EtwDecoder::buildPlan(const EtwEventSpec& spec, const EVENT_REC
             break;
         if (prop.count > 1) break;
         const std::uint8_t sz = fixedSize(prop.nonStructType.InType, pointer64);
-        if (sz == 0) break;                                         // variable size: later offsets are unknown
         const auto* name = reinterpret_cast<const wchar_t*>(buffer.data() + prop.NameOffset);
+        const USHORT type = prop.nonStructType.InType;
+        if (type == TDH_INTYPE_UNICODESTRING || type == TDH_INTYPE_ANSISTRING)
+            located.push_back({name, offset, 0, type == TDH_INTYPE_UNICODESTRING});
+        if (sz == 0) break;                                         // variable size: later offsets are unknown
         if (isIntegerType(prop.nonStructType.InType) && sz <= 8) located.push_back({name, offset, sz});
         offset += sz;
     }
@@ -207,7 +254,9 @@ EtwDecoder::Plan EtwDecoder::buildPlan(const EtwEventSpec& spec, const EVENT_REC
         for (const auto& wanted : field.names) {
             for (const auto& l : located) {
                 if (_wcsicmp(l.name.c_str(), wanted.c_str()) != 0) continue;
+                if ((field.role == FieldRole::Name) != (l.size == 0)) continue;
                 auto& slot = plan.slots[static_cast<std::size_t>(field.role)];
+                slot.wide = l.wide;
                 slot.present = true;
                 slot.offset = l.offset;
                 slot.size = l.size;
@@ -263,6 +312,12 @@ bool EtwDecoder::decode(const EVENT_RECORD& record, const SessionClock& clock, E
     e.cpu = record.BufferContext.ProcessorIndex;
     std::uint64_t v = 0;
     for (const auto& field : spec.fields) {
+        if (field.role == FieldRole::Name) {
+            const Slot& slot = plan.slots[static_cast<std::size_t>(FieldRole::Name)];
+            if (slot.present && data && slot.offset < record.UserDataLength)
+                e.name = readString(data + slot.offset, record.UserDataLength - slot.offset, slot.wide);
+            continue;
+        }
         if (!read(field.role, v)) {
             if (field.required && plan.slots[static_cast<std::size_t>(field.role)].present) {
                 ++stats_.truncated;
@@ -279,6 +334,10 @@ bool EtwDecoder::decode(const EVENT_RECORD& record, const SessionClock& clock, E
         case FieldRole::FileObject: e.fileObject = v; break;
         case FieldRole::Irp: e.irp = v; break;
         case FieldRole::State: e.state = static_cast<std::uint8_t>(v); break;
+        case FieldRole::Address: e.address = v; break;
+        case FieldRole::Flags: e.flags = static_cast<std::uint32_t>(v); break;
+        case FieldRole::Options: e.options = static_cast<std::uint32_t>(v); break;
+        case FieldRole::Name:
         case FieldRole::Count: break;
         }
     }
@@ -286,6 +345,9 @@ bool EtwDecoder::decode(const EVENT_RECORD& record, const SessionClock& clock, E
         e.pid = h.ProcessId;
         if (e.tid == 0) e.tid = h.ThreadId;
     }
+    // A wake-up and a memory request are logged by the thread that made them.
+    if (spec.kind == EtwEventKind::ReadyThread) e.tid2 = h.ThreadId;
+    if (spec.kind == EtwEventKind::VirtualAlloc) e.tid = h.ThreadId;
     // A fixed-layout decode has no schema to vouch for it, so an implausible thread state is treated as a layout mismatch.
     if (plan.fixedLayout && spec.kind == EtwEventKind::ContextSwitch && e.state > kMaxThreadStateValue) {
         ++stats_.ignored;

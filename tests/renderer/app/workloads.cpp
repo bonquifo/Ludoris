@@ -30,6 +30,16 @@ void busySpinMs(double ms) {
     }
 }
 
+namespace {
+std::atomic<bool> g_nameThreads{false};
+}
+
+void enableThreadNames() { g_nameThreads.store(true); }
+
+void nameThisThread(const std::wstring& name) {
+    if (g_nameThreads.load()) SetThreadDescription(GetCurrentThread(), name.c_str());
+}
+
 WaitTimer::WaitTimer() {
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
@@ -53,9 +63,12 @@ void WaitTimer::armRelative(std::int64_t ticks) {
 // ---- Worker threads -----------------------------------------------------------------------------------------------
 
 struct WorkerPool::Worker {
-    explicit Worker(std::atomic<double>& load) : loadMs(load) {
+    Worker(std::atomic<double>& load, std::size_t number) : loadMs(load) {
         stopEvent.reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-        thread = std::thread([this] { run(); });
+        thread = std::thread([this, number] {
+            nameThisThread(L"ludoris-worker-" + std::to_wstring(number));
+            run();
+        });
     }
     ~Worker() {
         SetEvent(stopEvent.get());
@@ -85,12 +98,35 @@ void WorkerPool::configure(int threads, double loadMs) {
     threads = std::clamp(threads, 0, limits::kMaxWorkerThreads);
     if (loadMs <= 0) threads = 0;
     while (static_cast<int>(workers_.size()) > threads) workers_.pop_back();
-    while (static_cast<int>(workers_.size()) < threads) workers_.push_back(std::make_unique<Worker>(loadMs_));
+    while (static_cast<int>(workers_.size()) < threads) workers_.push_back(std::make_unique<Worker>(loadMs_, workers_.size() + 1));
 }
 
 WorkerPool::WorkerPool() = default;
 WorkerPool::~WorkerPool() { stop(); }
 void WorkerPool::stop() { workers_.clear(); }
+
+// ---- Wake chain ---------------------------------------------------------------------------------------------------
+
+void WakeChain::start() {
+    if (thread_.joinable()) return;
+    wake_.reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));   // auto-reset: one wake-up per signal
+    stop_.reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    thread_ = std::thread([this] {
+        nameThisThread(L"ludoris-wake");
+        const HANDLE hs[2] = {stop_.get(), wake_.get()};
+        while (WaitForMultipleObjects(2, hs, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) busySpinMs(0.05);
+    });
+}
+
+void WakeChain::wake() {
+    if (thread_.joinable()) SetEvent(wake_.get());
+}
+
+void WakeChain::stop() {
+    if (!thread_.joinable()) return;
+    SetEvent(stop_.get());
+    thread_.join();
+}
 
 // ---- Memory -------------------------------------------------------------------------------------------------------
 
@@ -127,6 +163,7 @@ void AllocWorker::stop() {
 }
 
 void AllocWorker::run(std::stop_token st) {
+    nameThisThread(L"ludoris-alloc");
     WaitTimer timer;
     constexpr double kTickS = 0.01;
     const std::int64_t tick = static_cast<std::int64_t>(kTickS * static_cast<double>(qpcFrequency()));
@@ -135,9 +172,14 @@ void AllocWorker::run(std::stop_token st) {
     AllocSpec spec;
     std::int64_t modeStart = qpcNow();
     std::uint64_t retainedBytes = 0;
+    unsigned char* arena = nullptr;
+    std::size_t arenaCommitted = 0;
     const auto freeAll = [&] {
         for (auto& [p, n] : held) VirtualFree(p, 0, MEM_RELEASE);
         held.clear();
+        if (arena) VirtualFree(arena, 0, MEM_RELEASE);
+        arena = nullptr;
+        arenaCommitted = 0;
         retainedBytes = 0;
         retained_.store(0);
     };
@@ -174,6 +216,18 @@ void AllocWorker::run(std::stop_token st) {
                         retained_.store(retainedBytes);
                     }
                 }
+            }
+        } else if (spec.kind == AllocSpec::Kind::Arena) {
+            // One reservation up front, then committed and touched a step at a time.
+            const auto reserve = static_cast<std::size_t>(spec.reserveMb) * kMiB;
+            if (!arena) arena = static_cast<unsigned char*>(VirtualAlloc(nullptr, reserve, MEM_RESERVE, PAGE_READWRITE));
+            const std::size_t cap = std::min(reserve, static_cast<std::size_t>(limits::kMaxRetainCapMb) * kMiB);
+            std::size_t step = static_cast<std::size_t>(spec.commitMbPerSec * static_cast<double>(kMiB) * kTickS) / 4096 * 4096;
+            step = std::min(std::max<std::size_t>(step, 4096), cap - arenaCommitted);
+            if (arena && step > 0 && VirtualAlloc(arena + arenaCommitted, step, MEM_COMMIT, PAGE_READWRITE)) {
+                for (std::size_t i = 0; i < step; i += 4096) arena[arenaCommitted + i] = 1;
+                arenaCommitted += step;
+                retained_.store(arenaCommitted);
             }
         }
         next += tick;
@@ -247,6 +301,7 @@ bool IoBursts::readMb(std::uint32_t mb, std::stop_token st) {
 }
 
 void IoBursts::run(std::stop_token st, std::vector<IoBurst> bursts, std::int64_t startQpc) {
+    nameThisThread(L"ludoris-io");
     WaitTimer timer;
     UniqueHandle stopEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::stop_callback onStop(st, [&] { SetEvent(stopEvent.get()); });

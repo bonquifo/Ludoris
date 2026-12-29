@@ -143,7 +143,7 @@ TEST_F(EtwProviderTest, TierUOnlyForAnUnelevatedPerformanceLogUser) {
     const auto enables = api_->enables();
     ASSERT_EQ(enables.size(), 4u);
     EXPECT_EQ(enables[0].label, "Microsoft-Windows-Kernel-File");
-    EXPECT_EQ(enables[0].matchAnyKeyword, 0x300u);
+    EXPECT_EQ(enables[0].matchAnyKeyword, 0x380u);                          // create, read, write
     EXPECT_EQ(enables[0].pidFilter, (std::vector<std::uint32_t>{kPid}));
     EXPECT_EQ(enables[1].label, "Microsoft-Windows-Kernel-Disk");
     EXPECT_EQ(enables[1].matchAnyKeyword, 0x8000000000000000ull);
@@ -281,7 +281,8 @@ TEST_F(EtwProviderTest, KernelAndProfileTiersUseTheDocumentedFlags) {
     EXPECT_TRUE(api_->specs()[1].systemLogger);                              // EVENT_TRACE_SYSTEM_LOGGER_MODE
     const unsigned long expected = EVENT_TRACE_FLAG_CSWITCH | EVENT_TRACE_FLAG_DISPATCHER | EVENT_TRACE_FLAG_THREAD |
                                    EVENT_TRACE_FLAG_PROCESS | EVENT_TRACE_FLAG_DISK_IO | EVENT_TRACE_FLAG_DISK_IO_INIT |
-                                   EVENT_TRACE_FLAG_FILE_IO | EVENT_TRACE_FLAG_FILE_IO_INIT | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS;
+                                   EVENT_TRACE_FLAG_FILE_IO | EVENT_TRACE_FLAG_FILE_IO_INIT | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS |
+                                   EVENT_TRACE_FLAG_IMAGE_LOAD | EVENT_TRACE_FLAG_VIRTUAL_ALLOC;
     const auto masks = api_->flagMasks();
     ASSERT_EQ(masks.size(), 2u);
     EXPECT_EQ(masks[0], expected);
@@ -328,6 +329,32 @@ TEST_F(EtwProviderTest, KernelFlagsRejectedStopsOurKernelSessionAndKeepsTierU) {
     EXPECT_GE(api_->callCount("stopSession:Ludoris-Kernel"), 1u);
     EXPECT_FALSE(provider.tiers()["K"]["started"].get<bool>());
     provider.stop();
+}
+
+TEST_F(EtwProviderTest, RefusedImageAndAllocationFlagsAreLeftOutAndTheTierStillRuns) {
+    ScriptedEtwApi::Script script;
+    script.setFlagsResults = {87, 0};
+    makeApi(script);
+    DetailedTraceProvider provider(options(adminToken(false)));
+    ASSERT_TRUE(provider.start(context()).ok());
+    const auto masks = api_->flagMasks();
+    ASSERT_EQ(masks.size(), 2u);
+    EXPECT_NE(masks[0] & EVENT_TRACE_FLAG_VIRTUAL_ALLOC, 0u);
+    EXPECT_EQ(masks[1] & (EVENT_TRACE_FLAG_VIRTUAL_ALLOC | EVENT_TRACE_FLAG_IMAGE_LOAD), 0u);
+    EXPECT_TRUE(provider.tiers()["K"]["started"].get<bool>());
+    provider.stop();
+}
+
+TEST_F(EtwProviderTest, WhatWasLearnedIsReportedAsFactsAtTheEnd) {
+    makeApi();
+    DetailedTraceProvider provider(options(userToken()));
+    ASSERT_TRUE(provider.start(context()).ok());
+    provider.stop();
+    EXPECT_EQ(sink_.eventCount("fact:modules_summary"), 1u);
+    EXPECT_EQ(sink_.eventCount("fact:gpu_paging"), 1u);
+    // An unelevated trace counts no memory requests and no wake-ups: no fact rather than zeros.
+    EXPECT_EQ(sink_.eventCount("fact:alloc"), 0u);
+    EXPECT_EQ(sink_.eventCount("fact:wake_pairs"), 0u);
 }
 
 TEST_F(EtwProviderTest, OneProviderFailingMarksOnlyItsFamily) {

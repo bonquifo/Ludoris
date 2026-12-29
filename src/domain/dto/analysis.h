@@ -52,7 +52,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TimeWindow, start, end)
 struct Finding {
     FindingId id;
     SessionId session;
-    std::string ruleId;                      // D01..D12
+    std::string ruleId;                      // D01..D15
     std::string ruleVersion;
     std::string classification;              // e.g. gpu_limited, mixed, inconclusive
     Severity severity = Severity::Info;

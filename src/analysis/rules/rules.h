@@ -60,6 +60,7 @@ struct HitchContext {
     std::optional<double> ioLatencyMs;           // detailed: disk read latency within 100 ms
     std::optional<double> hardFaults;            // detailed
     std::optional<double> waitMs;                // detailed: ready (waiting for a processor) time within 100 ms
+    std::optional<double> cacheWriteBytes;       // detailed: the game's writes into a driver shader cache within 100 ms
 };
 
 struct SessionContext {

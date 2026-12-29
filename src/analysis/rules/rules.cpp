@@ -272,6 +272,14 @@ RuleOutcome d05(const RuleInputs& in) {
     r.mitigation = "If the retest removes stutter, keep the lower texture setting.";
     r.plain = "Little video memory was left free. That alone does not show it slowed the game.";
     r.technical = "Device or process dedicated usage at or above the headroom threshold.";
+    if (in.session.pagedBytesTotal) {
+        const double paged = *in.session.pagedBytesTotal;
+        r.evidence.push_back(RuleEvidence{"graphics_memory_paged", "sum", paged, "bytes", "etw", "process", *r.startNs, *r.endNs, paged > 0});
+        addMedian(r, m.hits, [](const WindowFeatures& w) { return w.pagedBytes; }, "graphics_memory_paged_in_window", "bytes", "etw", "process");
+        r.limitations = {"Graphics memory being moved is not matched to single slow frames."};
+        r.plain = paged > 0 ? "Little video memory was left free and graphics memory was moved in or out during the recording."
+                            : "Little video memory was left free, but no graphics memory was moved in or out, so it may not have mattered.";
+    }
     return r;
 }
 
@@ -329,6 +337,11 @@ RuleOutcome d06(const RuleInputs& in) {
     }
     r.alternatives = {"Shader compilation.", "Cached reads that only coincide.", "Unrelated disk load."};
     r.limitations = {"Coincidence in time is not proof of cause."};
+    if (const auto share = in.session.gameDataReadShare) {
+        r.evidence.push_back(RuleEvidence{"game_folder_read_share", "share of bytes read over the recording", *share, "ratio", "etw",
+                                          "process", *r.startNs, *r.endNs, *share >= 0.5});
+        if (*share < 0.5) r.alternatives.push_back("Most of what was read came from outside the game's folder, not from its game data.");
+    }
     r.retest = "Repeat the same route twice: once right after restarting the game and once again.";
     r.mitigation = "If stalls follow first-time loading only, no hardware change is indicated.";
     r.plain = "Several hitches happened while the game was reading data.";
@@ -367,6 +380,10 @@ RuleOutcome d07(const RuleInputs& in) {
     r.mitigation = "If it repeats, report it to the game developer; it is not a hardware limit.";
     r.plain = "During some hitches the graphics card was mostly idle, so the game was probably waiting on something else.";
     r.technical = "GPU-busy collapse or long ready time in " + std::to_string(hits.size()) + " of " + std::to_string(in.hitches.size()) + " hitches.";
+    if (in.session.topWakePair) {
+        r.technical += " Most frequent wake-up between the game's threads: " + *in.session.topWakePair + ".";
+        r.limitations = {"Wake-ups are counted over the whole recording; which one a particular stall waited for cannot be identified."};
+    }
     return r;
 }
 
@@ -378,7 +395,9 @@ RuleOutcome d08(const RuleInputs& in) {
         return notEvaluable(std::move(r), "The graphics driver's shader caches were not measured in this recording.");
     const double grown = s.shaderCacheBytesGrown.value_or(0.0);
     const double written = s.gameCacheWriteBytes.value_or(0.0);
-    if (grown < c.shaderCacheGrowthBytes && written < c.shaderCacheGrowthBytes)
+    const auto near = hitchesWhere(in, [](const HitchContext& h) { return h.cacheWriteBytes && *h.cacheWriteBytes > 0; });
+    const bool nearRepeated = static_cast<std::int64_t>(near.size()) >= c.minRepeatedHitches;
+    if (grown < c.shaderCacheGrowthBytes && written < c.shaderCacheGrowthBytes && !nearRepeated)
         return notTriggered(std::move(r), "The driver's shader caches did not grow by " + fmt(c.shaderCacheGrowthBytes / 1048576.0, 0) +
                                               " MiB or more during the recording.");
     if (static_cast<std::int64_t>(in.hitches.size()) < c.minRepeatedHitches)
@@ -395,13 +414,22 @@ RuleOutcome d08(const RuleInputs& in) {
         r.evidence.push_back(RuleEvidence{"game_shader_cache_writes", "sum", written, "bytes", "etw", "process", *r.startNs, *r.endNs, true});
     r.evidence.push_back(RuleEvidence{"hitch_count", "count", static_cast<double>(in.hitches.size()), "count", "presentmon", "process",
                                       *r.startNs, *r.endNs, true});
+    for (const auto* h : near)
+        r.evidence.push_back(RuleEvidence{"game_shader_cache_write_near_hitch", "sum", *h->cacheWriteBytes, "bytes", "etw", "process",
+                                          h->startNs, h->endNs, true});
     r.alternatives = {"Another program using the graphics card wrote to the same caches.", "Loading new assets.", "Game logic."};
-    r.limitations = {"Cache growth is not tied to a time, so it cannot be matched to single hitches.",
+    r.limitations = {near.empty() ? "Cache growth is not tied to a time, so it cannot be matched to single hitches."
+                                  : "A cache write close to a hitch is not proof that compiling a shader caused it.",
                      "A game can compile shaders without the driver cache growing."};
     r.retest = "Play the same route again straight away; compilation stalls should not repeat.";
     r.mitigation = "If the stalls only happen the first time, no hardware change is indicated.";
     r.plain = "The graphics driver stored new compiled shaders while there were repeated hitches, so some may come from compiling them.";
     r.technical = "Driver shader cache growth above the threshold together with repeated hitches.";
+    if (nearRepeated) {
+        r.plain = "Compiled shaders were written to the driver's cache right around several hitches, so those may come from compiling them.";
+        r.technical = "The game wrote to a driver shader cache within 100 ms of " + std::to_string(near.size()) + " of " +
+                      std::to_string(in.hitches.size()) + " hitches.";
+    }
     return r;
 }
 
@@ -438,6 +466,12 @@ RuleOutcome d09(const RuleInputs& in) {
                                           w[p * w.size() / kPhases]->startNs, w[(p + 1) * w.size() / kPhases - 1]->endNs, true});
     r.alternatives = {"Caching or streaming of new areas.", "Resources the game keeps on purpose."};
     r.limitations = {"The phases were not verified to be the same route, and allocations are not traced; this is not evidence of a leak."};
+    if (const auto rate = in.session.allocationsPerSecond) {
+        r.evidence.push_back(RuleEvidence{"memory_requests_per_second", "mean over the trace", *rate, "1/s", "etw", "process",
+                                          *r.startNs, *r.endNs, true});
+        r.limitations = {"The phases were not verified to be the same route, and memory requests are counted, not followed to what they were for; "
+                         "this is not evidence of a leak."};
+    }
     r.retest = "Repeat the same loop several times in one recording and compare the loops.";
     r.mitigation = "If growth continues across identical loops, restarting the game clears it.";
     r.plain = "The game's private memory kept rising through the recording.";

@@ -90,6 +90,84 @@ void readShaderCaches(Observations& out) {
     }
 }
 
+// The objects of an array member, if it is one.
+std::vector<nlohmann::json> objects(const nlohmann::json& j, const char* key) {
+    std::vector<nlohmann::json> out;
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_array()) return out;
+    for (const auto& e : *it)
+        if (e.is_object()) out.push_back(e);
+    return out;
+}
+
+double real(const nlohmann::json& j, const char* key) { return number<double>(j, key).value_or(0.0); }
+
+bool flag(const nlohmann::json& j, const char* key) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_boolean() && it->get<bool>();
+}
+
+// Call after readThreads: a thread the trace did not name takes its sampled name or number.
+void readDetail(Observations& out) {
+    const auto wakeName = [&](const nlohmann::json& pair, const char* nameKey, const char* tidKey) {
+        std::string name = text(pair, nameKey);
+        const auto tid = number<std::uint32_t>(pair, tidKey);
+        if (!tid || name != "thread " + std::to_string(*tid)) return name;
+        for (const auto& t : out.threads)
+            if (t.tid == *tid) return t.name.empty() ? "thread " + std::to_string(t.number) : t.name;
+        return name;
+    };
+    for (const auto& f : out.facts) {
+        const auto& v = f.value;
+        if (!v.is_object()) continue;
+        if (f.kind == "modules_summary") {
+            out.moduleStatus = text(v, "status");
+            out.moduleNote = text(v, "reason");
+            out.modulesLoaded = number<int>(v, "loaded");
+            out.modulesUnrecognized = number<int>(v, "unrecognized");
+        } else if (f.kind == "module") {
+            out.modules.push_back({text(v, "name"), text(v, "role"), real(v, "at_s"), flag(v, "in_game_folder"), flag(v, "at_start")});
+        } else if (f.kind == "cpu_samples") {
+            CpuSampleSummary s;
+            s.total = number<std::int64_t>(v, "total").value_or(0);
+            s.gameShare = real(v, "game_share");
+            for (const auto& r : objects(v, "roles")) s.roles.push_back({text(r, "role"), real(r, "share")});
+            for (const auto& m : objects(v, "modules")) s.modules.push_back({text(m, "name"), text(m, "role"), real(m, "share")});
+            for (const auto& x : objects(v, "functions"))
+                s.functions.push_back({number<std::uint32_t>(x, "rva").value_or(0), real(x, "share")});
+            out.cpuSamples = std::move(s);
+        } else if (f.kind == "alloc") {
+            AllocationSummary a;
+            a.reservePerSecond = real(v, "reserve_per_s");
+            a.commitPerSecond = real(v, "commit_per_s");
+            a.releasePerSecond = real(v, "release_per_s");
+            a.reservedBytes = real(v, "reserved_bytes");
+            a.committedBytes = real(v, "committed_bytes");
+            a.distinctThreads = number<int>(v, "distinct_threads").value_or(0);
+            for (const auto& s : objects(v, "sizes")) a.sizes.push_back({number<std::int64_t>(s, "up_to_bytes").value_or(0), real(s, "share")});
+            out.allocations = std::move(a);
+        } else if (f.kind == "wake_pairs") {
+            out.wakePairs.clear();
+            for (const auto& p : objects(v, "pairs"))
+                out.wakePairs.push_back({wakeName(p, "from", "from_tid"), wakeName(p, "to", "to_tid"), real(p, "per_s"), real(p, "share")});
+        } else if (f.kind == "etw_threads") {
+            out.coreGroups = number<int>(v, "core_groups");
+            out.tracedThreads.clear();
+            for (const auto& t : objects(v, "threads"))
+                out.tracedThreads.push_back({number<std::uint32_t>(t, "tid").value_or(0), text(t, "name"), text(t, "module"),
+                                             number<int>(t, "group").value_or(0), number<std::int64_t>(t, "moves").value_or(0), real(t, "cpu_ms")});
+        } else if (f.kind == "file_io") {
+            out.fileCategories.clear();
+            for (const auto& c : objects(v, "categories"))
+                out.fileCategories.push_back({text(c, "category"), real(c, "read_bytes"), real(c, "write_bytes"),
+                                              number<std::int64_t>(c, "reads").value_or(0)});
+            out.unbufferedShare = number<double>(v, "unbuffered_share");
+        } else if (f.kind == "gpu_paging") {
+            out.gpuPaging = GpuPaging{text(v, "status"), number<double>(v, "bytes"), text(v, "reason")};
+        }
+    }
+}
+
 Result<std::optional<PresentationSummary>> readPresentation(storage::Connection& db, std::int64_t streamSid) {
     LUDORIS_TRY(st, db.prepare("SELECT present_mode, sync_interval, allows_tearing, present_flags, last_seq - first_seq + 1 "
                                "FROM stream_present_modes WHERE stream_sid = ?;"));
@@ -132,6 +210,7 @@ Result<Observations> loadObservations(storage::Connection& db, const SessionId& 
     readThreads(out);
     readDisplays(out);
     readShaderCaches(out);
+    readDetail(out);
     if (streamSid) {
         LUDORIS_TRY(presentation, readPresentation(db, *streamSid));
         out.presentation = presentation.value();

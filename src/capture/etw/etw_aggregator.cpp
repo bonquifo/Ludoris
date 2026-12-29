@@ -213,6 +213,12 @@ void EtwAggregator::ingest(const EtwEvent& e) {
         }
         return;
     }
+    // Library loads, memory requests, names and opened files belong to the detail collector.
+    case EtwEventKind::ImageLoad:
+    case EtwEventKind::ImageUnload:
+    case EtwEventKind::VirtualAlloc:
+    case EtwEventKind::ThreadName:
+    case EtwEventKind::FileCreate: return;
     case EtwEventKind::WorkingSetOut: {
         if (e.pid != cfg_.targetPid) return dropped();
         ++stats_.eventsAccepted;

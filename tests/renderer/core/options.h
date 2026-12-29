@@ -65,6 +65,10 @@ struct RendererOptions {
     std::uint64_t seed = 1;
     std::filesystem::path ioDir;
     std::filesystem::path groundTruth;
+    bool threadNames = false;                // name the threads (ludoris-main, ludoris-worker-<n>, ...)
+    bool wakeChain = false;                  // the main thread wakes a worker every frame
+    std::optional<double> loadDllAtS;        // load ludoris-test-plugin.dll at this time
+    std::optional<RuntimeShaders> runtimeShaders;
     RunPlan plan;
     Notes notes;  // clamping messages, printed to stderr
 };

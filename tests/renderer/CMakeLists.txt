@@ -21,7 +21,12 @@ ludoris_renderer_compile_shader(_ps_blit  PSBlit  ps_5_0 "${_scene_hlsl}")
 file(GLOB app_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/app/*.cpp")
 add_executable(ludoris-test-renderer ${app_sources} ${_vs_scene} ${_ps_scene} ${_vs_full} ${_ps_load} ${_ps_blit})
 target_include_directories(ludoris-test-renderer PRIVATE "${CMAKE_BINARY_DIR}/generated/renderer" "${CMAKE_CURRENT_SOURCE_DIR}/app")
-target_link_libraries(ludoris-test-renderer PRIVATE ludoris_renderer_core d3d11 dxgi dxguid user32)
+target_link_libraries(ludoris-test-renderer PRIVATE ludoris_renderer_core d3d11 dxgi dxguid d3dcompiler user32)
+
+# Loaded by --load-dll from the renderer's own folder.
+add_library(ludoris-test-plugin SHARED "${CMAKE_CURRENT_SOURCE_DIR}/plugin/plugin.cpp")
+target_link_libraries(ludoris-test-plugin PRIVATE ludoris_options)
+add_dependencies(ludoris-test-renderer ludoris-test-plugin)
 
 file(GLOB_RECURSE renderer_test_all CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
 set(renderer_unit ${renderer_test_all})

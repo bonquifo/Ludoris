@@ -4,9 +4,12 @@
 #include "spec_parse.h"
 #include "platform/text.h"
 
+#include <d3dcompiler.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 // Bytecode generated at build time by fxc (SM 5.0): `const BYTE g_<entry>[]`.
 namespace shader_bytes {
@@ -218,6 +221,36 @@ void GpuRenderer::updateConstants(double timeS, std::uint32_t loopCount) {
     c.ringCount = kRingCount;
     std::memcpy(m.pData, &c, sizeof c);
     ctx_->Unmap(constants_.get(), 0);
+}
+
+Status GpuRenderer::compileShaders(int count, std::uint64_t nonce) {
+    ID3D11RenderTargetView* off = offRtv_.get();
+    const float blendFactor[4] = {0, 0, 0, 0};
+    ctx_->OMSetRenderTargets(1, &off, nullptr);
+    D3D11_VIEWPORT vp{0, 0, static_cast<float>(offW_), static_cast<float>(offH_), 0, 1};
+    ctx_->RSSetViewports(1, &vp);
+    ctx_->RSSetState(raster_.get());
+    ctx_->IASetInputLayout(nullptr);
+    ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ctx_->OMSetBlendState(opaque_.get(), blendFactor, 0xFFFFFFFF);
+    ctx_->VSSetShader(vsFull_.get(), nullptr, 0);
+    for (int i = 0; i < count; ++i) {
+        const std::string source = "float4 main(float4 p : SV_Position) : SV_Target { float v = " +
+                                   std::to_string((nonce % 1'000'000 + static_cast<std::uint64_t>(i)) % 1'000'000) +
+                                   ".0 * 0.000001 + p.x * 0.001; [unroll] for (int i = 0; i < 24; ++i) v = frac(v * 1.618 + 0.1); "
+                                   "return float4(v, v * 0.5, v * 0.25, 1.0); }";
+        ComPtr<ID3DBlob> code;
+        ComPtr<ID3DBlob> errors;
+        HRESULT hr = D3DCompile(source.data(), source.size(), nullptr, nullptr, nullptr, "main", "ps_5_0", 0, 0, code.put(), errors.put());
+        if (FAILED(hr)) return gpuError("D3DCompile", hr);
+        ComPtr<ID3D11PixelShader> shader;
+        if (FAILED(hr = device_->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, shader.put())))
+            return gpuError("runtime pixel shader", hr);
+        ctx_->PSSetShader(shader.get(), nullptr, 0);
+        ctx_->Draw(3, 0);
+    }
+    ctx_->PSSetShader(nullptr, nullptr, 0);
+    return Ok();
 }
 
 void GpuRenderer::drawFrame(double timeS, std::int64_t gpuLoad) {

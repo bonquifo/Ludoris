@@ -36,7 +36,10 @@ std::string testTitle(const std::string& rule) {
     if (rule == "D01" || rule == "D02") return "Lower render resolution";
     if (rule == "D05") return "Lower texture quality";
     if (rule == "D06") return "Record the route in detail";
+    if (rule == "D08") return "Play the route again";
     if (rule == "D11") return "Lift the frame cap";
+    if (rule == "D13") return "Check VSync and refresh rate";
+    if (rule == "D15") return "Close one overlay";
     if (rule == "D04" || rule == "D12") return "Close other programs";
     if (rule == "D10") return "Let the PC cool first";
     return "Repeat the route";

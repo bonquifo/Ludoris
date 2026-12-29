@@ -33,6 +33,7 @@ struct Channels {
     const SensorChannel *available = nullptr, *commit = nullptr, *commitLimit = nullptr, *privateBytes = nullptr;
     const SensorChannel *processVram = nullptr, *etwHardFaults = nullptr, *etwReady = nullptr, *etwDiskLatency = nullptr;
     const SensorChannel* busiestThread = nullptr;   // the 1 Hz sampler's figure
+    const SensorChannel *etwPaged = nullptr, *etwCacheWrites = nullptr;
     std::vector<const SensorChannel*> gameEngines, diskLatency, etwThreadCpu, etwIoBytes;
 };
 
@@ -61,6 +62,8 @@ Channels pick(const std::vector<SensorChannel>& all, const std::string& adapterK
         else if (m == "cpu.process.busiest_thread_cores") c.busiestThread = &ch;
         else if (m == "etw.thread.cpu_ms") c.etwThreadCpu.push_back(&ch);
         else if (m == "etw.process.hard_faults") c.etwHardFaults = &ch;
+        else if (m == "etw.process.gpu_paged_bytes") c.etwPaged = &ch;
+        else if (m == "etw.process.shader_cache_write_bytes") c.etwCacheWrites = &ch;
         else if (m == "etw.process.ready_ms") c.etwReady = &ch;
         else if (m == "etw.process.disk_read_latency_ms") c.etwDiskLatency = &ch;
         else if (m == "etw.process.disk_read_bytes" || m == "etw.process.file_read_bytes") c.etwIoBytes.push_back(&ch);
@@ -99,6 +102,7 @@ void attachSensors(WindowFeatures& w, const Channels& c, const WindowInputs& in)
     const auto limit = p50(c.commitLimit, a, b);
     if (commit && limit && *limit > 0) w.commitRatio = *commit / *limit;
     if (c.etwHardFaults) w.hardFaults = channelSum(*c.etwHardFaults, a, b);
+    if (c.etwPaged) w.pagedBytes = channelSum(*c.etwPaged, a, b);
     w.privateBytes = p50(c.privateBytes, a, b);
     w.processVramBytes = p50(c.processVram, a, b);
     w.deviceVramBytes = p50(c.gpuMemUsed, a, b);
@@ -276,6 +280,7 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
         if (channels.etwDiskLatency) c.ioLatencyMs = channelStats(*channels.etwDiskLatency, a, b).mean;
         if (channels.etwHardFaults) c.hardFaults = channelSum(*channels.etwHardFaults, a, b);
         if (channels.etwReady) c.waitMs = channelSum(*channels.etwReady, a, b);
+        if (channels.etwCacheWrites) c.cacheWriteBytes = channelSum(*channels.etwCacheWrites, a, b);
         out.hitches.push_back(c);
     }
     return out;

@@ -152,3 +152,38 @@ TEST(RendererOptions, PhaseLookup) {
     EXPECT_EQ(plan.phaseAt(2.0).name, "b");
     EXPECT_EQ(plan.phaseAt(99).name, "b");
 }
+
+TEST(RendererOptions, ObservationSwitches) {
+    auto r = parse({"--thread-names", "--wake-chain", "--load-dll", "1.5", "--runtime-shaders", "40@2", "--alloc", "arena:512:64"});
+    ASSERT_TRUE(r.ok()) << r.error().userMessage << r.error().technicalDetail;
+    const auto& o = r.value();
+    EXPECT_TRUE(o.threadNames);
+    EXPECT_TRUE(o.wakeChain);
+    ASSERT_TRUE(o.loadDllAtS.has_value());
+    EXPECT_EQ(*o.loadDllAtS, 1.5);
+    ASSERT_TRUE(o.runtimeShaders.has_value());
+    EXPECT_EQ(*o.runtimeShaders, (RuntimeShaders{40, 2.0}));
+    const auto& alloc = o.plan.phases[0].params.alloc;
+    EXPECT_EQ(alloc.kind, AllocSpec::Kind::Arena);
+    EXPECT_EQ(alloc.reserveMb, 512);
+    EXPECT_EQ(alloc.commitMbPerSec, 64);
+}
+
+TEST(RendererOptions, ObservationSwitchesAreOffByDefaultAndBounded) {
+    const auto plain = parse({});
+    ASSERT_TRUE(plain.ok());
+    EXPECT_FALSE(plain.value().threadNames);
+    EXPECT_FALSE(plain.value().wakeChain);
+    EXPECT_FALSE(plain.value().loadDllAtS.has_value());
+    EXPECT_FALSE(plain.value().runtimeShaders.has_value());
+
+    const auto clamped = parse({"--runtime-shaders", "100000@1", "--alloc", "arena:999999:999999"});
+    ASSERT_TRUE(clamped.ok());
+    EXPECT_EQ(clamped.value().runtimeShaders->count, limits::kMaxRuntimeShaders);
+    EXPECT_EQ(clamped.value().plan.phases[0].params.alloc.reserveMb, limits::kMaxArenaReserveMb);
+    EXPECT_EQ(clamped.value().plan.phases[0].params.alloc.commitMbPerSec, limits::kMaxArenaCommitMbPerSec);
+    EXPECT_FALSE(clamped.value().notes.empty());
+
+    EXPECT_FALSE(parse({"--runtime-shaders", "40"}).ok());
+    EXPECT_FALSE(parse({"--alloc", "arena:64"}).ok());
+}

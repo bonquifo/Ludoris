@@ -160,7 +160,25 @@ Result<AllocSpec> parseAllocSpec(std::string_view text, Notes& notes) {
         spec.capMb = clampNoted(cap.value(), 1.0, limits::kMaxRetainCapMb, "alloc retain cap (MB)", notes);
         return spec;
     }
-    return invalid("bad --alloc value (expected churn:<MBps>, retain:<MB_per_min>:<cap_MB> or none)", std::string(text));
+    if (parts[0] == "arena" && parts.size() == 3) {
+        LUDORIS_TRY(reserve, parseDouble(parts[1], "alloc arena reserve_MB"));
+        LUDORIS_TRY(rate, parseDouble(parts[2], "alloc arena commit_MB_per_s"));
+        spec.kind = AllocSpec::Kind::Arena;
+        spec.reserveMb = clampNoted(reserve.value(), 1.0, limits::kMaxArenaReserveMb, "alloc arena reserve (MB)", notes);
+        spec.commitMbPerSec = clampNoted(rate.value(), 1.0, limits::kMaxArenaCommitMbPerSec, "alloc arena commit (MB/s)", notes);
+        return spec;
+    }
+    return invalid("bad --alloc value (expected churn:<MBps>, retain:<MB_per_min>:<cap_MB>, arena:<reserve_MB>:<commit_MB_per_s> or none)",
+                   std::string(text));
+}
+
+Result<RuntimeShaders> parseRuntimeShaders(std::string_view text, Notes& notes) {
+    const auto parts = split(trim(text), '@');
+    if (parts.size() != 2) return invalid("bad --runtime-shaders value (expected <n>@<t_s>)", std::string(text));
+    LUDORIS_TRY(count, parseInt(parts[0], "runtime shader count"));
+    LUDORIS_TRY(at, parseDouble(parts[1], "runtime shader time"));
+    return RuntimeShaders{static_cast<int>(clampNotedInt(count.value(), 1, limits::kMaxRuntimeShaders, "runtime shader count", notes)),
+                          clampNoted(at.value(), 0.0, limits::kMaxEventTimeS, "runtime shader time", notes)};
 }
 
 std::int64_t gpuLoadChunk(std::int64_t pixels) {

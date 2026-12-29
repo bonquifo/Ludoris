@@ -17,6 +17,37 @@ namespace ludoris::analysis {
 
 namespace {
 
+// What a detailed trace observed inside the game; everything stays absent for other recordings.
+void fillDetail(SessionContext& context, const Observations& o) {
+    for (const auto& m : o.modules)
+        if (m.role == "overlay" || m.role == "capture_tool") context.overlayModules.push_back(m.name);
+    // A partial list still shows what was found, but not that there was nothing to find.
+    context.modulesSeen = o.moduleStatus == "ok" || !context.overlayModules.empty();
+    if (o.cpuSamples && !context.overlayModules.empty()) {
+        double share = 0.0;
+        for (const auto& r : o.cpuSamples->roles)
+            if (r.role == "overlay" || r.role == "capture_tool") share += r.share;
+        context.overlayCpuShare = share;
+    }
+    if (o.gpuPaging && o.gpuPaging->status == "ok") context.pagedBytesTotal = o.gpuPaging->bytes;
+    if (o.allocations)
+        context.allocationsPerSecond = o.allocations->reservePerSecond + o.allocations->commitPerSecond + o.allocations->releasePerSecond;
+    if (!o.wakePairs.empty()) {
+        const auto& w = o.wakePairs.front();
+        context.topWakePair = w.from + " -> " + w.to + " (" + std::to_string(static_cast<int>(w.share * 100.0 + 0.5)) + "% of wake-ups)";
+    }
+    if (!o.fileCategories.empty()) {
+        double all = 0.0, game = 0.0, cache = 0.0;
+        for (const auto& c : o.fileCategories) {
+            all += c.readBytes;
+            if (c.category == "game") game = c.readBytes;
+            if (c.category == "shader_cache") cache = c.writeBytes;
+        }
+        if (all > 0) context.gameDataReadShare = game / all;
+        context.gameCacheWriteBytes = cache;
+    }
+}
+
 using storage::Connection;
 
 constexpr const char* kAnalysisSchema = "ludoris.analysis/1.0";
@@ -252,6 +283,7 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
     });
     context.shaderCacheBytesGrown = observed.value().shaderCacheBytesGrown;
     context.shaderCacheFilesAdded = observed.value().shaderCacheFilesAdded;
+    fillDetail(context, observed.value());
 
     out.outcomes = evaluateRules(RuleInputs{windows, hitchContexts, context, config});
     const auto configDocument = rulesConfigDocument(config);

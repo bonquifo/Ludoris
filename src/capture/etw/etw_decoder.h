@@ -27,9 +27,10 @@ inline constexpr GUID kClassProcess = {0x3D6FA8D0, 0xFE05, 0x11D0, {0x9D, 0xDA, 
 inline constexpr GUID kClassPageFault = {0x3D6FA8D3, 0xFE05, 0x11D0, {0x9D, 0xDA, 0x00, 0xC0, 0x4F, 0xD7, 0xBA, 0x7C}};
 inline constexpr GUID kClassDiskIo = {0x3D6FA8D4, 0xFE05, 0x11D0, {0x9D, 0xDA, 0x00, 0xC0, 0x4F, 0xD7, 0xBA, 0x7C}};
 inline constexpr GUID kClassFileIo = {0x90CBDC39, 0x4A3E, 0x11D1, {0x84, 0xF4, 0x00, 0x00, 0xF8, 0x04, 0x64, 0xE3}};
+inline constexpr GUID kClassImage = {0x2CB15D1D, 0x5FC1, 0x11D2, {0xAB, 0xE1, 0x00, 0xA0, 0xC9, 0x11, 0xF5, 0x18}};
 inline constexpr GUID kClassPerfInfo = {0xCE1DBFB4, 0x137E, 0x4DA6, {0x87, 0xB0, 0x3F, 0x59, 0xAA, 0x10, 0x2C, 0xBC}};
 
-enum class FieldRole : std::uint8_t { Pid, Tid, Tid2, Bytes, Latency, FileObject, Irp, State, Count };
+enum class FieldRole : std::uint8_t { Pid, Tid, Tid2, Bytes, Latency, FileObject, Irp, State, Address, Flags, Options, Name, Count };
 
 struct EtwFieldSpec {
     FieldRole role;
@@ -45,7 +46,7 @@ struct EtwEventSpec {
     EtwOrigin origin;
     EtwEventKind kind;
     bool write;
-    bool pidFromHeader;                 // the issuing process is the header ProcessId
+    bool pidFromHeader;                 // the issuing process is the header ProcessId (the thread the header ThreadId)
     std::string label;                  // for documentation and diagnostics
     std::vector<EtwFieldSpec> fields;
 };
@@ -74,6 +75,7 @@ private:
         bool present = false;
         std::uint32_t offset = 0;
         std::uint8_t size = 0;
+        bool wide = true;          // for a string: UTF-16, else narrow
     };
     struct Plan {
         const EtwEventSpec* spec = nullptr;

@@ -1,0 +1,19 @@
+{
+  "schema": "ludoris.module_roles/1.0",
+  "comment": "What a library is for, by its file name (lower case). A name matches an entry of names exactly, or starts with an entry of prefixes. The first matching role wins.",
+  "roles": [
+    {"role": "overlay", "names": ["gameoverlayrenderer64.dll", "gameoverlayrenderer.dll", "discordhook64.dll", "discordhook.dll", "nvspcap64.dll", "nvspcap.dll", "eosovh-win64-shipping.dll", "eosovh-win32-shipping.dll", "owclient.dll", "owexplorer.dll", "rtsshooks64.dll", "rtsshooks.dll", "uplay_overlay64.dll", "upc_r2_overlay64.dll", "igo64.dll", "igo32.dll", "galaxyoverlay.dll", "gameoverlayui64.dll"], "prefixes": ["discordhook", "rtsshooks", "eosovh-"]},
+    {"role": "capture_tool", "names": ["graphics-hook64.dll", "graphics-hook32.dll", "fraps64.dll", "fraps32.dll", "bdcam64.dll", "bdcam32.dll", "medal-hook64.dll", "action_x64.dll", "dxtorycore64.dll", "xsplit_hook64.dll"], "prefixes": ["graphics-hook", "bdcap", "medal-hook"]},
+    {"role": "frame_generation", "names": ["nvngx_dlssg.dll", "sl.dlss_g.dll", "libxess_fg.dll"], "prefixes": ["amd_fidelityfx_framegeneration", "ffx_frameinterpolation"]},
+    {"role": "upscaler", "names": ["nvngx.dll", "nvngx_dlss.dll", "nvngx_dlssg.dll", "nvngx_dlssd.dll", "libxess.dll", "libxess_dx11.dll", "amd_fidelityfx_dx12.dll", "amd_fidelityfx_vk.dll"], "prefixes": ["nvngx_", "sl.", "ffx_", "amd_fidelityfx", "libxess"]},
+    {"role": "graphics_runtime", "names": ["d3d9.dll", "d3d10.dll", "d3d10_1.dll", "d3d10core.dll", "d3d10warp.dll", "d3d11.dll", "d3d11on12.dll", "d3d12.dll", "d3d12core.dll", "d2d1.dll", "dxgi.dll", "opengl32.dll", "vulkan-1.dll"]},
+    {"role": "shader_compiler", "names": ["d3dcompiler_43.dll", "d3dcompiler_46.dll", "d3dcompiler_47.dll", "dxcompiler.dll", "dxil.dll"]},
+    {"role": "nvidia_driver", "names": ["nvwgf2umx.dll", "nvoglv64.dll", "nvapi64.dll", "nvcuda.dll", "nvmessagebus.dll", "nvgpucomp64.dll", "nvppex.dll", "nvspcap_driver.dll"], "prefixes": ["nvldumd", "nvwgf2", "nvoglv"]},
+    {"role": "amd_driver", "names": ["amdxx64.dll", "atidxx64.dll", "amdvlk64.dll", "atio6axx.dll", "amdihk64.dll"], "prefixes": ["amdxc", "atiu"]},
+    {"role": "intel_driver", "prefixes": ["igd10", "igd12", "ig9icd", "igc64", "igvk64"]},
+    {"role": "audio", "names": ["aksoundengine.dll", "openal32.dll", "soft_oal.dll", "fmod.dll", "fmod64.dll", "fmodstudio.dll", "fmodstudio64.dll"], "prefixes": ["xaudio2", "fmod", "x3daudio", "xapofx"]},
+    {"role": "physics", "prefixes": ["physx", "havok", "bulletdynamics", "nxcharacter"]},
+    {"role": "video", "prefixes": ["bink2", "binkw"]},
+    {"role": "scripting", "names": ["lua51.dll", "lua52.dll", "lua53.dll", "lua54.dll", "luajit.dll", "mono-2.0-bdwgc.dll", "mono.dll", "coreclr.dll", "v8.dll"]}
+  ]
+}

@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -22,6 +23,10 @@ double ticksToMs(std::int64_t ticks);
 
 // Burns CPU on the calling thread for `ms` of wall time (QPC-timed).
 void busySpinMs(double ms);
+
+// --thread-names: off by default. When on, nameThisThread gives the calling thread that name.
+void enableThreadNames();
+void nameThisThread(const std::wstring& name);
 
 // Waitable timer used for frame pacing and worker/io scheduling (high resolution when the OS supports it).
 class WaitTimer {
@@ -51,7 +56,21 @@ private:
     std::atomic<double> loadMs_{0};
 };
 
-// Memory churn / retention on its own thread.
+// --wake-chain: a worker that sleeps until the caller wakes it, then does a little work.
+class WakeChain {
+public:
+    WakeChain() = default;
+    ~WakeChain() { stop(); }
+    void start();
+    void wake();   // no-op until started
+    void stop();
+
+private:
+    UniqueHandle wake_, stop_;
+    std::thread thread_;
+};
+
+// Memory churn / retention / arena on its own thread.
 class AllocWorker {
 public:
     AllocWorker() = default;

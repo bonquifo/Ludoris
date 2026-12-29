@@ -60,7 +60,11 @@ Numbers outside a range are **clamped** (a `note: ... clamped` line goes to stde
 | `--worker-threads <k> --worker-load-ms <m>` | k threads each burning m ms out of every 20 ms | 0-64, 0-20 |
 | `--io-dir <dir> --io-burst "<t_s>:<MB>,..."` | fixture file sized to the largest burst; unbuffered sector-aligned 1 MiB reads at each time | MB 1-512, at most 64 bursts |
 | `--hitch "<t_s>:<ms>,..."` | main-thread busy-spin before that frame's present | ms 1-2000, at most 128 |
-| `--alloc churn:<MBps>` or `retain:<MB_per_min>:<cap_MB>` | allocate+touch+free at a rate, or grow resident memory up to a cap | churn 1-2048 MB/s; retain 1-4096 MB/min, cap 1-1024 MB |
+| `--alloc churn:<MBps>`, `retain:<MB_per_min>:<cap_MB>` or `arena:<reserve_MB>:<commit_MB_per_s>` | allocate+touch+free at a rate; grow resident memory up to a cap; or reserve once and commit in steps (committed memory stops at 1024 MB) | churn 1-2048 MB/s; retain 1-4096 MB/min, cap 1-1024 MB; arena reserve 1-4096 MB, commit 1-1024 MB/s |
+| `--thread-names` | name the threads: `ludoris-main`, `ludoris-worker-<n>`, `ludoris-io`, `ludoris-alloc`, `ludoris-wake` | off |
+| `--wake-chain` | the main thread wakes `ludoris-wake` once every frame | off |
+| `--load-dll <t_s>` | loads `ludoris-test-plugin.dll` (built beside the renderer) at that time; ground-truth marker `dll_loaded:<name>` | 0-1800 |
+| `--runtime-shaders <n>@<t_s>` | compiles n new pixel shaders with `D3DCompile` at that time and draws each once, so the driver stores them; marker `runtime_shaders:<n>` | n 1-512 |
 | `--scenario <file or inline json>` | phases, see below | at most 64 phases |
 | `--ground-truth <csv>` | ground-truth log | |
 

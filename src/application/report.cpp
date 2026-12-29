@@ -353,7 +353,7 @@ Result<TraceView> loadTrace(storage::Store& store, const SessionId& id, const Tr
             auto& findings = findingsResult.value();
             for (const auto& f : findings) {
                 const std::string rule = f.value("ruleId", "");
-                if (f.value("state", "") != "triggered" || (rule != "D06" && rule != "D07" && rule != "D10" && rule != "D12")) continue;
+                if (f.value("state", "") != "triggered" || (rule != "D06" && rule != "D07" && rule != "D08" && rule != "D10" && rule != "D12")) continue;
                 if (ns < f.value("startNs", std::int64_t{0}) || ns > f.value("endNs", std::int64_t{0})) continue;
                 view.cause = f.value("plain", "");
                 view.causeTag = f.value("confidence", "") == "likely" ? "Likely" : "Possible";

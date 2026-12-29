@@ -74,5 +74,8 @@ What this version cannot do, or has not been shown to do.
   unknown: what the game's own functions are called (except Unity and .NET code), what its data structures and
   algorithms are, how its own memory manager works inside, and what any thread does within a frame.
 - Threads are not opened for games with anti-cheat evidence.
+- The detailed recording names libraries by their file name; one it does not know is shown as a library of the game or
+  as other code. A loaded library was not necessarily used. Processor samples inside the game's own program are not
+  translated into function names. Graphics memory moving between the card and the PC is not recorded.
 - NVIDIA graphics only for capture. Windows 11 x64 only.
 - The package is unsigned.

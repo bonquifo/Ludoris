@@ -106,7 +106,7 @@ try {
     $timeline = Invoke-Ludoris $data @('sessions', 'timeline', $a[0], '--buckets', '50')
     Assert-That ($timeline.sensors.Count -gt 0) 'timeline has no sensor channels'
     $findings = Invoke-Ludoris $data @('sessions', 'findings', $a[0])
-    Assert-That ($findings.Count -eq 12) "expected 12 findings, got $($findings.Count)"
+    Assert-That ($findings.Count -eq 15) "expected 15 findings, got $($findings.Count)"
     $plan = Invoke-Ludoris $data @('sessions', 'retest-plan', $a[0])
     Assert-That ($plan.keepTheSame.route -eq 'e2e-scene') 'retest plan does not keep the route'
 

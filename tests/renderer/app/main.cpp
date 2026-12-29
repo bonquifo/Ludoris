@@ -142,6 +142,19 @@ void waitUntil(WaitTimer& timer, std::int64_t deadline) {
     }
 }
 
+constexpr const char* kPluginName = "ludoris-test-plugin.dll";
+
+// The plugin beside this program, by its full path.
+HMODULE loadPlugin() {
+    std::wstring path(32768, L'\0');
+    const DWORD n = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (n == 0 || n >= path.size()) return nullptr;
+    path.resize(n);
+    path.erase(path.find_last_of(L'\\') + 1);
+    path += L"ludoris-test-plugin.dll";
+    return LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+}
+
 int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRenderer& gpu) {
     const RunPlan& plan = opt.plan;
     const std::int64_t freq = qpcFrequency();
@@ -156,6 +169,14 @@ int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRen
     if (auto st = gpu.attachWindow(hwnd, width, height, plan.phases.front().params.renderScale, opt.seed); !st)
         return fail(kExitRuntime, errorText(st.error()));
     double currentScale = plan.phases.front().params.renderScale;
+
+    if (opt.threadNames) enableThreadNames();
+    nameThisThread(L"ludoris-main");
+    WakeChain wakeChain;
+    if (opt.wakeChain) wakeChain.start();
+    bool dllPending = opt.loadDllAtS.has_value();
+    HMODULE plugin = nullptr;
+    bool shadersPending = opt.runtimeShaders.has_value();
 
     std::unique_ptr<IoBursts> io;
     if (!plan.bursts.empty()) {
@@ -230,6 +251,25 @@ int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRen
         }
         if (didWork) cpuMs = ticksToMs(qpcNow() - workBegin);
 
+        if (dllPending && elapsedS >= *opt.loadDllAtS) {
+            dllPending = false;
+            plugin = loadPlugin();
+            if (!plugin) {
+                exitCode = fail(kExitRuntime, "cannot load " + std::string(kPluginName) + ": error " + std::to_string(GetLastError()));
+                break;
+            }
+            appendMarker(marker, "dll_loaded:" + std::string(kPluginName));
+        }
+        if (shadersPending && elapsedS >= opt.runtimeShaders->atS) {
+            shadersPending = false;
+            if (auto st = gpu.compileShaders(opt.runtimeShaders->count, static_cast<std::uint64_t>(startQpc)); !st) {
+                exitCode = fail(kExitRuntime, errorText(st.error()));
+                break;
+            }
+            appendMarker(marker, "runtime_shaders:" + std::to_string(opt.runtimeShaders->count));
+        }
+        wakeChain.wake();
+
         gpu.drawFrame(elapsedS, phase.params.gpuLoad);
 
         if (const std::int64_t deadline = limiter.nextDeadline(qpcNow()); deadline != 0) waitUntil(timer, deadline);
@@ -252,7 +292,9 @@ int runRenderer(const RendererOptions& opt, const AdapterHandle& adapter, GpuRen
         std::fprintf(stderr, "ludoris-test-renderer: note: %lld of %lld presents reported DXGI_STATUS_OCCLUDED (window not visible; vsync does not throttle)\n",
                      static_cast<long long>(occludedPresents), static_cast<long long>(frame));
     workers.stop();
+    wakeChain.stop();
     alloc.stop();
+    if (plugin) FreeLibrary(plugin);
     io.reset();  // deletes the fixture
     if (!truth.close() && exitCode == kExitOk) exitCode = fail(kExitRuntime, "ground-truth file write failed");
     if (hwnd) DestroyWindow(hwnd);

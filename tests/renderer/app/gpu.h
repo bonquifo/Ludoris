@@ -35,6 +35,9 @@ public:
     Status attachWindow(HWND hwnd, int width, int height, double renderScale, std::uint64_t seed);
     Status setRenderScale(double renderScale);
 
+    // Compiles `count` pixel shaders that differ by `nonce` and draws each once into the offscreen target, so the driver
+    // has to compile and store them. drawFrame sets all state again afterwards.
+    Status compileShaders(int count, std::uint64_t nonce);
     // Records one frame (scene + optional ALU-load passes + blit). Does not present.
     void drawFrame(double timeS, std::int64_t gpuLoad);
     HRESULT present(int interval);

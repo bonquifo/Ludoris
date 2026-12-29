@@ -340,11 +340,18 @@ std::string windowPhrase(const std::string& value) {
 
 std::string roleWords(const std::string& role) {
     if (role == "game") return "the game\xE2\x80\x99s own code";
-    if (role == "driver" || role == "graphics_driver") return "the graphics driver";
-    if (role == "windows" || role == "system") return "Windows";
-    if (role == "graphics") return "graphics libraries";
+    if (role == "nvidia_driver" || role == "amd_driver" || role == "intel_driver") return "the graphics driver";
+    if (role == "windows") return "Windows";
+    if (role == "kernel") return "the Windows core";
+    if (role == "graphics_runtime" || role == "d3d12_agility") return "graphics libraries";
+    if (role == "shader_compiler") return "the shader compiler";
+    if (role == "upscaler" || role == "frame_generation") return "upscaling libraries";
     if (role == "overlay") return "overlays";
-    return role;
+    if (role == "capture_tool") return "capture programs";
+    if (role == "game_library") return "other libraries of the game";
+    if (role == "audio" || role == "physics" || role == "video" || role == "scripting") return role + " libraries";
+    if (role == "unresolved") return "code that could not be placed";
+    return "other code";
 }
 
 std::string textOf(const Trait& t) {
@@ -398,9 +405,11 @@ std::string textOf(const Trait& t) {
     if (id == "thread_roles")
         return "Thread names suggest threads for " + join(t.names) + ". A name says what it was meant for, not what it did.";
     if (id == "wake_pairs") return "Some threads seem to hand work to each other: " + join(t.names) + " (wake-ups).";
-    if (id == "core_movement")
-        return v == "moves" ? "Threads moved between groups of processor cores while running."
-                            : "Threads mostly stayed within one group of processor cores.";
+    if (id == "core_movement") {
+        if (v == "one_group") return "This processor\xE2\x80\x99s cores form one group, so there is nothing to move between.";
+        return v == "moves" ? "The busiest thread moved between groups of processor cores while running."
+                            : "The busiest thread mostly stayed within one group of processor cores.";
+    }
     if (id == "processor_time" || id == "busy_code") {
         std::vector<std::string> parts;
         for (const auto& name : t.names)

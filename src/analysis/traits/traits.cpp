@@ -447,31 +447,32 @@ std::optional<Trait> missingDetail(const Inputs& in, Trait& t, const Recording* 
 
 Trait wakePairs(const Inputs& in) {
     auto t = make("wake_pairs", Group::Processor);
-    const auto* r = latestWithFact(in, "wake_pairs");
+    const auto* r = latestWith(in, [](const Recording& x) { return !x.observed.wakePairs.empty(); });
     if (auto m = missingDetail(in, t, r)) return *m;
-    for (const auto& p : factOf(*r, "wake_pairs")->value("pairs", nlohmann::json::array())) {
-        const auto text = [&](const char* key) {
-            const auto it = p.find(key);
-            if (it == p.end()) return std::string("?");
-            return it->is_string() ? it->get<std::string>() : "thread " + it->dump();
-        };
-        if (t.names.size() < 3) t.names.push_back(text("from") + " -> " + text("to"));
-    }
-    if (t.names.empty()) return unknown(std::move(t), Why::NotReported);
+    for (const auto& p : r->observed.wakePairs)
+        if (t.names.size() < 3) t.names.push_back(p.from + " -> " + p.to);
     t.value = "seen";
     t.sources.push_back({'K', "wake-ups between threads", r->sessionId, {}});
     t.level = Level::Possible;
     return t;
 }
 
+// Whether the busiest thread stayed within one group of cores (on some processors, the cores that share a cache).
 Trait coreMovement(const Inputs& in) {
     auto t = make("core_movement", Group::Processor);
-    const auto* r = latestWithFact(in, "thread_structure");
+    const auto* r = latestWith(in, [](const Recording& x) {
+        return x.seconds > 0 && x.observed.coreGroups.has_value() && !x.observed.tracedThreads.empty();
+    });
     if (auto m = missingDetail(in, t, r)) return *m;
-    const auto moves = factOf(*r, "thread_structure")->find("core_group_moves_per_s");
-    if (moves == factOf(*r, "thread_structure")->end() || !moves->is_number()) return unknown(std::move(t), Why::NotReported);
-    t.numbers["per_second"] = moves->get<double>();
-    t.value = moves->get<double>() >= 1 ? "moves" : "stays";
+    t.numbers["groups"] = *r->observed.coreGroups;
+    if (*r->observed.coreGroups < 2) {
+        t.value = "one_group";
+    } else {
+        // The trace lists its threads busiest first.
+        const double perSecond = static_cast<double>(r->observed.tracedThreads.front().groupMoves) / r->seconds;
+        t.numbers["per_second"] = perSecond;
+        t.value = perSecond >= 1 ? "moves" : "stays";
+    }
     t.sources.push_back({'K', "moves between core groups", r->sessionId, {}});
     t.level = Level::Observed;
     return t;
@@ -636,7 +637,7 @@ Trait streaming(const Inputs& in) {
     t.sources.push_back({'S', "bytes the game read over time", r->sessionId, {}});
     if (const auto* k = latestWithFact(in, "file_io"))
         for (const auto& c : factOf(*k, "file_io")->value("categories", nlohmann::json::array()))
-            if (c.value("category", std::string()) == "game_data" && c.value("read_bytes", 0.0) > 0)
+            if (c.value("category", std::string()) == "game" && c.value("read_bytes", 0.0) > 0)
                 t.sources.push_back({'K', "reads of the game's data files", k->sessionId, {}});
     t.level = judged(t);
     confirm(in, t, "loading");
@@ -753,7 +754,7 @@ Trait middleware(const Inputs& in) {
     auto t = make("middleware", Group::Libraries);
     const auto modules = loadedModules(in);
     for (const auto& m : modules.list)
-        if (m.role == "middleware" || m.role == "audio" || m.role == "physics" || m.role == "video" || m.role == "scripting") {
+        if (m.role == "audio" || m.role == "physics" || m.role == "video" || m.role == "scripting") {
             addOnce(t.names, m.name);
             t.sources.push_back({'K', m.name, modules.recording->sessionId, {}});
         }
@@ -782,7 +783,7 @@ Trait overlays(const Inputs& in) {
     const auto modules = loadedModules(in);
     if (!modules.recording) return unknown(std::move(t), Why::NeedsAdministrator);
     for (const auto& m : modules.list)
-        if (m.role == "overlay" || m.role == "capture") addOnce(t.names, m.name);
+        if (m.role == "overlay" || m.role == "capture_tool") addOnce(t.names, m.name);
     t.value = t.names.empty() ? "none_found" : "found";
     t.sources.push_back({'K', "libraries loaded into the game", modules.recording->sessionId, {}});
     t.level = Level::Observed;

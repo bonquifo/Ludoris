@@ -20,11 +20,11 @@ Error invalid(std::string message, std::string detail = {}) {
     return makeError(ErrorCode::InvalidArgument, Subsystem::Cli, std::move(message), std::move(detail));
 }
 
-const std::set<std::string_view> kFlags = {"list-adapters", "print-adapter-only", "help", "borderless"};
+const std::set<std::string_view> kFlags = {"list-adapters", "print-adapter-only", "help", "borderless", "thread-names", "wake-chain"};
 const std::set<std::string_view> kValued = {
     "adapter-luid", "adapter-index", "adapter-vendor", "width",       "height",     "render-scale", "present-interval",
     "cap-fps",      "duration-s",    "seed",           "gpu-load",    "cpu-work-ms", "worker-threads", "worker-load-ms",
-    "io-dir",       "io-burst",      "hitch",          "alloc",       "scenario",   "ground-truth"};
+    "io-dir",       "io-burst",      "hitch",          "alloc",       "scenario",   "ground-truth",    "load-dll",  "runtime-shaders"};
 
 bool validName(const std::string& n) {
     if (n.empty() || n.size() > limits::kMaxNameLength) return false;
@@ -181,7 +181,8 @@ std::string usageText() {
         "  --present-interval 0|1  --cap-fps <f> (0 = uncapped)  --duration-s <s> (<=1800, default 10)  --seed <n>\n"
         "  --gpu-load <iterations>  --cpu-work-ms <ms>  --worker-threads <k> --worker-load-ms <ms of every 20>\n"
         "  --io-dir <dir> --io-burst \"<t_s>:<MB>,...\"  --hitch \"<t_s>:<ms>,...\"\n"
-        "  --alloc churn:<MBps> | retain:<MB_per_min>:<cap_MB>\n"
+        "  --alloc churn:<MBps> | retain:<MB_per_min>:<cap_MB> | arena:<reserve_MB>:<commit_MB_per_s>\n"
+        "  --thread-names  --wake-chain  --load-dll <t_s>  --runtime-shaders <n>@<t_s>\n"
         "  --scenario <json file or inline json> (schema ludoris.renderer_scenario/1.0)\n"
         "  --ground-truth <csv>\n"
         "Exit codes: 0 ok, 2 invalid usage, 3 runtime failure (no adapter, device, window or file error).\n";
@@ -353,6 +354,17 @@ Result<RendererOptions> parseCommandLine(const std::vector<std::string>& args) {
     } else {
         plan.durationS = durationS;
         plan.phases.push_back(Phase{"main", 0.0, durationS, base});
+    }
+
+    o.threadNames = flags.count("thread-names") != 0;
+    o.wakeChain = flags.count("wake-chain") != 0;
+    if (has("load-dll")) {
+        LUDORIS_TRY(v, parseDouble(val("load-dll"), "--load-dll"));
+        o.loadDllAtS = clampNoted(v.value(), 0.0, limits::kMaxEventTimeS, "load-dll time", o.notes);
+    }
+    if (has("runtime-shaders")) {
+        LUDORIS_TRY(v, parseRuntimeShaders(val("runtime-shaders"), o.notes));
+        o.runtimeShaders = v.value();
     }
 
     if (has("io-dir")) o.ioDir = pathFromUtf8(val("io-dir"));

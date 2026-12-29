@@ -6,7 +6,8 @@
 // PROFILE sampling (needs an elevated token holding SeSystemProfilePrivilege). The token decides which tiers are attempted;
 // every call's exact Win32 error is recorded per tier; a denied tier is never retried. Ludoris never elevates, prompts, joins
 // groups or installs anything. Events are decoded with TDH, filtered to the target process the moment they arrive and
-// aggregated into 10 ms bins; raw events are not retained. Results are sensor samples with source "etw".
+// aggregated into 10 ms bins; raw events are not retained. Results are sensor samples with source "etw", and at the end
+// facts about libraries, samples, memory, threads and files (detail_collector.h).
 #include "../../platform/process_token.h"
 #include "../providers.h"
 #include "etw_aggregator.h"
@@ -15,6 +16,7 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace ludoris::capture::etw {
 
@@ -30,6 +32,8 @@ struct DetailedTraceOptions {
     // ETW buffers are flushed about once per second; bins are finalized this long behind the wall clock.
     std::chrono::milliseconds deliveryAllowance{2000};
     std::chrono::milliseconds consumerJoinTimeout{10000};
+    // Logical processor -> group of cores sharing one level-3 cache; empty = asked from Windows at start.
+    std::vector<int> cpuGroups;
     std::int64_t responseTimeTickNs = 100;               // unit of the disk HighResResponseTime field
     // Token facts; empty = queryTokenFacts() at start. Tests inject facts.
     std::optional<TokenFacts> token;
