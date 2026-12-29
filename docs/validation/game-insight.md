@@ -1,18 +1,56 @@
 # Game insight work (docs\plan\GAME_INSIGHT_PLAN.md): what was and was not checked
 
-Written 2026-12-29. The user asked for the whole plan to be implemented before anything is tested.
+Written 2026-12-29. The whole plan was implemented first. The checks below were run afterwards, with the monitor off and
+no game running. **No real game was inspected or recorded.**
 
 ## Checked
-- The code and the new tests compile (`tools\build.ps1 -Preset x64-debug` and `x64-release-desktop`).
-- `tools\check-placeholders.ps1` and `tools\check-publish.ps1` pass.
-- PresentMon (2026-12-29): the latest release is still 2.6.1 and issue #758 is still open, so there is nothing to adopt.
+| Check | Result |
+|---|---|
+| `tools\test.ps1 -Preset x64-debug -Suite fast` | 952 tests, 0 failures, 0 skipped |
+| `tools\test.ps1 -Preset x64-release -Suite all` | 1040 tests, 2 failures, 6 skipped; see "Two one-off failures" |
+| `tools\test.ps1 -Preset x64-asan -Suite fast` | 952 tests, 0 failures |
+| `tools\test.ps1 -Preset x64-asan -Suite all` | 1039 tests, 0 failures, 7 skipped, no sanitizer report |
+| `tools\package.ps1`, then `tools\smoke.ps1` | ZIP 228.9 MB, 2769 files; smoke passed |
+| `tools\e2e.ps1 -Preset x64-release` | passed (test renderer only) |
+| `tools\ui-lifecycle.ps1` (plain, `-CloseWhileRecording`, `-Watch`) | passed; Ludoris was never in front and showed no window while recording |
+| Screenshot harness | 29 files rendered; nine screens looked at, including "How this game works" |
+| `tools\check-placeholders.ps1`, `tools\check-publish.ps1` | pass |
+
+The skipped tests are the six that need administrator rights, or need to be without the capture rights this account has,
+and in the sanitizer build also the processor cost limit.
+
+PresentMon (2026-12-29): the latest release is still 2.6.1 and issue #758 is still open.
+
+### Two one-off failures
+In the full Release run, the sensor cost test read 1.59 % of a core from the thread timer (limit 0.5 %; the cycle counter
+in the same run read 0.385 %), and the integrated-graphics test read 0.53 % activity on the RTX for one second (limit
+0.5 %). Four reruns of both passed: cost 0.24 to 0.43 %, RTX activity 0.14 to 0.24 %. The failed cost figure was exactly
+one 15.6 ms clock interval for each of the 26 samples, which is how the thread timer counts. No limit was changed.
+
+## Faults found by testing, and fixed
+- **Sensor cost.** Listing the game's threads and processor counters every second cost 10.6 % of a core. The list is now
+  read every 30 seconds (sooner when unlisted threads are busy) and the slow counters every 10 seconds.
+- **Screen check cost.** Every 2 seconds, all display modes were listed to find the highest refresh rate. Recording with
+  the command-line tool used about 2.2 % of a core, against 0.5 % for the build of 2026-12-24 on the same workload. The
+  list is now read only when the screen or resolution changes, and the figure is about 0.6 %.
+- **Wrong cap verdict.** A processor-limited run with a constant workload was reported as held by a frame limit.
+- **Estimates.** Direct3D 11 was listed twice; the frame cap item had no evidence; a driver value of "no cap" hid a
+  disagreement between the measured pace and the game settings; counts and units read badly.
+
+## Recording cost after the fixes
+Command-line recording of the test renderer: about 0.6 % of one core after the first second. At the start of a recording
+about 0.9 s of processor time is spent once (about 0.5 s before this work): thread list, settings, shader cache sizes and
+screen mode. With the app, `ludoris.exe` measured 2.3 % over 20 seconds and 1.2 % over 90 seconds, because that window
+includes the start.
 
 ## Not checked
-- No test has been run, old or new. Some older tests expect the previous rule set and reports.
-- Neither the app nor the command line has been started, so no screen has been looked at.
-- No real game, and no elevated run. The detailed (elevated) recording paths have never received live events.
-- Capture overhead with thread sampling, and the growth of the spool and database, have not been measured.
-- The package, smoke test, end-to-end script and window lifecycle script have not been run.
+- No real game. So none of the settings-file locations, anti-cheat skipping, Unity function names or estimates have met
+  one.
+- No elevated run. The detailed recording paths have never received live events.
+- The paired overhead run (`tools\overhead.ps1`): it needs the monitor on. Its effect on a game's frame rate is not known.
+- Growth of the spool and database over a long recording.
+- Figures for frames shown on screen were taken with the monitor off and may differ with it on.
+- Twenty of the rendered screens were not looked at.
 
 ## Needs an elevated terminal (not run)
 `tools\elevated-probes.ps1` lists its actions and asks before doing anything. It counts the events of four Windows
@@ -22,6 +60,7 @@ memory paging stays "not supported" until the DxgKrnl part of it has been looked
 ## Unverified assumptions
 - Settings file locations and key names for the known-game table (Warcraft III, StarCraft II, Diablo III, Skyrim SE,
   Fallout 4).
-- The NVIDIA profile setting identifiers read for the frame limit, VSync, low latency and power mode.
+- The NVIDIA profile setting identifiers: values were returned for the test renderer, and were not compared with the
+  NVIDIA control panel.
 - Signature strings used to recognize middleware and protection in program files.
 - The list of library file names and their roles (`src\capture\etw\module_roles.json`).

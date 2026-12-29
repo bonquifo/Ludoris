@@ -98,7 +98,8 @@ graphics, processor and threads, memory, loading, frame pacing and display, libr
 - For a Unity IL2CPP game, run **Deeper analysis** as well: the busiest functions then have their names instead of
   addresses. The names are kept in Ludoris's own data folder.
 - Thread names and loads are read from outside with the least access Windows offers. Games with anti-cheat software are
-  skipped, and you can turn it off under **Preferences → Record thread names and load**.
+  skipped, and you can turn it off under **Preferences → Record thread names and load**. A thread the game starts while
+  you play can take up to 30 seconds to appear.
 - A session report has a link to what that one recording showed.
 
 ### Find out

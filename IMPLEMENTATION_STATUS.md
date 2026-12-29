@@ -22,7 +22,7 @@ Living record. Updated after every work package with commands run and actual res
 - 2026-12-27: the user decided Ludoris must not read the running game's memory, even read-only.
 - 2026-12-28: the user asked for outside-in estimates of how every game works, and approved deviations D-11 (game
   settings files) and D-12 (D08 from the driver shader cache), thread sampling with the lowest query right (skipped for
-  anti-cheat games) and a read-only NVIDIA profile read. **Planned, not started:** docs/plan/GAME_INSIGHT_PLAN.md.
+  anti-cheat games) and a read-only NVIDIA profile read. Implemented 2026-12-29 (see "Current work" below).
 
 ## Phases
 | Phase | Status |
@@ -83,24 +83,28 @@ Living record. Updated after every work package with commands run and actual res
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
 ## Current work: docs/plan/GAME_INSIGHT_PLAN.md
-Planned 2026-12-28, implemented 2026-12-29. The user asked for every feature before any testing: **the code and the new
-tests compile and have not been run**. Ludoris learns from outside and never reads the running game's memory; the user's
-answers were all yes (game settings files, D-11; thread names and CPU time with the lowest query right, skipped for
-anti-cheat games; shader cache evidence for D08, D-12; NVIDIA profile read-only).
+Planned 2026-12-28, implemented 2026-12-29, then checked the same day with the monitor off and no game running.
+Ludoris learns from outside and never reads the running game's memory; the user's answers were all yes (game settings
+files, D-11; thread names and CPU time with the lowest query right, skipped for anti-cheat games; shader cache evidence
+for D08, D-12; NVIDIA profile read-only). **No real game has been inspected or recorded.**
 
 | Work package | Status |
 |---|---|
-| WP1 frames shown, D13, any-rate cap check, display mode, recording limit | implemented, not tested |
-| WP2 threads, extra counters, shader cache growth, D14 | implemented, not tested; overhead not measured |
-| WP3 signature scan, encrypted-code detection | implemented, not tested |
-| WP4 settings snapshots (game, Windows, NVIDIA) | implemented, not tested |
-| WP5 detailed recordings, D15, function names | implemented, not tested; needs the user's elevated probe run |
-| WP6 estimates and the "How this game works" page | implemented, not tested; no screen looked at |
-| WP7 guided experiments | implemented, not tested |
-| WP8 documents, package, release check | documents done; package, smoke, suites, end-to-end and lifecycle scripts not run |
+| WP1 frames shown, D13, any-rate cap check, display mode, recording limit | implemented; tests and test renderer |
+| WP2 threads, extra counters, shader cache growth, D14 | implemented; tests and test renderer; cost measured |
+| WP3 signature scan, encrypted-code detection | implemented; tests |
+| WP4 settings snapshots (game, Windows, NVIDIA) | implemented; tests; no real game's settings file |
+| WP5 detailed recordings, D15, function names | implemented; tests only; needs the user's elevated probe run |
+| WP6 estimates and the "How this game works" page | implemented; tests; screen looked at with test renderer data |
+| WP7 guided experiments | implemented; tests |
+| WP8 documents, package, release check | done except the paired overhead run (needs the monitor on) |
 
-Commands run (2026-12-29): `tools\build.ps1 -Preset x64-debug` and `-Preset x64-release-desktop` (both "build OK"),
-`tools\check-placeholders.ps1` (OK), `tools\check-publish.ps1` (OK). No test, program or script of the product was run.
+Commands run (2026-12-29), details in docs/validation/game-insight.md:
+`test.ps1 -Preset x64-debug -Suite fast` 952/952; `x64-release -Suite all` 1040, 2 one-off failures that passed in four
+reruns, 6 skipped; `x64-asan -Suite all` 1039, 0 failures, 7 skipped; `package.ps1`, `smoke.ps1`, `e2e.ps1`,
+`ui-lifecycle.ps1` (three modes), the screenshot harness, `check-placeholders.ps1` and `check-publish.ps1` passed.
+Found and fixed: sensor cost 10.6 % of a core; screen check cost that put recording at 2.2 % (now about 0.6 %); a
+constant workload reported as a frame cap; four faults in the wording and evidence of the estimates.
 
 Differs from the plan:
 - "Why?" lists what an item rests on as text; it does not jump to the timeline or the inspection row.
@@ -112,6 +116,7 @@ Differs from the plan:
 - NVAPI's headers name no "background maximum frame rate" or "Ultra" low latency; the nearest settings are read.
 - No Steam `shadercache` folder rule in the inspection; recordings do measure that folder.
 - Spool and database growth were not measured, so the spool default is unchanged.
+- The thread list is read every 30 seconds, not every second, because listing costs about 70 ms of processor time here.
 
 PresentMon (checked 2026-12-29): latest release 2.6.1, issue #758 still open; nothing to adopt.
 

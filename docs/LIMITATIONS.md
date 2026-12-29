@@ -3,8 +3,11 @@
 What this version cannot do, or has not been shown to do.
 
 ## Not yet validated
-- **Frames shown, threads, settings, estimates and guided experiments have been compiled, not tested.** See
-  `docs/validation/game-insight.md`.
+- **Frames shown, threads, settings, estimates and guided experiments have only been tried with Ludoris's own test
+  programs and made-up test data.** No real game, and none of the detailed recordings that need administrator rights.
+  See `docs/validation/game-insight.md`.
+- A thread the game starts while being recorded can take up to 30 seconds to appear (about 10 when it is busy), so
+  short-lived threads can be missed. Looking at the thread list more often would cost noticeable processor time.
 - **No real game has been recorded.** All capture validation used Ludoris's own test renderer (Direct3D 11, windowed).
   Vulkan, Direct3D 12, exclusive fullscreen, launchers, anti-cheat protected games and very long sessions in real games
   are untested.
