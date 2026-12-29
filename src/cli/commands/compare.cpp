@@ -2,6 +2,7 @@
 // estimates and portable records. Everything is local; nothing is sent anywhere.
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/experiments.h"
 #include "../../application/settings_capture.h"
 #include "../../analysis/compare/comparison_service.h"
 #include "../../analysis/predict/prediction_service.h"
@@ -112,6 +113,87 @@ void registerCompare(CLI::App& app, CliContext& ctx) {
                 return maybeExport(store, result.value(), "comparison", *out);
             });
         });
+    }
+
+    // ---- guided experiments ----
+    {
+        auto* cmd = app.add_subcommand("experiments", "Find out one thing: record, change one setting yourself, record again.");
+        cmd->require_subcommand(1);
+        const auto gameArgument = [](const std::string& text) -> Result<GameId> {
+            const auto id = GameId::parse(text);
+            if (!id) return usage("'" + text + "' is not a valid game id.");
+            return *id;
+        };
+        {
+            auto* sub = cmd->add_subcommand("kinds", "The questions that can be asked.");
+            sub->callback([&ctx] {
+                nlohmann::json out = nlohmann::json::array();
+                for (const auto& t : application::experimentTemplates())
+                    out.push_back({{"kind", t.id}, {"question", t.question}, {"change", t.change}, {"keepSame", t.keepSame},
+                                   {"oneRecording", t.oneRecording}});
+                ctx.exitCode = emitSuccess("experiments kinds", out);
+            });
+        }
+        {
+            auto* sub = cmd->add_subcommand("list", "The experiments of a game.");
+            auto game = std::make_shared<std::string>();
+            sub->add_option("game", *game)->required();
+            sub->callback([&ctx, game, gameArgument] {
+                run(ctx, "experiments list", [&](storage::Store& store) -> Result<nlohmann::json> {
+                    LUDORIS_TRY(id, gameArgument(*game));
+                    LUDORIS_TRY(views, application::experimentsFor(store, id.value()));
+                    nlohmann::json out = nlohmann::json::array();
+                    for (const auto& v : views.value()) out.push_back(application::experimentJson(v));
+                    return out;
+                });
+            });
+        }
+        {
+            auto* sub = cmd->add_subcommand("start", "Start with the first recording.");
+            auto game = std::make_shared<std::string>();
+            auto kind = std::make_shared<std::string>();
+            auto first = std::make_shared<std::string>();
+            sub->add_option("game", *game)->required();
+            sub->add_option("kind", *kind)->required();
+            sub->add_option("--first", *first, "The recording made before the change")->required();
+            sub->callback([&ctx, game, kind, first, gameArgument] {
+                run(ctx, "experiments start", [&](storage::Store& store) -> Result<nlohmann::json> {
+                    LUDORIS_TRY(id, gameArgument(*game));
+                    LUDORIS_TRY(session, sessionId(*first));
+                    LUDORIS_TRY(created, application::startExperiment(store, id.value(), *kind, session.value()));
+                    return nlohmann::json{{"id", created.value()}};
+                });
+            });
+        }
+        {
+            auto* sub = cmd->add_subcommand("finish", "Compare the second recording with the first.");
+            auto id = std::make_shared<std::string>();
+            auto second = std::make_shared<std::string>();
+            sub->add_option("id", *id)->required();
+            sub->add_option("--second", *second, "The recording made after the change (not needed for one-recording kinds)");
+            sub->callback([&ctx, id, second] {
+                run(ctx, "experiments finish", [&](storage::Store& store) -> Result<nlohmann::json> {
+                    SessionId candidate;
+                    if (!second->empty()) {
+                        LUDORIS_TRY(parsed, sessionId(*second));
+                        candidate = parsed.value();
+                    }
+                    LUDORIS_TRY(view, application::finishExperiment(store, *id, candidate));
+                    return application::experimentJson(view.value());
+                });
+            });
+        }
+        {
+            auto* sub = cmd->add_subcommand("remove", "Forget an experiment (its recordings stay).");
+            auto id = std::make_shared<std::string>();
+            sub->add_option("id", *id)->required();
+            sub->callback([&ctx, id] {
+                run(ctx, "experiments remove", [&](storage::Store& store) -> Result<nlohmann::json> {
+                    LUDORIS_CHECK(application::removeExperiment(store, *id));
+                    return nlohmann::json{{"removed", *id}};
+                });
+            });
+        }
     }
 
     // ---- estimate ----
