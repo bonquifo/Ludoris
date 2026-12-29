@@ -14,8 +14,18 @@ ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisExport.java" kLudori
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisPre.java" kLudorisPreScript _pre_cpp)
 ludoris_embed_text("${CMAKE_SOURCE_DIR}/third_party/rea/rea.lock.json" kReaLockJson _rea_cpp)
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/code_rules.json" kEmbeddedCodeRulesJson _code_rules_cpp)
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/signature_rules.json" kEmbeddedSignatureRulesJson _signature_rules_cpp)
 
 ludoris_add_library(ludoris_inspection LINK ludoris_domain ludoris_platform ludoris_storage)
 target_sources(ludoris_inspection PRIVATE "${_rules_cpp}" "${_export_cpp}" "${_pre_cpp}" "${_rea_cpp}"
-                                           "${_code_rules_cpp}")
+                                           "${_code_rules_cpp}" "${_signature_rules_cpp}")
 target_link_libraries(ludoris_inspection PUBLIC version wintrust crypt32)
+
+# WP4 settings snapshots: the known-location table, and the NVAPI headers (MIT) for the read-only driver profile.
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/settings/settings_locations.json" kSettingsLocationsJson _locations_cpp)
+target_sources(ludoris_inspection PRIVATE "${_locations_cpp}")
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/external/nvapi/nvapi.h")
+  message(FATAL_ERROR "NVAPI headers are missing: run tools\\bootstrap.ps1")
+endif()
+target_include_directories(ludoris_inspection SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/external/nvapi")
+target_link_libraries(ludoris_inspection PUBLIC advapi32 ole32 shell32 powrprof)

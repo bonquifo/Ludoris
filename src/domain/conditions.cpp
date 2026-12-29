@@ -34,8 +34,11 @@ void to_json(nlohmann::json& j, const TestConditions& c) {
 
 void from_json(const nlohmann::json& j, TestConditions& c) {
     c = TestConditions{};
-    if (j.contains("schema") && j.at("schema").get<std::string>() != kConditionsSchema)
-        throw std::invalid_argument("unsupported conditions schema: " + j.at("schema").get<std::string>());
+    if (j.contains("schema")) {
+        const auto schema = j.at("schema").get<std::string>();
+        if (schema != kConditionsSchema && schema != kConditionsSchema1_0)
+            throw std::invalid_argument("unsupported conditions schema: " + schema);
+    }
     c.routeId = j.value("route_id", "");
     c.routeNotes = j.value("route_notes", "");
     auto get = [&](const char* key, auto& field) {

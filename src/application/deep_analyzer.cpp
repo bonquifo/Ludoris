@@ -4,6 +4,7 @@
 #include "../inspection/gamecode/code_layout.h"
 #include "../inspection/gamecode/game_code_analyzer.h"
 #include "../inspection/ghidra_adapter.h"
+#include "../inspection/inspection_service.h"
 #include "../platform/app_paths.h"
 #include "../platform/text.h"
 #include "../storage/repositories.h"
@@ -37,6 +38,19 @@ DeepAnalysis deepAnalysisStatus(storage::Store& store, const GameId& game) {
                          ? DeepReader::Ghidra
                          : DeepReader::GameCode;
     out.status = makeDeepAnalyzer(store)->capabilityStatus(executable, out.reason);
+    // The last inspection found the program's code stored encrypted: Ghidra would have nothing to read.
+    if (out.status == MetricStatus::Ok && out.reader == DeepReader::Ghidra) {
+        inspection::InspectionService service(store);
+        if (auto latest = service.latest(game); latest && latest.value()) {
+            const auto protection = latest.value()->record.facts.find("protection");
+            if (protection != latest.value()->record.facts.end() && protection->is_object() &&
+                protection->value("codeStoredEncrypted", false)) {
+                out.status = MetricStatus::Unsupported;
+                out.reason = "the program\xE2\x80\x99s code is stored encrypted or compressed, so reading the file would find almost "
+                             "nothing.";
+            }
+        }
+    }
     return out;
 }
 

@@ -29,6 +29,8 @@ Record every tool installed on this machine here with version, source and date.
 
 Downloaded into the repository's ignored `external\` folder by `tools\bootstrap-rea.ps1`, not installed on the machine
 (2026-12-23): REA (`rea-agents`) 7.1.0 and Node.js 24.24.0 win-x64, pinned in `third_party/rea/rea.lock.json`.
+NVAPI headers (commit 51e5aae4, MIT) are downloaded into the ignored `external\nvapi\` by `tools\bootstrap.ps1`
+(2026-12-29), pinned per file in `third_party/nvapi/nvapi.lock.json`.
 `tools\build-unity-fixture.ps1` needs a Unity 6000.0.58f2 editor with Windows IL2CPP support, which was already on this
 machine; its builds are only read by tests, never started.
 

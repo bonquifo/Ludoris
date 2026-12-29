@@ -21,6 +21,13 @@ struct PeBuilder {
     std::vector<Dll> imports;
     std::vector<Dll> delayImports;
     std::vector<std::string> extraSections;      // additional (empty) sections, e.g. ".vmp0" or "UPX0"
+    struct DataSection {
+        std::string name;
+        std::vector<std::uint8_t> bytes;          // raw data as stored in the file
+        std::uint32_t flags = 0x40000040;         // initialized data, readable
+        std::uint32_t rawSizeOverride = 0;        // claim more raw bytes than are written (truncated or sparse files)
+    };
+    std::vector<DataSection> dataSections;        // sections with bytes, after the extra ones
     bool clrHeader = false;
     bool exportDirectory = false;
     bool tlsDirectory = false;
@@ -65,7 +72,7 @@ inline std::vector<std::uint8_t> PeBuilder::build() const {
     using namespace pe_detail;
     const std::uint32_t ptr = pe32plus ? 8 : 4;
     const std::uint32_t optSize = pe32plus ? 240 : 224;
-    const std::uint32_t sectionCount = 2 + static_cast<std::uint32_t>(extraSections.size());
+    const std::uint32_t sectionCount = 2 + static_cast<std::uint32_t>(extraSections.size() + dataSections.size());
     const std::uint32_t headersEnd = lfanew + 4 + 20 + optSize + sectionCount * 40;
     const std::uint32_t sizeOfHeaders = alignUp(headersEnd, 0x200);
 
@@ -206,11 +213,25 @@ inline std::vector<std::uint8_t> PeBuilder::build() const {
     for (std::size_t i = 0; i < extraSections.size(); ++i)
         section(extraSections[i], 0x1000, 0x3000 + static_cast<std::uint32_t>(i) * 0x1000, 0, 0, 0xC0000080);
 
+    std::uint32_t dataRva = 0x3000 + static_cast<std::uint32_t>(extraSections.size()) * 0x1000;
+    std::uint32_t dataFile = extraBase;
+    for (const auto& d : dataSections) {
+        const std::uint32_t raw = d.rawSizeOverride ? d.rawSizeOverride : alignUp(static_cast<std::uint32_t>(d.bytes.size()), 0x200);
+        section(d.name, raw, dataRva, raw, dataFile, d.flags);
+        dataRva += alignUp(raw, 0x1000) + 0x1000;
+        dataFile += raw;
+    }
+
     // Section bodies
     b.resize(extraBase + 0, 0);
     for (std::size_t i = 0; i < textRaw; ++i) b[textFile + i] = static_cast<std::uint8_t>(0x90 + (exeSalt & 0x3));
     put32(b, textFile + 0x40, exeSalt);
     std::memcpy(&b[idataFile], idata.data(), idata.size());
+    for (const auto& d : dataSections) {
+        const std::size_t at = b.size();
+        b.resize(at + alignUp(static_cast<std::uint32_t>(d.bytes.size()), 0x200), 0);
+        if (!d.bytes.empty()) std::memcpy(&b[at], d.bytes.data(), d.bytes.size());
+    }
     if (securityDirectorySize) {
         const std::uint32_t at = static_cast<std::uint32_t>(b.size());
         b.resize(at + securityDirectorySize, 0xCD);

@@ -1,0 +1,73 @@
+{
+ "schema": "ludoris.signature_rules/1.0",
+ "rulesetVersion": "1.0.0",
+ "description": "Exact byte strings looked for in program files. A match shows that the file carries the name, never that the game uses it. Only rule id, module, section and match count are stored.",
+ "conclusion": "A name found in the program file. It shows the file carries it, not that it runs while you play.",
+ "skipModules": [
+  "d3dcompiler_*.dll", "dxcompiler.dll", "dxil.dll", "D3D12Core.dll", "D3D12SDKLayers.dll", "nvngx_*.dll", "sl.*.dll",
+  "amd_*.dll", "ffx_*.dll", "libxess*.dll", "vcruntime*.dll", "msvcp*.dll", "msvcr*.dll", "ucrtbase*.dll", "api-ms-*.dll",
+  "ext-ms-*.dll", "concrt140*.dll", "libcef.dll", "chrome_elf.dll", "libEGL.dll", "libGLESv2.dll", "dbghelp.dll",
+  "EOSSDK-*.dll", "steam_api*.dll"
+ ],
+ "typeNamePatterns": [".?AV", ".?AU"],
+ "rules": [
+  {"ruleId": "sig.gfx.d3d9", "area": "graphics_api", "label": "Direct3D 9 start-up", "patterns": ["Direct3DCreate9"]},
+  {"ruleId": "sig.gfx.d3d11", "area": "graphics_api", "label": "Direct3D 11 device creation", "patterns": ["D3D11CreateDevice"]},
+  {"ruleId": "sig.gfx.d3d12", "area": "graphics_api", "label": "Direct3D 12 device creation", "patterns": ["D3D12CreateDevice"]},
+  {"ruleId": "sig.gfx.dxgi", "area": "graphics_api", "label": "DXGI factory", "patterns": ["CreateDXGIFactory"]},
+  {"ruleId": "sig.gfx.vulkan", "area": "graphics_api", "label": "Vulkan start-up", "patterns": ["vkCreateInstance", "vulkan-1.dll"]},
+  {"ruleId": "sig.gfx.opengl", "area": "graphics_api", "label": "OpenGL context", "patterns": ["wglCreateContext"]},
+
+  {"ruleId": "sig.gfx.root_signature", "area": "graphics_api", "label": "Direct3D 12 root signatures", "patterns": ["D3D12SerializeRootSignature", "D3D12SerializeVersionedRootSignature"]},
+  {"ruleId": "sig.gfx.pipeline_state", "area": "graphics_api", "label": "Pipeline state objects", "patterns": ["CreateGraphicsPipelineState", "CreateComputePipelineState", "CreatePipelineState"]},
+  {"ruleId": "sig.gfx.mesh_shaders", "area": "graphics_api", "label": "Mesh shaders", "patterns": ["DispatchMesh"]},
+  {"ruleId": "sig.gfx.raytracing", "area": "graphics_api", "label": "DirectX Raytracing", "patterns": ["DispatchRays", "ID3D12Device5", "D3D12_RAYTRACING"]},
+
+  {"ruleId": "sig.up.ngx", "area": "upscaler", "label": "NVIDIA NGX (DLSS)", "patterns": ["NVSDK_NGX_D3D12_Init", "NVSDK_NGX_D3D11_Init", "nvngx_dlss"]},
+  {"ruleId": "sig.up.streamline", "area": "upscaler", "label": "NVIDIA Streamline", "patterns": ["sl.interposer"]},
+  {"ruleId": "sig.up.fidelityfx", "area": "upscaler", "label": "AMD FidelityFX", "patterns": ["ffxFsr2ContextCreate", "ffxFsr3ContextCreate", "ffxCreateContext"]},
+  {"ruleId": "sig.up.xess", "area": "upscaler", "label": "Intel XeSS", "patterns": ["xessD3D12CreateContext", "libxess.dll"]},
+  {"ruleId": "sig.fg.dlssg", "area": "frame_generation", "label": "DLSS frame generation", "patterns": ["nvngx_dlssg", "sl.dlss_g"]},
+  {"ruleId": "sig.ll.reflex", "area": "low_latency", "label": "NVIDIA Reflex", "patterns": ["NvAPI_D3D_SetSleepMode", "NvLL_VK_SetSleepMode", "NvAPI_D3D_Sleep"]},
+
+  {"ruleId": "sig.engine.unreal", "area": "engine", "label": "Unreal Engine version banner", "patterns": ["++UE4+Release", "++UE5+Release", "UnrealEngine"]},
+  {"ruleId": "sig.engine.unity", "area": "engine", "label": "Unity player names", "patterns": ["UnityPlayer.dll", "UnityEngine."]},
+  {"ruleId": "sig.engine.godot", "area": "engine", "label": "Godot names", "patterns": ["Godot Engine"]},
+  {"ruleId": "sig.engine.cryengine", "area": "engine", "label": "CryEngine names", "patterns": ["CryEngine", "CryRenderD3D"]},
+  {"ruleId": "sig.engine.source", "area": "engine", "label": "Source engine names", "patterns": ["Source Engine", "vphysics.dll"]},
+
+  {"ruleId": "sig.audio.fmod", "area": "audio", "label": "FMOD audio", "patterns": ["FMOD::System", "FMOD_System_Create"]},
+  {"ruleId": "sig.audio.wwise", "area": "audio", "label": "Wwise audio", "patterns": ["AK::SoundEngine", "AkAudioLib"]},
+  {"ruleId": "sig.runtime.havok", "area": "runtime", "label": "Havok physics", "patterns": ["hkMemorySystem", "Havok Physics"]},
+  {"ruleId": "sig.runtime.physx", "area": "runtime", "label": "PhysX physics", "patterns": ["PxCreateFoundation", "PxCreatePhysics"]},
+  {"ruleId": "sig.runtime.bink", "area": "runtime", "label": "Bink video", "patterns": ["BinkOpen", "Bink Video"]},
+  {"ruleId": "sig.runtime.popcornfx", "area": "runtime", "label": "PopcornFX particles", "patterns": ["PopcornFX"]},
+  {"ruleId": "sig.runtime.facefx", "area": "runtime", "label": "FaceFX facial animation", "patterns": ["FaceFX"]},
+  {"ruleId": "sig.runtime.lua", "area": "runtime", "label": "Lua scripting", "patterns": ["Lua 5.", "luaL_newstate"]},
+  {"ruleId": "sig.runtime.mono", "area": "runtime", "label": "Mono scripting runtime", "patterns": ["mono_jit_init"]},
+  {"ruleId": "sig.runtime.cef", "area": "runtime", "label": "Embedded web browser (CEF)", "patterns": ["cef_initialize"]},
+  {"ruleId": "sig.runtime.scaleform", "area": "runtime", "label": "Scaleform interface", "patterns": ["Scaleform"]},
+
+  {"ruleId": "sig.mem.mimalloc", "area": "memory_api", "label": "mimalloc allocator", "patterns": ["mimalloc"]},
+  {"ruleId": "sig.mem.jemalloc", "area": "memory_api", "label": "jemalloc allocator", "patterns": ["jemalloc"]},
+  {"ruleId": "sig.mem.tcmalloc", "area": "memory_api", "label": "tcmalloc allocator", "patterns": ["tcmalloc"]},
+  {"ruleId": "sig.mem.rpmalloc", "area": "memory_api", "label": "rpmalloc allocator", "patterns": ["rpmalloc"]},
+  {"ruleId": "sig.mem.unreal_binned", "area": "memory_api", "label": "Unreal binned allocator", "patterns": ["FMallocBinned2", "FMallocBinned3", "MallocBinned2"]},
+
+  {"ruleId": "sig.thread.tbb", "area": "thread_api", "label": "Intel oneTBB job system", "patterns": ["tbb::", "tbb12.dll", "TBB: "]},
+  {"ruleId": "sig.thread.concrt", "area": "thread_api", "label": "Microsoft Concurrency Runtime", "patterns": ["Concurrency::details", "concrt140.dll"]},
+  {"ruleId": "sig.thread.taskgraph", "area": "thread_api", "label": "Unreal task graph", "patterns": ["TaskGraphThread", "FTaskGraph"]},
+  {"ruleId": "sig.thread.unity_jobs", "area": "thread_api", "label": "Unity job system", "patterns": ["Job.worker", "JobSystem"]},
+
+  {"ruleId": "sig.io.dstorage", "area": "file_io_api", "label": "DirectStorage", "patterns": ["DStorageGetFactory", "dstorage.dll"]},
+  {"ruleId": "sig.io.ioring", "area": "file_io_api", "label": "Windows I/O rings", "patterns": ["CreateIoRing", "SubmitIoRing"]},
+  {"ruleId": "sig.io.iostore", "area": "file_io_api", "label": "Unreal I/O store", "patterns": ["FIoStore", "IoDispatcher"]},
+  {"ruleId": "sig.io.oodle", "area": "file_io_api", "label": "Oodle compression", "patterns": ["OodleLZ_Decompress", "oo2core"]},
+
+  {"ruleId": "sig.loop.max_fps", "area": "game_loop", "label": "Frame rate cap setting name", "patterns": ["FrameRateLimit", "MaxFPS", "maxfps", "fps_max", "fps_limit"]},
+  {"ruleId": "sig.loop.vsync", "area": "game_loop", "label": "VSync setting name", "patterns": ["bUseVSync", "VSync", "vsync_enabled"]},
+  {"ruleId": "sig.loop.refresh", "area": "game_loop", "label": "Refresh rate setting name", "patterns": ["RefreshRate", "refreshrate"]},
+  {"ruleId": "sig.loop.window_mode", "area": "game_loop", "label": "Window mode setting name", "patterns": ["FullscreenMode", "windowmode"]},
+  {"ruleId": "sig.loop.render_scale", "area": "game_loop", "label": "Render scale setting name", "patterns": ["ResolutionScale", "ResolutionQuality", "render_scale"]}
+ ]
+}

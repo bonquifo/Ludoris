@@ -4,6 +4,7 @@
 #include "../inspection/gamecode/code_rules.h"
 #include "../inspection/inspection_service.h"
 #include "../inspection/rules.h"
+#include "../inspection/signatures/signature_scan.h"
 #include "code_explain.h"
 #include "format.h"
 
@@ -70,6 +71,11 @@ std::map<std::string, std::string> ruleLabels() {
     labels["deep.api_refs.thread"] = "Thread functions called in code";
     labels["deep.api_refs.sync"] = "Wait functions called in code";
     for (const auto& rule : inspection::gamecode::CodeRules::embedded().rules()) labels[rule.ruleId()] = rule.label;
+    for (const auto& rule : inspection::embeddedSignatureRules().rules) labels[rule.ruleId] = rule.label;
+    labels["prot.code_encrypted"] = "Code stored encrypted or compressed";
+    labels["prot.code_unpacked_at_start"] = "Code unpacked when the game starts";
+    labels["engine.unity.version"] = "Unity version";
+    labels["files.steam_shader_cache"] = "Steam shader cache";
     return labels;
 }
 
@@ -171,6 +177,10 @@ CodeArea makeCodeArea(const Area& area, const std::vector<InspectionEvidence>& e
             const auto bang = e.observed.find('!');
             groups[e.moduleName.value_or("Imports")].insert(
                 bang == std::string::npos ? std::string("imported library") : e.observed.substr(bang + 1));
+        } else if (e.source == "signature") {
+            groups["Names in " + e.moduleName.value_or("the program")].insert(name);
+        } else if (e.source == "entropy") {
+            groups["Program code"].insert(e.observed);
         } else if (e.source == "file_scan") {
             groups["Files in the game folder"].insert(e.fileRelpath.value_or(e.observed));
         } else {
@@ -258,6 +268,8 @@ std::vector<ProfileRow> makeRows(const inspection::InspectionResult& result, con
     std::vector<ProfileRow> rows;
     std::string program = failed ? std::string("Could not be read as a Windows executable") : architectureText(pe);
     if (object("signing").value("status", std::string()) == "signed_valid") program += std::string(kDot) + "signed";
+    if (!failed && pe.value("functionCount", std::int64_t{0}) > 0)
+        program += std::string(kDot) + "about " + number(static_cast<double>(pe.value("functionCount", std::int64_t{0})), 0) + " functions";
     rows.push_back({"file", "Windows executable", program, failed ? Certainty::Unknown : Certainty::Detected});
 
     const auto& rendering = byKey(subsystems, "rendering");
@@ -327,11 +339,12 @@ Result<GameProfileView> loadGameProfile(storage::Store& store, const GameId& gam
     std::vector<std::pair<int, const InspectionEvidence*>> graphics;
     for (const auto& e : result.evidence) {
         if (e.area != EvidenceArea::GraphicsApi) continue;
-        const int rank = e.ruleId == "gfx.d3d12"    ? 0
-                         : e.ruleId == "gfx.vulkan" ? 1
-                         : e.ruleId == "gfx.d3d11"  ? 2
-                         : e.ruleId == "gfx.dxgi"   ? 5
-                                                    : 3;
+        const std::string id = e.ruleId.rfind("sig.", 0) == 0 ? e.ruleId.substr(4) : e.ruleId;
+        const int rank = id == "gfx.d3d12" || id == "gfx.d3d12.agility" ? 0
+                         : id == "gfx.vulkan"                            ? 1
+                         : id == "gfx.d3d11"                             ? 2
+                         : id == "gfx.dxgi"                              ? 5
+                                                                         : 3;
         graphics.emplace_back(rank + (e.strength == EvidenceStrength::Strong ? 0 : 10), &e);
     }
     std::stable_sort(graphics.begin(), graphics.end(), [](const auto& a, const auto& b) { return a.first < b.first; });

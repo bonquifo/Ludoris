@@ -64,6 +64,20 @@ foreach ($f in $lock.licenseFiles) {
     }
 }
 Write-Host "PresentMon $($lock.version): SHA-256 verified ($($lock.sha256))"
+# ---------------- NVAPI headers ----------------
+# MIT-licensed NVIDIA headers, used at build time only for the read-only driver profile (no library is linked or shipped).
+$nvapiLock = Get-Content (Join-Path $root 'third_party\nvapi\nvapi.lock.json') -Raw | ConvertFrom-Json
+$nvapiDir = Join-Path $root 'external\nvapi'
+New-Item -ItemType Directory -Force $nvapiDir | Out-Null
+foreach ($file in $nvapiLock.files) {
+    $dest = Join-Path $nvapiDir $file.path
+    if ((Test-Path $dest) -and (Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant() -eq $file.sha256) { continue }
+    Write-Host "Downloading NVAPI $($file.path)..."
+    Invoke-WebRequest -Uri ($nvapiLock.baseUrl + $file.path) -OutFile $dest -UseBasicParsing
+    $h = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($h -ne $file.sha256) { Remove-Item $dest -Force; throw "NVAPI $($file.path) SHA-256 mismatch: expected $($file.sha256), got $h" }
+}
+Write-Host "NVAPI headers: SHA-256 verified ($($nvapiLock.commit.Substring(0, 12)))"
 # ---------------- REA and Node.js ----------------
 & (Join-Path $PSScriptRoot 'bootstrap-rea.ps1')
 # ---------------- Ghidra and the JDK ----------------

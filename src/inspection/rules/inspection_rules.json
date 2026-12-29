@@ -1,6 +1,6 @@
 {
  "schema": "ludoris.inspection_rules/1.0",
- "rulesetVersion": "1.0.0",
+ "rulesetVersion": "1.1.0",
  "description": "Static evidence rules. Each match is a clue, never proof of runtime behavior. No rule may conclude that a game is CPU, GPU or memory bound.",
  "rules": [
   {
@@ -1207,6 +1207,35 @@
    },
    "label": "Packer/protector section name",
    "conclusion": "Section name associated with a packer or protector (weak evidence). Deep analysis is disabled for this build."
+  },
+  {
+   "ruleId": "engine.unreal.pipeline_cache",
+   "version": "1.0.0",
+   "subsystem": "engine",
+   "strength": "weak",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "*.upipelinecache",
+     "*.stablepc.csv"
+    ]
+   },
+   "label": "Unreal pipeline cache files",
+   "conclusion": "The build ships a list of shader pipelines to prepare ahead of time; whether it covers what you play is unknown."
+  },
+  {
+   "ruleId": "gfx.d3d12.agility",
+   "version": "1.0.0",
+   "subsystem": "graphics_api",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "D3D12\\D3D12Core.dll"
+    ]
+   },
+   "label": "Direct3D 12 Agility SDK",
+   "conclusion": "The game ships its own Direct3D 12 runtime files; whether it uses Direct3D 12 during play needs a capture."
   }
  ]
 }

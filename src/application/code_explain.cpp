@@ -158,8 +158,9 @@ std::string engineName(const std::string& ruleId, const std::string& label) {
         {"engine.unity", "Unity"},         {"engine.unreal", "Unreal Engine"}, {"engine.source", "the Source engine"},
         {"engine.cryengine", "CryEngine"}, {"engine.godot", "Godot"},          {"engine.gamemaker", "GameMaker"},
     };
+    const std::string id = ruleId.rfind("sig.", 0) == 0 ? ruleId.substr(4) : ruleId;
     for (const auto& [prefix, name] : engines)
-        if (ruleId.rfind(prefix, 0) == 0) return name;
+        if (id.rfind(prefix, 0) == 0) return name;
     return label;
 }
 
@@ -179,7 +180,7 @@ Words fromFiles(const AreaFacts& facts, const std::map<std::string, std::string>
     };
 
     Words strong, weak, called;
-    bool archives = false, protector = false;
+    bool archives = false, protector = false, encrypted = false, unpacked = false;
     for (const InspectionEvidence* e : facts.evidence) {
         if (e->source == "game_code") continue;
         if (e->source == "ghidra") {
@@ -188,6 +189,14 @@ Words fromFiles(const AreaFacts& facts, const std::map<std::string, std::string>
         }
         if (e->ruleId == "io.archives") {
             archives = true;
+            continue;
+        }
+        if (e->ruleId == "prot.code_encrypted") {
+            encrypted = true;
+            continue;
+        }
+        if (e->ruleId == "prot.code_unpacked_at_start") {
+            unpacked = true;
             continue;
         }
         if (e->ruleId.rfind("prot.", 0) == 0) {
@@ -212,6 +221,10 @@ Words fromFiles(const AreaFacts& facts, const std::map<std::string, std::string>
         if (!weak.empty())
             out.push_back((strong.empty() ? "The game\xE2\x80\x99s files may include " : "They may also include ") + joined(weak) + ".");
         if (protector) out.push_back("The program file has marks of a packer or protector.");
+        if (encrypted)
+            out.push_back("Part of the program\xE2\x80\x99s code is stored encrypted or compressed, so reading the file says "
+                          "little about it, and Ludoris does not run deeper analysis on it.");
+        if (unpacked) out.push_back("The game unpacks that code when it starts.");
         if (!out.empty())
             out.push_back(facts.area == "features" ? "Whether a feature is switched on depends on the game\xE2\x80\x99s settings."
                                                    : "Ludoris only reads files and never works around protection.");

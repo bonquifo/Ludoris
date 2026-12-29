@@ -1,0 +1,32 @@
+{
+  "schema": "ludoris.settings_locations/1.0",
+  "games": [
+    {
+      "id": "warcraft3",
+      "exe_names": ["warcraft iii.exe", "war3.exe"],
+      "files": [{ "root": "documents", "path": "Warcraft III/War3Preferences.txt", "format": "ini" }]
+    },
+    {
+      "id": "starcraft2",
+      "exe_names": ["sc2_x64.exe", "sc2.exe"],
+      "files": [{ "root": "documents", "path": "StarCraft II/Variables.txt", "format": "ini" }]
+    },
+    {
+      "id": "diablo3",
+      "exe_names": ["diablo iii64.exe", "diablo iii.exe"],
+      "files": [{ "root": "documents", "path": "Diablo III/D3Prefs.txt", "format": "ini" }]
+    },
+    {
+      "id": "skyrim_se",
+      "exe_names": ["skyrimse.exe"],
+      "files": [
+        { "root": "documents", "path": "My Games/Skyrim Special Edition/SkyrimPrefs.ini", "format": "ini" }
+      ]
+    },
+    {
+      "id": "fallout4",
+      "exe_names": ["fallout4.exe"],
+      "files": [{ "root": "documents", "path": "My Games/Fallout4/Fallout4Prefs.ini", "format": "ini" }]
+    }
+  ]
+}

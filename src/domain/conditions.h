@@ -35,16 +35,19 @@ template <class T>
 struct Sourced {
     std::optional<T> value;
     ValueSource source = ValueSource::Unknown;
+    std::string detail{};  // where a detected value came from, e.g. "game settings file"; empty for manual values
 };
 template <class T>
 void to_json(nlohmann::json& j, const Sourced<T>& s) {
     j = nlohmann::json{{"value", s.value.has_value() ? nlohmann::json(*s.value) : nlohmann::json(nullptr)},
                        {"source", s.source}};
+    if (!s.detail.empty()) j["detail"] = s.detail;
 }
 template <class T>
 void from_json(const nlohmann::json& j, Sourced<T>& s) {
     s = Sourced<T>{};
     s.source = j.value("source", ValueSource::Unknown);
+    s.detail = j.value("detail", std::string());
     if (j.contains("value") && !j.at("value").is_null()) s.value = j.at("value").get<T>();
 }
 
@@ -80,6 +83,8 @@ void from_json(const nlohmann::json& j, TestConditions& c);
 std::vector<std::string> conditionsIssues(const TestConditions& c);
 Status validateConditions(const TestConditions& c);
 
-inline constexpr const char* kConditionsSchema = "ludoris.conditions/1.0";
+// 1.1 adds Sourced<T>::detail. 1.0 documents still load.
+inline constexpr const char* kConditionsSchema = "ludoris.conditions/1.1";
+inline constexpr const char* kConditionsSchema1_0 = "ludoris.conditions/1.0";
 
 }  // namespace ludoris

@@ -20,6 +20,9 @@ CMakeUserPresets.json
 /external/jdk/
 /external/ghidra-download/
 
+# NVAPI headers fetched by tools/bootstrap.ps1
+/external/nvapi/
+
 # Local dev/test data stores (never commit session databases or traces)
 /.data/
 *.sqlite

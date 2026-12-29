@@ -10,7 +10,9 @@
 #include "../storage/profile_service.h"
 #include "../storage/repositories.h"
 #include "byte_source.h"
+#include "gamecode/code_layout.h"
 #include "pe_parser.h"
+#include "steam_library.h"
 
 #include <algorithm>
 #include <map>
@@ -162,6 +164,106 @@ InspectionEvidence makeEvidence(EvidenceArea area, const std::string& source, Ev
 
 const char* kIdentityConclusion = "Identifies this exact file only; it says nothing about performance.";
 
+constexpr std::size_t kMaxSignatureModules = 64;
+constexpr std::size_t kMaxRowsPerSignature = 8;
+constexpr std::size_t kMaxSignatureRows = 400;
+
+// The program, then the DLLs the folder scan listed (shallowest first), leaving out libraries made by others whose names
+// would say nothing about the game.
+std::vector<SignatureModule> signatureModules(const std::filesystem::path& exe, const std::string& exeName,
+                                              const FolderScan* scan, const SignatureRuleSet& rules) {
+    std::vector<SignatureModule> out{{exe, exeName}};
+    if (!scan) return out;
+    std::vector<const ScanEntry*> dlls;
+    for (const auto& entry : scan->entries) {
+        if (entry.isDirectory || !globMatch("*.dll", entry.relPath)) continue;
+        const auto slash = entry.relPath.find_last_of('\\');
+        const std::string name = slash == std::string::npos ? entry.relPath : entry.relPath.substr(slash + 1);
+        bool skip = false;
+        for (const auto& pattern : rules.skipModules) skip = skip || globMatch(pattern, name);
+        if (!skip) dlls.push_back(&entry);
+    }
+    std::stable_sort(dlls.begin(), dlls.end(), [](const ScanEntry* a, const ScanEntry* b) {
+        return std::count(a->relPath.begin(), a->relPath.end(), '\\') < std::count(b->relPath.begin(), b->relPath.end(), '\\');
+    });
+    for (const ScanEntry* entry : dlls) {
+        if (out.size() >= kMaxSignatureModules) break;
+        const auto slash = entry->relPath.find_last_of('\\');
+        out.push_back({exe.parent_path() / pathFromUtf8(entry->relPath),
+                       slash == std::string::npos ? entry->relPath : entry->relPath.substr(slash + 1)});
+    }
+    return out;
+}
+
+void addSignatureEvidence(const SignatureScanResult& scan, const SignatureRuleSet& rules, std::vector<InspectionEvidence>& out) {
+    std::map<std::string, const SignatureRule*> byId;
+    for (const auto& r : rules.rules) byId[r.ruleId] = &r;
+    std::map<std::string, std::size_t> perRule;
+    std::size_t rows = 0;
+    for (const auto& hit : scan.hits) {
+        const auto rule = byId.find(hit.ruleId);
+        if (rule == byId.end() || rows >= kMaxSignatureRows || perRule[hit.ruleId]++ >= kMaxRowsPerSignature) continue;
+        auto e = makeEvidence(rule->second->area, "signature", EvidenceStrength::Weak, hit.ruleId,
+                              std::to_string(hit.count) + (hit.count == 1 ? " match" : " matches") + " in " + hit.module + " " + hit.section,
+                              rules.conclusion, rule->second->label + ": exact bytes found; the surrounding text is not kept.");
+        e.moduleName = hit.module;
+        e.peField = hit.section;
+        out.push_back(std::move(e));
+        ++rows;
+    }
+}
+
+// Code stored encrypted or compressed, per module, and whether the program unpacks it when it starts.
+void addProtectionEvidence(const SignatureScanResult& scan, const std::string& exeName, nlohmann::json& facts,
+                           std::vector<InspectionEvidence>& out) {
+    bool stored = false, unpacked = false;
+    nlohmann::json sections = nlohmann::json::array();
+    for (const auto& s : scan.entropy) {
+        if (s.module == exeName)
+            sections.push_back({{"section", s.section}, {"chunks", s.chunks}, {"randomChunks", s.randomChunks}});
+        if (!s.encrypted()) continue;
+        const std::string observed = "section " + s.section + " of " + s.module + ": " + std::to_string(s.randomChunks) + " of " +
+                                     std::to_string(s.chunks) + " pieces of 64 KiB look random";
+        auto e = makeEvidence(EvidenceArea::Protection, "entropy", EvidenceStrength::Strong, "prot.code_encrypted", observed,
+                              "This code is stored encrypted or compressed, so it cannot be read from the file.",
+                              "Ordinary program code repeats itself; encrypted or compressed bytes do not.");
+        e.moduleName = s.module;
+        e.peField = s.section;
+        out.push_back(std::move(e));
+        if (s.module != exeName) continue;
+        stored = true;
+        if (s.importedLibraries <= 2 && !unpacked) {
+            unpacked = true;
+            auto u = makeEvidence(EvidenceArea::Protection, "entropy", EvidenceStrength::Strong, "prot.code_unpacked_at_start",
+                                  "the program imports " + std::to_string(s.importedLibraries) +
+                                      (s.importedLibraries == 1 ? " library" : " libraries"),
+                                  "The code is unpacked when the game starts.",
+                                  "A program that imports almost nothing usually loads the rest itself.");
+            u.moduleName = s.module;
+            out.push_back(std::move(u));
+        }
+    }
+    facts = {{"codeStoredEncrypted", stored}, {"unpackedAtStart", unpacked}, {"sections", std::move(sections)}};
+}
+
+void addUnityVersion(const std::filesystem::path& folder, const FolderScan* scan, std::vector<InspectionEvidence>& out) {
+    if (!scan) return;
+    for (const auto& entry : scan->entries) {
+        if (entry.isDirectory || !globMatch("UnityPlayer.dll", entry.relPath)) continue;
+        const auto info = readVersionInfo(folder / pathFromUtf8(entry.relPath));
+        if (!info || !info.value().hasVersionResource) return;
+        const auto version = info.value().productVersion ? info.value().productVersion : info.value().fixedFileVersion;
+        if (!version) return;
+        auto e = makeEvidence(EvidenceArea::Engine, "version_info", EvidenceStrength::Strong, "engine.unity.version",
+                              "Unity " + *version, "The version of the Unity player that ships with the game.",
+                              "Read from the version resource of UnityPlayer.dll.");
+        e.moduleName = "UnityPlayer.dll";
+        e.fileRelpath = entry.relPath;
+        out.push_back(std::move(e));
+        return;
+    }
+}
+
 }  // namespace
 
 void to_json(nlohmann::json& j, const InspectionRecord& r) {
@@ -214,9 +316,10 @@ nlohmann::json InspectionService::summarize(const std::vector<InspectionEvidence
     std::map<std::string, EvidenceStrength> families;
     for (const auto& e : evidence) {
         if (e.area != EvidenceArea::Engine) continue;
-        const auto p1 = e.ruleId.find('.');
-        const auto p2 = p1 == std::string::npos ? p1 : e.ruleId.find('.', p1 + 1);
-        const std::string fam = p1 == std::string::npos ? e.ruleId : e.ruleId.substr(p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - p1 - 1);
+        const std::string id = e.ruleId.rfind("sig.", 0) == 0 ? e.ruleId.substr(4) : e.ruleId;
+        const auto p1 = id.find('.');
+        const auto p2 = p1 == std::string::npos ? p1 : id.find('.', p1 + 1);
+        const std::string fam = p1 == std::string::npos ? id : id.substr(p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - p1 - 1);
         auto it = families.find(fam);
         if (it == families.end()) families[fam] = e.strength;
         else if (e.strength == EvidenceStrength::Strong) it->second = EvidenceStrength::Strong;
@@ -244,6 +347,8 @@ nlohmann::json InspectionService::summarize(const std::vector<InspectionEvidence
     };
     s["hasAntiCheatEvidence"] = flag(EvidenceArea::AntiCheat);
     s["hasProtectionEvidence"] = flag(EvidenceArea::Protection);
+    s["hasEncryptedCode"] = std::any_of(evidence.begin(), evidence.end(),
+                                        [](const InspectionEvidence& e) { return e.ruleId == "prot.code_encrypted"; });
     s["hasUpscalerEvidence"] = flag(EvidenceArea::Upscaler);
     s["hasFrameGenerationEvidence"] = flag(EvidenceArea::FrameGeneration);
     s["limits"] = "Static evidence describes what a build contains or links against. It cannot show what limits performance; only a capture can.";
@@ -336,12 +441,20 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
     // --- PE structure ---
     std::optional<PeInfo> pe;
     std::optional<Error> peError;
+    std::optional<std::uint64_t> functionCount;
     {
         auto reader = BoundedFileReader::open(exe);
         if (!reader) return reader.error();
         auto parsed = parsePe(*reader.value());
         if (parsed) pe = std::move(parsed.value());
         else peError = parsed.error();
+        if (pe && pe->machine == PeMachine::X64 && pe->exceptionSize) {
+            if (auto ranges = readFunctionRanges(*reader.value(), *pe)) {
+                std::set<std::uint32_t> starts;
+                for (const auto& r : ranges.value()) starts.insert(r.function);
+                functionCount = static_cast<std::uint64_t>(starts.size());
+            }
+        }
     }
     nlohmann::json peFacts = nlohmann::json::object();
     if (pe) {
@@ -360,6 +473,7 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
                    {"hasDebugDirectory", pe->hasDebugDirectory},
                    {"isManaged", pe->isManaged},
                    {"overlayBytes", pe->overlaySize}};
+        if (functionCount) peFacts["functionCount"] = *functionCount;
         for (const auto& n : pe->notes) notes.push_back(n);
         if (!pe->notes.empty()) partial = true;
     } else {
@@ -438,6 +552,44 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
         evidence.push_back(std::move(e));
     }
 
+    addUnityVersion(exe.parent_path(), scan ? &*scan : nullptr, evidence);
+    if (auto steam = steamGameFor(exe)) {
+        std::error_code ec;
+        if (std::filesystem::is_directory(steam->shaderCacheFolder, ec)) {
+            auto e = makeEvidence(EvidenceArea::Runtime, "steam_library", EvidenceStrength::Strong, "files.steam_shader_cache",
+                                  "Steam keeps a shader cache for this game", "Steam stores compiled shaders for this game.",
+                                  "Found next to the Steam library the game is installed in.");
+            evidence.push_back(std::move(e));
+        }
+    }
+
+    // --- names in the program files, and whether its code is stored encrypted ---
+    nlohmann::json protectionFacts = nullptr;
+    nlohmann::json signatureFacts = {{"status", "not_collected"}};
+    bool codeEncrypted = false;
+    if (options.signatures && pe) {
+        const SignatureRuleSet& rules = embeddedSignatureRules();
+        const auto modules = signatureModules(exe, exeName, scan ? &*scan : nullptr, rules);
+        const SignatureScanResult found = scanSignatures(modules, rules, options.signatureLimits, stop);
+        if (found.canceled) return makeError(ErrorCode::Canceled, Subsystem::Inspection, "Inspection was canceled.");
+        addSignatureEvidence(found, rules, evidence);
+        addProtectionEvidence(found, exeName, protectionFacts, evidence);
+        codeEncrypted = protectionFacts.value("codeStoredEncrypted", false);
+        signatureFacts = {{"status", "ok"},
+                          {"rulesetVersion", rules.rulesetVersion},
+                          {"modulesScanned", found.modulesScanned},
+                          {"modulesSkipped", found.modulesSkipped},
+                          {"bytesRead", found.bytesRead},
+                          {"typeNames", found.typeNames},
+                          {"byteLimitReached", found.byteLimitReached},
+                          {"timedOut", found.timedOut}};
+        if (found.timedOut || found.byteLimitReached) {
+            partial = true;
+            notes.push_back("The search for names in the program files stopped at its " +
+                            std::string(found.timedOut ? "time" : "size") + " limit, so it is incomplete.");
+        }
+    }
+
     // --- optional deep analysis, only after every refusal rule ---
     nlohmann::json deepFacts = nullptr;
     if (options.deep) {
@@ -447,6 +599,11 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
             partial = true;
         } else if (protectedBuild) {
             deepFacts = {{"status", "refused"}, {"reason", "The build shows packer/protector markers; deep analysis is not attempted on protected builds."}};
+            partial = true;
+        } else if (codeEncrypted && gamecode::detectCodeLayout(exe).kind == gamecode::CodeKind::Native) {
+            deepFacts = {{"status", "refused"},
+                         {"reason", "The program\xE2\x80\x99s code is stored encrypted or compressed, so reading the file would find "
+                                    "almost nothing. Ludoris does not analyze it."}};
             partial = true;
         } else if (!sha) {
             deepFacts = {{"status", "refused"}, {"reason", "Deep analysis requires the build hash (do not pass --no-hash)."}};
@@ -486,6 +643,8 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
     facts["signing"] = std::move(signingFacts);
     facts["folder"] = scan ? nlohmann::json(*scan) : nlohmann::json{{"status", "not_collected"}};
     facts["deep"] = std::move(deepFacts);
+    facts["signatures"] = std::move(signatureFacts);
+    facts["protection"] = std::move(protectionFacts);
     facts["rulesetVersion"] = embeddedRuleSet().rulesetVersion;
     facts["notes"] = notes;
     facts["summary"] = summarize(evidence);

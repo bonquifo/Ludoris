@@ -6,6 +6,7 @@
 #include "../storage/store.h"
 #include "folder_scan.h"
 #include "rules.h"
+#include "signatures/signature_scan.h"
 #include "version_info.h"
 
 #include <filesystem>
@@ -15,11 +16,13 @@
 
 namespace ludoris::inspection {
 
-inline constexpr const char* kInspectorVersion = "ludoris-inspector/1.0.0";
+inline constexpr const char* kInspectorVersion = "ludoris-inspector/1.1.0";
 
 struct InspectOptions {
     bool hash = true;                   // streaming SHA-256 of the chosen executable only
     bool folderScan = true;
+    bool signatures = true;             // names in the program files, and whether its code is stored encrypted
+    SignatureLimits signatureLimits;
     bool deep = false;                  // optional offline analysis (needs the deep adapter and explicit authorization)
     bool confirmAuthorized = false;     // the user confirms they are authorized to analyze this build
     std::optional<std::filesystem::path> pathOverride;   // for games whose path was not saved
