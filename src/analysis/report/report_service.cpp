@@ -148,6 +148,7 @@ Result<nlohmann::json> ReportService::sessionReport(const SessionId& session) {
         {"evidence", evidence.value()},
         {"estimates", estimates},
     };
+    for (const auto& [key, section] : attached_) report[key] = section;
     report = storage::redactJson(report, redaction_);
     report["reference"] = reference.value();   // already redacted
     return report;

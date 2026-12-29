@@ -130,6 +130,9 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
             window.showStructure();
             window.structure().select(1);
             shot("16-structure");
+            window.showHowItWorks();
+            settle(3000);
+            shot("21-how-it-works");
             window.showLibrary();
         }
     }

@@ -1,5 +1,7 @@
 #include "performance_pages.h"
 
+#include "how_pages.h"
+
 #include "analysis/report/report_service.h"
 #include "analysis/services/session_service.h"
 #include "application/format.h"
@@ -195,6 +197,8 @@ void HistoryPage::exportSession(const SessionId& session) {
     controller_.run(
         [c, session, format, includePaths, file = std::filesystem::path(path.toStdWString())] {
             analysis::ReportService reports(c->store(), storage::RedactionContext::fromEnvironment(includePaths));
+            if (auto observed = application::sessionTraits(c->store(), session))
+                reports.attach("howItWorks", application::traitItemsJson(observed.value()));
             const auto result = reports.exportSession(session, format, file);
             return result ? std::string() : result.error().userMessage;
         },
@@ -349,6 +353,12 @@ void ReportPage::show(const application::ReportView& view) {
         line->addWidget(link(tr("Inspect %1").arg(qs(application::clock(*view.inspectSeconds))), d), 0, Qt::AlignVCenter);
     }
     body()->addWidget(headline);
+    if (!view.observed.empty()) {
+        auto* about = makeButton(tr("What this recording showed about the game") + QStringLiteral("  \u2192"), "link");
+        about->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
+        connect(about, &QPushButton::clicked, this, [this, items = view.observed] { showTraits(window(), items); });
+        body()->addWidget(about);
+    }
     for (const auto& note : view.notes) body()->addWidget(makeLabel(qs(note), "note", true));
 }
 

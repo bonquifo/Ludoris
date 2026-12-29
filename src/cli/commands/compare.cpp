@@ -4,6 +4,7 @@
 #include "../store_access.h"
 #include "../../application/experiments.h"
 #include "../../application/settings_capture.h"
+#include "../../application/traits_explain.h"
 #include "../../analysis/compare/comparison_service.h"
 #include "../../analysis/predict/prediction_service.h"
 #include "../../analysis/report/reference.h"
@@ -322,6 +323,8 @@ void registerCompare(CLI::App& app, CliContext& ctx) {
                 LUDORIS_TRY(sid, sessionId(*id));
                 LUDORIS_TRY(format, analysis::parseExportFormat(out->format));
                 analysis::ReportService reports(store, redaction(store, out->includePaths));
+                if (auto observed = application::sessionTraits(store, sid.value()))
+                    reports.attach("howItWorks", application::traitItemsJson(observed.value()));
                 LUDORIS_TRY(written, reports.exportSession(sid.value(), format.value(), pathFromUtf8(out->out)));
                 return nlohmann::json{{"sessionId", sid.value()}, {"format", out->format}, {"files", filesJson(written.value())}};
             });

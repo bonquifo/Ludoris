@@ -47,5 +47,6 @@ Result<std::vector<TraitItem>> sessionTraits(storage::Store& store, const Sessio
 
 nlohmann::json traitsJson(const std::vector<analysis::traits::Trait>& traits);
 nlohmann::json howItWorksJson(const HowItWorksView& view);
+nlohmann::json traitItemsJson(const std::vector<TraitItem>& items);
 
 }  // namespace ludoris::application

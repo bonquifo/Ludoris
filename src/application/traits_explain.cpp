@@ -638,12 +638,17 @@ nlohmann::json traitsJson(const std::vector<Trait>& list) {
     return out;
 }
 
-nlohmann::json howItWorksJson(const HowItWorksView& view) {
+nlohmann::json traitItemsJson(const std::vector<TraitItem>& list) {
     nlohmann::json items = nlohmann::json::array();
-    for (const auto& i : view.items)
+    for (const auto& i : list)
         items.push_back({{"id", i.id}, {"group", i.group}, {"title", i.title}, {"confidence", i.level}, {"text", i.text},
                          {"evidence", i.evidence}, {"against", i.against},
                          {"experiment", i.experiment.empty() ? nlohmann::json(nullptr) : nlohmann::json(i.experiment)}});
+    return items;
+}
+
+nlohmann::json howItWorksJson(const HowItWorksView& view) {
+    const nlohmann::json items = traitItemsJson(view.items);
     return nlohmann::json{{"schema", "ludoris.traits/1.0"}, {"traitsVersion", traits::kTraitsVersion}, {"game", view.gameName},
                           {"recordings", view.recordings}, {"otherBuildRecordings", view.otherBuildRecordings}, {"items", items}};
 }

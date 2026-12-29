@@ -33,6 +33,7 @@ class HardwarePage;
 class LibraryPage;
 class ProfilePage;
 class StructurePage;
+class HowItWorksPage;
 
 class AutoCapture;
 class Overlay;
@@ -52,6 +53,7 @@ public:
     void openPath(const QString& path);
     void showProfile();
     void showStructure();
+    void showHowItWorks();
     void showHardware();
     // The game the profile pages describe: the one last opened.
     void chooseGame(const ludoris::GameId& game);
@@ -61,6 +63,7 @@ public:
     Drawer& drawer() { return *drawer_; }
     ProfilePage& profile() { return *profile_; }
     StructurePage& structure() { return *structure_; }
+    HowItWorksPage& howItWorks() { return *howItWorks_; }
     HardwarePage& hardware() { return *hardware_; }
     storage::Store* libraryStore() { return &controller_.store(); }
     HistoryPage& history() { return *history_; }
@@ -126,6 +129,7 @@ private:
     std::optional<GameId> game_;
     ProfilePage* profile_ = nullptr;
     StructurePage* structure_ = nullptr;
+    HowItWorksPage* howItWorks_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     LibraryPage* library_ = nullptr;
     AddGamePage* addGame_ = nullptr;

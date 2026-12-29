@@ -1,6 +1,7 @@
 #pragma once
 // The session report (screen 09) and the trace inspector (screen 10). Every sentence is assembled from stored
 // measurements; where the recording does not establish a cause, the text says so.
+#include "traits_explain.h"
 #include "sessions.h"
 
 #include <optional>
@@ -39,6 +40,7 @@ struct ReportView {
     std::string headline, headlineText;
     std::optional<double> inspectSeconds;      // the longest stall
     std::vector<std::string> notes;            // limits of this recording
+    std::vector<TraitItem> observed;           // what this recording alone showed about the game
 };
 
 Result<ReportView> loadReport(storage::Store& store, const SessionId& session);

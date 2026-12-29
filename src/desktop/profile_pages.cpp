@@ -115,6 +115,10 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     panelTitle->addWidget(makeTag(tr("Read only"), "good"));
     panel->addLayout(panelTitle);
     panel->addWidget(makeScroll(&rows_), 1);
+    auto* how = makeButton(tr("How this game works") + QStringLiteral("  \u2192"), "link");
+    how->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
+    connect(how, &QPushButton::clicked, this, &ProfilePage::howItWorksRequested);
+    panel->addWidget(how);
     auto* links = new QHBoxLayout;
     auto* hardware = makeButton(tr("Review hardware") + QStringLiteral("  \u2192"), "link");
     connect(hardware, &QPushButton::clicked, this, &ProfilePage::hardwareRequested);

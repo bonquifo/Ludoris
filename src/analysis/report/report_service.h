@@ -26,6 +26,9 @@ class ReportService {
 public:
     ReportService(storage::Store& store, storage::RedactionContext redaction) : store_(store), redaction_(std::move(redaction)) {}
 
+    // A further section of the next session report, redacted with the rest (the application's "how this game works").
+    void attach(std::string key, nlohmann::json section) { attached_.emplace_back(std::move(key), std::move(section)); }
+
     // The redacted report document of one session.
     Result<nlohmann::json> sessionReport(const SessionId& session);
     // CSV writes the frames to `out` and the sensor series next to it as <name>.sensors.csv.
@@ -41,6 +44,7 @@ private:
 
     storage::Store& store_;
     storage::RedactionContext redaction_;
+    std::vector<std::pair<std::string, nlohmann::json>> attached_;
 };
 
 }  // namespace ludoris::analysis

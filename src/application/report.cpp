@@ -229,6 +229,8 @@ Result<ReportView> loadReport(storage::Store& store, const SessionId& id) {
         view.notes.push_back("Times are between frames that reached the screen.");
     if (view.detailed) view.notes.push_back("Recorded with detailed tracing, which adds overhead. It is not a clean baseline.");
     if (loaded.session.completeness == "partial") view.notes.push_back("The recording is incomplete.");
+    // The report stands without this section, so a failure to build it is not a failure of the report.
+    if (auto observed = sessionTraits(store, id)) view.observed = std::move(observed.value());
     return view;
 }
 

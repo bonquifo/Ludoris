@@ -1,5 +1,7 @@
 #include "main_window.h"
 
+#include "how_pages.h"
+
 #include "add_game_page.h"
 #include "application/temporary.h"
 #include "capture/session_finalizer.h"
@@ -69,6 +71,8 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     structure_ = new StructurePage;
     pages_->addWidget(profile_);
     pages_->addWidget(structure_);
+    howItWorks_ = new HowItWorksPage(controller_);
+    pages_->addWidget(howItWorks_);
     hardware_ = new HardwarePage(controller_);
     pages_->addWidget(hardware_);
     capturePage_ = new CapturePage(controller_, capture_);
@@ -110,6 +114,13 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     });
     connect(profile_, &ProfilePage::loaded, structure_, &StructurePage::show);
     connect(structure_, &StructurePage::backRequested, this, &MainWindow::showProfile);
+    connect(profile_, &ProfilePage::howItWorksRequested, this, &MainWindow::showHowItWorks);
+    connect(howItWorks_, &HowItWorksPage::backRequested, this, &MainWindow::showProfile);
+    connect(howItWorks_, &HowItWorksPage::captureRequested, this, [this] {
+        Destination capture;
+        capture.screen = Screen::Capture;
+        go(capture);
+    });
     connect(hardware_, &HardwarePage::adapterChosen, this, &MainWindow::loadGraphicsName);
     connect(drawer_, &Drawer::closed, library_, &LibraryPage::focusGame);
     connect(drawer_, &Drawer::libraryChanged, library_, &LibraryPage::reload);
@@ -377,6 +388,11 @@ void MainWindow::showProfile() {
 }
 
 void MainWindow::showStructure() { showPage(structure_, tr("Structure and evidence"), profileNav_); }
+
+void MainWindow::showHowItWorks() {
+    howItWorks_->setGame(game_);
+    showPage(howItWorks_, tr("How this game works"), profileNav_);
+}
 
 void MainWindow::showHardware() {
     hardware_->setGame(game_);
