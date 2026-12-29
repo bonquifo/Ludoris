@@ -66,5 +66,14 @@ TEST(TraitWords, EstimatesSaySeemsAndFactsDoNot) {
     }
 }
 
+TEST(TraitWords, CountsAndLibrariesReadNaturally) {
+    traits::Inputs in;
+    in.inspected = true;
+    in.files = {{"gfx.d3d11", "graphics_api", "pe_import", "d3d11.dll", "Direct3D 11"}};
+    for (const auto& t : traits::evaluate(in))
+        if (t.id == "graphics_api")
+            EXPECT_EQ(explainTrait(t).text, "The files reference Direct3D 11; that it is used during play is not shown yet.");
+}
+
 }  // namespace
 }  // namespace ludoris::application

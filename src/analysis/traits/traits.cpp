@@ -162,10 +162,14 @@ Trait graphicsApi(const Inputs& in) {
         t.level = Level::Observed;
         return t;
     }
-    for (const char* preferred : {"d3d12", "vulkan", "d3d11", "d3d10", "d3d9", "opengl"})
+    // Several rules can point at one library (an import and a function name), so the library is named once.
+    static constexpr std::pair<const char*, const char*> kInFiles[] = {
+        {"d3d12", "Direct3D 12"}, {"vulkan", "Vulkan"},    {"d3d11", "Direct3D 11"},
+        {"d3d10", "Direct3D 10"}, {"d3d9", "Direct3D 9"}, {"opengl", "OpenGL"}};
+    for (const auto& [preferred, name] : kInFiles)
         for (const auto& f : in.files) {
             if (f.area != "graphics_api" || !contains(lower(f.ruleId), preferred)) continue;
-            addOnce(t.names, f.label);
+            addOnce(t.names, name);
             t.sources.push_back({'F', f.module.empty() ? f.source : f.module, {}, f.ruleId});
         }
     // How the frames were handed to Windows narrows it down: a weak second source, or a disagreement to show.
@@ -330,7 +334,8 @@ Trait frameCap(const Inputs& in) {
     if (game) {
         if (*game > 0) t.numbers["game_fps"] = *game;
         Source s{'G', "game settings cap " + (*game > 0 ? rounded(*game) : std::string("none")), {}, {}};
-        const bool clash = (measured && !atScreen && (*game <= 0 || std::fabs(*game - *measured) > 0.05 * *measured) && !driver) ||
+        const bool driverCaps = driver && *driver > 0;
+        const bool clash = (measured && !atScreen && (*game <= 0 || std::fabs(*game - *measured) > 0.05 * *measured) && !driverCaps) ||
                            (r && *game > 0 && *r->drawnFps > 1.1 * *game);
         (clash ? t.against : t.sources).push_back(std::move(s));
     }
@@ -338,6 +343,8 @@ Trait frameCap(const Inputs& in) {
         t.numbers["driver_fps"] = *driver;
         t.sources.push_back({'G', "driver cap " + rounded(*driver), {}, {}});
     }
+    // "No cap" in the driver is evidence only when no cap was measured either.
+    if (!measured && driver && *driver <= 0) t.sources.push_back({'G', "driver cap none", {}, {}});
     if (measured && atScreen) t.value = "display";
     else if (measured) t.value = "capped";
     else if (limit) t.value = "set";
@@ -428,7 +435,7 @@ Trait workerThreads(const Inputs& in) {
     t.numbers["seen"] = static_cast<double>(r->observed.threads.size());
     if (r->observed.peakThreadCount) t.numbers["peak"] = *r->observed.peakThreadCount;
     t.value = std::to_string(active);
-    t.sources.push_back({r->detailed ? 'K' : 'T', std::to_string(active) + " threads using processor time", r->sessionId, {}});
+    t.sources.push_back({r->detailed ? 'K' : 'T', std::to_string(active) + (active == 1 ? " thread" : " threads") + " using processor time", r->sessionId, {}});
     t.level = Level::Observed;
     return t;
 }

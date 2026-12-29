@@ -131,5 +131,28 @@ TEST(Traits, ThePresentingRuntimeSupportsOrContradictsTheFiles) {
     EXPECT_FALSE(of(in, "graphics_api").against.empty());
 }
 
+TEST(Traits, OneGraphicsLibraryFoundTwiceIsNamedOnce) {
+    Inputs in;
+    in.inspected = true;
+    in.files = {{"gfx.d3d11", "graphics_api", "pe_import", "d3d11.dll", "Direct3D 11"},
+                {"sig.gfx.d3d11", "graphics_api", "string", "game.exe", "Direct3D 11 device creation"}};
+    EXPECT_EQ(of(in, "graphics_api").names, std::vector<std::string>{"Direct3D 11"});
+}
+
+TEST(Traits, NoCapInTheDriverIsEvidenceButExplainsNoPace) {
+    Inputs in;
+    in.recordings = {recording()};
+    in.settingsNow = {{"frame_cap", "max_frame_rate", "0", "NVIDIA profile"}};
+    const auto none = of(in, "frame_cap");
+    EXPECT_EQ(none.value, "none");
+    EXPECT_FALSE(none.sources.empty());
+
+    // Frames held at a rate that neither the game nor the driver asks for counts against the game's "no cap".
+    in.settingsNow.push_back({"frame_cap", "max_fps", "0", "game settings"});
+    in.recordings.front().drawnFps = 143;
+    in.recordings.front().findings = {{"D11", "frame_cap", {{"matching_frame_rate", 143.0}}}};
+    EXPECT_FALSE(of(in, "frame_cap").against.empty());
+}
+
 }  // namespace
 }  // namespace ludoris::analysis::traits

@@ -362,9 +362,18 @@ std::string textOf(const Trait& t) {
     const auto& id = t.id;
     const auto& v = t.value;
     if (t.level == Level::Unknown) return whyText(t);
-    if (id == "graphics_api")
-        return sure ? "The game loaded " + join(t.names) + "."
-                    : "The files reference " + join(t.names) + "; which one runs during play is not shown yet.";
+    if (id == "graphics_api") {
+        if (sure) return "The game loaded " + join(t.names) + ".";
+        const auto from = [&](char letter) {
+            return std::any_of(t.sources.begin(), t.sources.end(), [&](const auto& s) { return s.letter == letter; });
+        };
+        if (!from('F'))
+            return "Frames were handed to Windows the way " + join(t.names) + " does it; the library itself has not been seen.";
+        if (t.names.size() > 1) return "The files reference " + join(t.names) + "; which one runs during play is not shown yet.";
+        return "The files reference " + join(t.names) +
+               (from('P') ? ", and the way frames reach Windows fits that. The loaded library has not been seen."
+                          : "; that it is used during play is not shown yet.");
+    }
     if (id == "window_mode") return "The game seems to run " + windowPhrase(v) + " (presentation mode).";
     if (id == "vsync") return "VSync seems to be " + v + " (sync interval).";
     if (id == "variable_refresh")
@@ -391,17 +400,18 @@ std::string textOf(const Trait& t) {
     }
     if (id == "gpu_work") {
         std::string out = "The game\xE2\x80\x99s work on the graphics card was " + whole(get(t, "3d_percent")) + " % 3D";
-        if (t.numbers.count("compute_percent")) out += ", " + whole(get(t, "compute_percent")) + " % compute";
-        if (t.numbers.count("copy_percent")) out += ", " + whole(get(t, "copy_percent")) + " % copy";
+        if (get(t, "compute_percent") >= 0.5) out += ", " + whole(get(t, "compute_percent")) + " % compute";
+        if (get(t, "copy_percent") >= 0.5) out += ", " + whole(get(t, "copy_percent")) + " % copy";
         return out + " (graphics engines).";
     }
     if (id == "busy_thread")
         return v == "yes" ? "One thread " + verb("used", "seems to use") + " close to a whole processor core (" +
                                 number(std::optional<double>(get(t, "cores")), 2) + " cores)."
                           : "No single thread came close to a whole core; the busiest used " +
-                                number(std::optional<double>(get(t, "cores")), 2) + ".";
+                                number(std::optional<double>(get(t, "cores")), 2) + " of a core.";
     if (id == "worker_threads")
-        return whole(get(t, "active")) + " threads used a noticeable share of processor time, out of " + whole(get(t, "seen")) +
+        return whole(get(t, "active")) + (whole(get(t, "active")) == "1" ? " thread" : " threads") +
+               " used a noticeable share of processor time, out of " + whole(get(t, "seen")) +
                " seen.";
     if (id == "thread_roles")
         return "Thread names suggest threads for " + join(t.names) + ". A name says what it was meant for, not what it did.";
