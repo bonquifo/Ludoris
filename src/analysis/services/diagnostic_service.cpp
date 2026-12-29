@@ -407,6 +407,29 @@ Result<nlohmann::json> DiagnosticService::findings(const SessionId& session) {
         if (!step.value()) break;
         out.push_back(nlohmann::json::parse(st.value().text(0), nullptr, false));
     }
+    // A clear guided experiment that used this recording raises the finding it tested (DIAGNOSTICS.md, controlled
+    // retest). Applied when reading, so analyzing the recording again keeps it.
+    // A database opened read-only before its upgrade has no such table; its findings are shown as they are.
+    auto agreed = guard.db().prepare("SELECT question FROM experiments WHERE (baseline_session_id = ?1 OR candidate_session_id = ?1) "
+                                     "AND json_extract(verdict_json, '$.clear') AND json_extract(verdict_json, '$.supports');");
+    if (!agreed) return out;
+    agreed.value().bind(1, session.toString());
+    static const std::map<std::string, std::vector<std::string>> tested = {
+        {"gpu_limit", {"D01"}}, {"cpu_limit", {"D02", "D03"}}, {"vram", {"D05"}}, {"loading", {"D06"}}, {"shader", {"D08"}},
+        {"memory_growth", {"D09"}}, {"display_cap", {"D11", "D13"}}, {"interference", {"D12", "D15"}}};
+    for (;;) {
+        LUDORIS_TRY(step, agreed.value().step());
+        if (!step.value()) break;
+        const auto rules = tested.find(agreed.value().text(0));
+        if (rules == tested.end()) continue;
+        for (auto& f : out) {
+            if (!f.is_object() || f.value("state", "") != "triggered" || f.value("confidence", "") != "possible") continue;
+            if (std::find(rules->second.begin(), rules->second.end(), f.value("ruleId", "")) == rules->second.end()) continue;
+            f["confidence"] = "likely";
+            f["confirmedByExperiment"] = true;
+            f["plain"] = f.value("plain", std::string()) + " A guided experiment with this recording agreed.";
+        }
+    }
     return out;
 }
 
