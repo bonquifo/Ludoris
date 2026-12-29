@@ -44,6 +44,17 @@ REA's report is parsed while it arrives, turned into a call graph, matched again
 as `game_code` evidence rows. The plain sentences on the structure page are made from stored rows when the page is shown
 (`application\code_explain.cpp`), so better wording reaches old inspections.
 
+## Settings and "How this game works"
+`inspection\settings` reads a game's own settings file, a fixed list of Windows graphics settings and the NVIDIA driver
+profile, all read-only and only for recognized keys. `application\settings_capture` records them with each session as
+`settings_game`, `settings_system` and `conditions_detected` facts.
+
+Observations other than frames and sensor values (threads, screen mode, shader cache growth, settings, what a detailed
+recording saw) are **facts**: capture events `fact:<kind>` that the finalizer stores in `session_facts`.
+`analysis\traits` is a pure function from inspection evidence, facts, metrics and finished experiments to a fixed list of
+items, each with a confidence and what it rests on. `application\traits_explain` gathers its inputs, and
+`application\experiments` refuses a comparison in which more than the named setting changed.
+
 ## Data
 `%LOCALAPPDATA%\Ludoris` (or `--data-dir`): `db`, `sessions` (staging and committed), `artwork`, `cache`, `logs`, `tmp`,
 `exports`. Deletion goes only through paths proven to be inside that folder. Missing values are stored as null with a

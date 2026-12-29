@@ -538,6 +538,53 @@ POSITIONALS:
 
 ```
 
+## games settings
+
+```
+Show what the game's, Windows' and the driver's settings say now (read-only).
+
+ludoris-cli games settings [OPTIONS] id
+
+          --file TEXT         Also read this settings file of the game, and remember it
+          --forget-file       Stop reading the settings file chosen earlier
+```
+
+## games traits
+
+```
+What inspection and recordings show about how the game works.
+
+ludoris-cli games traits [OPTIONS] id
+
+          --build TEXT        Use the recordings of this build instead of the newest
+```
+
+`data.items` holds one entry for each question, with `confidence`, the sentence, what it rests on (`evidence`), what
+speaks against it, and the guided experiment that would settle it.
+
+## sessions settings
+
+The settings recorded when a session began, with the places where two sources disagree.
+
+## sessions facts
+
+What a session observed besides frames and sensor values: threads, the screen mode, shader cache sizes and settings.
+
+## experiments
+
+```
+Find out one thing: record, change one setting yourself, record again.
+
+ludoris-cli experiments kinds
+ludoris-cli experiments list game
+ludoris-cli experiments start game kind --first SESSION
+ludoris-cli experiments finish id --second SESSION
+ludoris-cli experiments remove id
+```
+
+`finish` fails, naming the differences, when more than the named thing changed. `compare` also lists the game, Windows
+and driver settings that differ between the two sessions (`settingChanges`).
+
 ## sessions delete
 
 ```

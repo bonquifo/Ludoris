@@ -23,12 +23,13 @@ Removing a game from the library never touches the game's files.
 ## Record a session
 1. Open **Capture**. Check the listed warnings.
 2. State the settings the game is running with (**Change test conditions**): resolution, preset, render scale,
-   upscaling, frame generation, ray tracing, frame limit, VSync, and a name for the route you will play. Ludoris cannot
-   read a game's settings; anything you leave as "Not stated" stays unknown.
+   upscaling, frame generation, ray tracing, frame limit, VSync, and a name for the route you will play. Ludoris fills
+   in what it can read from the game's, Windows' and the driver's settings when the recording starts, marked as
+   detected; what you state yourself is never replaced. Anything neither stated nor read stays unknown.
 3. Choose **Arm capture**. Ludoris moves to the tray.
 4. Start the game the way you normally do and play.
 5. Quit the game, or click the tray icon and choose **Stop & review**. A recording also stops at its time limit
-   (30 minutes).
+   (30 minutes; **Preferences → Longest recording** allows 1 to 120).
 
 ### Record automatically
 Turn on **Preferences → Watch for game launches** (off by default) and games in your library are recorded as they start,
@@ -71,7 +72,38 @@ afterwards.
   both with it off.
 
 "Detailed CPU and I/O tracing" adds per-process file and disk evidence and has its own overhead; use it for short
-follow-up runs. Per-thread CPU evidence additionally needs Ludoris itself to be started elevated.
+follow-up runs. Per-thread scheduling, loaded libraries and processor samples additionally need Ludoris itself to be
+started elevated.
+
+## Settings Ludoris reads
+The game profile shows **Settings now**: the frame limit, VSync, window mode and similar keys from the game's own
+settings file, a few Windows graphics settings, and the NVIDIA driver profile for the game. Ludoris only reads them; it
+never writes a setting, and it keeps only the keys it recognizes, never the file.
+
+- Unreal and Unity games are found in their usual places. For other games, choose **Choose settings file…** once.
+- Where two sources disagree (the game says one frame limit, the driver another), both are shown.
+- Each recording stores what was read when it started, and **Retest comparison** lists what differs between the two.
+
+## How this game works
+**How this game works** on a game's profile puts what the files, the settings and your recordings show into one page:
+graphics, processor and threads, memory, loading, frame pacing and display, libraries, and protection.
+
+- Every item says how sure it is. **Observed** is a direct fact. **Likely** means two independent sources agree, or a
+  guided experiment confirmed it. **Possible** means one indirect source. **Unknown** says why, and what would answer it.
+- **Why?** lists what the item rests on. These are estimates from the outside: Ludoris never reads the running game's
+  memory, and it says "seems to" where it is estimating.
+- Some items need a **detailed recording**, which needs Ludoris started as administrator: which libraries the game
+  loaded (including overlays), where processor time goes, and how threads hand work to each other. Ludoris never asks
+  for administrator rights itself.
+- Thread names and loads are read from outside with the least access Windows offers. Games with anti-cheat software are
+  skipped, and you can turn it off under **Preferences → Record thread names and load**.
+- A session report has a link to what that one recording showed.
+
+### Find out
+The right side of the page runs a guided experiment: pick a question, pick the recording you made before, change the one
+thing named, record again and choose **Compare**. Ludoris checks from the settings that only that thing changed (if
+something else did, it says what and draws no conclusion), and treats a difference no bigger than your own runs vary by
+as no clear change. Ludoris never changes a setting itself.
 
 ## Deeper analysis
 **Deeper analysis…** on a game's profile reads the program's code, with the game closed and without ever starting it. It
@@ -110,7 +142,8 @@ documentation, extensions, debugger and processors other than x86 and ARM64.
 
 ### Reading the results
 Open **Inspect structure**. Each area begins with a few plain sentences, then lists what they rest on; a line under the
-title says how much code was read. These results show what code *can* do, not how often, or whether it runs while you
+title says how much code was read. A program whose code is stored encrypted or compressed is refused, because nothing in
+the file is the code that runs. These results show what code *can* do, not how often, or whether it runs while you
 play. They never change a finding, a comparison or an estimate.
 
 ## Read the results

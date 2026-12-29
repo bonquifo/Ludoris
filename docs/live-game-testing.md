@@ -30,6 +30,18 @@ first that the game's rules allow third-party windows on top, especially with an
 - Any stutter, focus change, window or sound from Ludoris while playing?
 - Did the report and findings make sense?
 
+## Settings and "How this game works"
+These are new and have not been run at all, so expect problems.
+
+- On the game profile, do **Settings now** lines match the game's options screen? If the game is not found, choose its
+  settings file yourself.
+- Record a session, then open **How this game works**. Which items are wrong, and which "Why?" lines do not support
+  their item?
+- Is the frame rate the readout and report show as "reaching the screen" close to the NVIDIA overlay, with frame
+  generation on and off?
+- Run one guided experiment (the frame rate limit is the quickest) and check the verdict against what you saw.
+- One recording of a game with anti-cheat: the report should say threads were not sampled.
+
 ## Deeper analysis
 With the game closed, try **Deeper analysis…** on one Unity Mono game, one Unity IL2CPP game and one Unreal game (the
 last uses the included Ghidra and takes much longer; a large game may run past the 15-minute limit). Check the game's licence terms first if that matters to you. Note:

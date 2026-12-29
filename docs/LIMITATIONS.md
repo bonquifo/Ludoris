@@ -3,6 +3,8 @@
 What this version cannot do, or has not been shown to do.
 
 ## Not yet validated
+- **Frames shown, threads, settings, estimates and guided experiments have been compiled, not tested.** See
+  `docs/validation/game-insight.md`.
 - **No real game has been recorded.** All capture validation used Ludoris's own test renderer (Direct3D 11, windowed).
   Vulkan, Direct3D 12, exclusive fullscreen, launchers, anti-cheat protected games and very long sessions in real games
   are untested.
@@ -41,9 +43,11 @@ What this version cannot do, or has not been shown to do.
 
 ## By design or by platform
 - Frame timing needs membership of **Performance Log Users** (or running elevated). Ludoris never elevates itself.
-- Per-thread CPU scheduling, hard page faults and CPU sampling need Ludoris to be started elevated. Without that, the
-  rules "one thread near a full core" and parts of storage-stall detection report that they could not be checked.
-- Shader compilation stalls cannot be detected: there is no supported source for pipeline-creation events.
+- Per-thread CPU scheduling, hard page faults and CPU sampling need Ludoris to be started elevated. Without that, "one
+  thread near a full core" rests on one-second samples of the threads, and parts of storage-stall detection report that
+  they could not be checked.
+- Shader compilation is only estimated, from the graphics driver's shader caches growing: there is no supported source
+  for pipeline-creation events, and a game can compile without the cache growing.
 - Video memory pressure is never asserted: eviction and residency data are not available.
 - Frame-generation frames cannot be classified with PresentMon 2.6.1.
 - Board-level GPU sensors (power, temperature, clocks) describe the whole card, not only the game.
@@ -63,6 +67,12 @@ What this version cannot do, or has not been shown to do.
   with the readout shown; other games, graphics cards and displays may differ. It has not been tried with a real game or
   with anti-cheat software.
 - Estimates come only from measured or imported runs. There is no specification-based frame rate for unseen hardware.
-- Game settings are what you type in; Ludoris does not read or write them.
+- Game settings are read, never written, and only where Ludoris knows the file: Unreal and Unity locations, a short table
+  of known games, or a file you choose. A setting it does not recognize is not shown, and a settings file says what the
+  game was asked to do, not what it did.
+- "How this game works" is an estimate from outside. Ludoris does not read the running game's memory, so these stay
+  unknown: what the game's own functions are called (except Unity and .NET code), what its data structures and
+  algorithms are, how its own memory manager works inside, and what any thread does within a frame.
+- Threads are not opened for games with anti-cheat evidence.
 - NVIDIA graphics only for capture. Windows 11 x64 only.
 - The package is unsigned.
