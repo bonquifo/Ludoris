@@ -19,6 +19,10 @@ Living record. Updated after every work package with commands run and actual res
   understated the lost-frame share. It now counts frames.
 - 2026-12-23: the user asked for REA, included in the main download, to read a game's code structure (deviation D-8), and
   decided against any AI model: Ludoris writes the explanations. **Planned, not started:** docs/plan/GAME_ANALYSIS_PLAN.md.
+- 2026-12-27: the user decided Ludoris must not read the running game's memory, even read-only.
+- 2026-12-28: the user asked for outside-in estimates of how every game works, and approved deviations D-11 (game
+  settings files) and D-12 (D08 from the driver shader cache), thread sampling with the lowest query right (skipped for
+  anti-cheat games) and a read-only NVIDIA profile read. **Planned, not started:** docs/plan/GAME_INSIGHT_PLAN.md.
 
 ## Phases
 | Phase | Status |
@@ -78,7 +82,24 @@ Living record. Updated after every work package with commands run and actual res
 - `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
-## Next work: docs/plan/GAME_ANALYSIS_PLAN.md
+## Next work: docs/plan/GAME_INSIGHT_PLAN.md
+Planned 2026-12-28 (Opus); not started. The user asked Ludoris to learn how every game works from the outside, never by
+reading the running game's memory, and answered the plan's four questions (all yes: game settings files, D-11; thread
+names and CPU time with the lowest query right, skipped for anti-cheat games; shader cache evidence for D08, D-12;
+NVIDIA profile read-only through NVAPI after a licence check).
+
+| Work package | Status |
+|---|---|
+| WP1 use what PresentMon already reports (frames shown, D13, any-rate cap check, display mode, recording limit) | not started |
+| WP2 threads, extra counters, shader cache growth, D14 | not started |
+| WP3 signature scan, encrypted-code detection | not started |
+| WP4 settings snapshots (game, Windows, NVIDIA) | not started |
+| WP5 detailed recordings (libraries, memory requests, threads, CPU samples, D15) | not started; real validation needs a user-run elevated probe |
+| WP6 estimates and the "How this game works" page | not started |
+| WP7 guided experiments | not started |
+| WP8 documents, package, release check | not started |
+
+## Earlier work: docs/plan/GAME_ANALYSIS_PLAN.md
 | Work package | Status |
 |---|---|
 | WP1 make "Deeper analysis" usable | **done** 2026-12-23 (below) |

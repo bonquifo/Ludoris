@@ -5,7 +5,7 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 ## Where things are
 - **Spec (authoritative):** [docs/handoff/CLAUDE.md](docs/handoff/CLAUDE.md) and `docs\handoff\docs\ludoris\*.md`. This is a hash-verified verbatim copy of the original handoff. Never edit it.
 - **Execution plan:** [docs/plan/MASTER_PLAN.md](docs/plan/MASTER_PLAN.md). Follow its phases (B0 → B5 → G1 → U1 → U2 → R1) and work packages in order. All are complete.
-- **Current work:** [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (game code structure with REA, plain-word explanations, "Deeper analysis" fixes). WP1 to WP5 are done; the live test with real games is the user's.
+- **Current work:** [docs/plan/GAME_INSIGHT_PLAN.md](docs/plan/GAME_INSIGHT_PLAN.md) (learn how every game works from the outside: frames shown, threads, memory, loading, settings, guided experiments). Planned 2026-12-28; not started. The earlier [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (WP1 to WP5) is done; its live test with real games is the user's.
 - **Living status:** `IMPLEMENTATION_STATUS.md`. Read it first in every session, and update it after every work package with commands and actual results.
 - **Validation evidence:** `docs\validation\`.
 
@@ -20,6 +20,9 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
   - From REA, only the two file-reading commands named in GAME_ANALYSIS_PLAN.md (user decision 2026-12-23).
   - The portable ZIP includes Ghidra and a JDK (Eclipse Temurin 25) so deeper analysis needs no setup, trimmed by
     leaving files out, never by changing them (user decision 2026-12-24). Nothing is downloaded at runtime.
+  - Never read the running game's memory, even read-only (user decision 2026-12-27). Learn from the outside instead:
+    a game's own settings file is read read-only, keeping only recognized keys (D-11), and the game's threads are
+    opened only with `THREAD_QUERY_LIMITED_INFORMATION`, skipped for games with anti-cheat evidence (2026-12-28).
   - Monitor only after an explicit arm, or while the player has turned on "Watch for game launches" (off by default;
     user decision 2026-12-23). While watching, Ludoris may ask about a full-screen program that is not in the library, and
     adds it only on the player's yes (user decision 2026-12-23).
