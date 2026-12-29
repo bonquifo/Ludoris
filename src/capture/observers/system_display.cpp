@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 namespace ludoris::capture {
@@ -100,11 +101,28 @@ public:
             color.header.adapterId = path.targetInfo.adapterId;
             color.header.id = path.targetInfo.id;
             if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS) reading.hdr = color.advancedColorEnabled != 0;
-            reading.maxRefreshHz = highestRefresh(info.szDevice, reading.width, reading.height);
+            reading.maxRefreshHz = highestRefreshCached(info.szDevice, reading.width, reading.height);
             return reading;
         }
         return std::nullopt;
     }
+
+private:
+    // Listing every display mode takes tens of milliseconds, and the answer changes only with the screen or resolution.
+    std::optional<double> highestRefreshCached(const wchar_t* device, int width, int height) {
+        if (cachedDevice_ != device || cachedWidth_ != width || cachedHeight_ != height) {
+            cachedDevice_ = device;
+            cachedWidth_ = width;
+            cachedHeight_ = height;
+            cachedRefresh_ = highestRefresh(device, width, height);
+        }
+        return cachedRefresh_;
+    }
+
+    std::wstring cachedDevice_;
+    int cachedWidth_ = 0;
+    int cachedHeight_ = 0;
+    std::optional<double> cachedRefresh_;
 };
 
 }  // namespace
