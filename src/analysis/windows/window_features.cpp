@@ -10,7 +10,7 @@ namespace ludoris::analysis {
 
 namespace {
 
-// Frame rates a limiter is commonly set to; used only when no cap was declared.
+// Frame rates a limiter is commonly set to; used only to name a measured rate.
 constexpr std::array<double, 12> kCommonRates = {30, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240, 360};
 // Clock event reason bits that mean a power, thermal or hardware slowdown (NVML nvmlClocksEventReason*):
 // SwPowerCap 0x4, HwSlowdown 0x8, SwThermal 0x20, HwThermal 0x40, HwPowerBrake 0x80.
@@ -32,6 +32,7 @@ struct Channels {
     const SensorChannel *systemCpu = nullptr, *processCpuShare = nullptr, *processCores = nullptr;
     const SensorChannel *available = nullptr, *commit = nullptr, *commitLimit = nullptr, *privateBytes = nullptr;
     const SensorChannel *processVram = nullptr, *etwHardFaults = nullptr, *etwReady = nullptr, *etwDiskLatency = nullptr;
+    const SensorChannel* busiestThread = nullptr;   // the 1 Hz sampler's figure
     std::vector<const SensorChannel*> gameEngines, diskLatency, etwThreadCpu, etwIoBytes;
 };
 
@@ -57,6 +58,7 @@ Channels pick(const std::vector<SensorChannel>& all, const std::string& adapterK
         else if (m == "memory.system.commit_limit_bytes") c.commitLimit = &ch;
         else if (m == "memory.process.private_bytes") c.privateBytes = &ch;
         else if (startsWith(m, "disk.") && endsWith(m, ".avg_read_latency_ms")) c.diskLatency.push_back(&ch);
+        else if (m == "cpu.process.busiest_thread_cores") c.busiestThread = &ch;
         else if (m == "etw.thread.cpu_ms") c.etwThreadCpu.push_back(&ch);
         else if (m == "etw.process.hard_faults") c.etwHardFaults = &ch;
         else if (m == "etw.process.ready_ms") c.etwReady = &ch;
@@ -119,6 +121,8 @@ void attachSensors(WindowFeatures& w, const Channels& c, const WindowInputs& in)
             const double cores = *sum / (static_cast<double>(b - a) / 1e6);
             w.busiestThreadCores = std::max(w.busiestThreadCores.value_or(0.0), cores);
         }
+    // Without the kernel trace, the busiest thread of each sampled second stands in for it.
+    if (c.etwThreadCpu.empty() && c.busiestThread) w.busiestThreadCores = channelStats(*c.busiestThread, a, b).mean;
 }
 
 std::optional<double> shareNear(const std::vector<double>& durations, double periodMs, double tolerance) {
@@ -129,6 +133,33 @@ std::optional<double> shareNear(const std::vector<double>& durations, double per
 }
 
 }  // namespace
+
+double namedRate(double rate) {
+    const double nearest = *std::min_element(kCommonRates.begin(), kCommonRates.end(),
+                                             [&](double x, double y) { return std::fabs(x - rate) < std::fabs(y - rate); });
+    return std::fabs(nearest - rate) <= 0.015 * nearest ? nearest : rate;
+}
+
+std::optional<FrameCluster> dominantCluster(const std::vector<double>& durationsMs, double tolerance) {
+    if (durationsMs.empty() || tolerance <= 0) return std::nullopt;
+    std::vector<double> sorted = durationsMs;
+    std::sort(sorted.begin(), sorted.end());
+    // The widest run of intervals that one centre period can cover: from the lowest it covers to the highest.
+    const double spread = (1.0 + tolerance) / (1.0 - tolerance);
+    std::size_t bestFrom = 0, bestCount = 0, from = 0;
+    for (std::size_t to = 0; to < sorted.size(); ++to) {
+        while (from < to && sorted[to] > sorted[from] * spread) ++from;
+        if (to - from + 1 > bestCount) {
+            bestCount = to - from + 1;
+            bestFrom = from;
+        }
+    }
+    const double centre = sorted[bestFrom + bestCount / 2];
+    if (!(centre > 0)) return std::nullopt;
+    const auto near = std::count_if(sorted.begin(), sorted.end(),
+                                    [&](double d) { return std::fabs(d - centre) <= tolerance * centre; });
+    return FrameCluster{namedRate(1000.0 / centre), static_cast<double>(near) / static_cast<double>(sorted.size())};
+}
 
 Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& config) {
     WindowResult out;
@@ -153,7 +184,7 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
     if (span <= 0) return makeError(ErrorCode::InvalidArgument, Subsystem::Analysis, "The analysis window must be longer than zero.");
 
     std::vector<double> allRatios, allDurations;
-    std::size_t at = 0;
+    std::size_t at = 0, shownAt = 0;
     const auto& eligible = selection.value().eligible;
     for (std::int64_t index = 0, start = origin; start < end; ++index, start += span) {
         WindowFeatures w;
@@ -184,12 +215,29 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
         if (!durations.empty()) {
             auto copy = durations;
             w.medianMs = medianInPlace(copy);
-            const double rate = 1000.0 / w.medianMs;
-            const double nearest = *std::min_element(kCommonRates.begin(), kCommonRates.end(),
-                                                     [&](double x, double y) { return std::fabs(x - rate) < std::fabs(y - rate); });
+            if (total.value() > 0) w.drawnFps = 1000.0 * static_cast<double>(durations.size()) / total.value();
             if (!in.capFps) {
-                w.pacingShare = shareNear(durations, 1000.0 / nearest, config.capTolerance);
-                w.pacingRateFps = nearest;
+                if (const auto cluster = dominantCluster(durations, config.capTolerance)) {
+                    w.pacingShare = cluster->share;
+                    w.pacingRateFps = cluster->rateFps;
+                }
+            }
+        }
+        if (in.shown) {
+            const auto& shownFrames = in.shown->frames();
+            std::vector<double> shownDurations;
+            CompensatedSum shownTotal;
+            while (shownAt < shownFrames.size() && shownFrames[shownAt].elapsedNs <= w.startNs) ++shownAt;
+            for (; shownAt < shownFrames.size() && shownFrames[shownAt].elapsedNs <= w.endNs; ++shownAt) {
+                shownDurations.push_back(shownFrames[shownAt].durationMs);
+                shownTotal.add(shownFrames[shownAt].durationMs);
+            }
+            if (shownTotal.value() > 0) {
+                w.shownFps = 1000.0 * static_cast<double>(shownDurations.size()) / shownTotal.value();
+                if (const auto cluster = dominantCluster(shownDurations, config.capTolerance)) {
+                    w.shownClusterShare = cluster->share;
+                    w.shownClusterFps = cluster->rateFps;
+                }
             }
         }
         // Busy shares need the signal on most frames of the window, otherwise they would describe a biased subset.

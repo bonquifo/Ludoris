@@ -29,7 +29,17 @@ struct WindowInputs {
     std::optional<double> capFps;
     std::optional<double> targetFps;
     std::optional<SelectionWindow> selection;       // player-selected segment
+    const FrameSeries* shown = nullptr;             // the displayed series, when the recording has one
 };
+
+// The frame period that the most intervals cluster around, within +/- tolerance.
+struct FrameCluster {
+    double rateFps = 0;          // the common rate when within 1.5 % of one, else the measured rate
+    double share = 0;            // of all intervals
+};
+std::optional<FrameCluster> dominantCluster(const std::vector<double>& durationsMs, double tolerance);
+// `rate` itself, or the common setting it matches (30, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240, 360).
+double namedRate(double rate);
 
 struct WindowResult {
     std::vector<WindowFeatures> windows;

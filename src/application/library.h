@@ -31,6 +31,8 @@ struct GameCard {
     // From the newest analysed baseline recording; absent means no data and is drawn as a dash.
     std::optional<double> avgFps;
     std::optional<double> onePercentLowFps;
+    // Only when frames shown on screen differ from frames drawn by more than 10 %.
+    std::optional<double> shownFps;
     int reportCount = 0;
     CardStatus status = CardStatus::Added;
 };

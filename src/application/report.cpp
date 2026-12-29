@@ -156,6 +156,25 @@ Result<ReportView> loadReport(storage::Store& store, const SessionId& id) {
             view.onePercentLowFps = m.onePercentLowFps;
             view.p99Ms = m.p99Ms;
         }
+        if (const auto shown = run.metrics.find(FrameDomain::Displayed); shown != run.metrics.end()) {
+            view.shownFps = shown->second.avgFps;
+            view.shownOnePercentLowFps = shown->second.onePercentLowFps;
+        }
+        // Only frames of one application series are counted: each present appears once in it.
+        LUDORIS_TRY(st, guard.db().prepare(
+                            "SELECT SUM(f.display_result = 'dropped'), COUNT(*) FROM frame_intervals f "
+                            "JOIN session_streams s ON s.sid = f.stream_sid WHERE s.session_id = ?1 AND s.domain = ?2;"));
+        for (const char* domain : {"app_frame", "app_present"}) {
+            LUDORIS_CHECK(st.value().reset());
+            st.value().bind(1, id.toString()).bind(2, std::string(domain));
+            LUDORIS_TRY(row, st.value().step());
+            (void)row;
+            const auto total = st.value().i64(1);
+            if (total > 0) {
+                view.neverShownShare = static_cast<double>(st.value().i64(0)) / static_cast<double>(total);
+                break;
+            }
+        }
     }
 
     const auto& frames = loaded.detail.frames;
@@ -203,6 +222,8 @@ Result<ReportView> loadReport(storage::Store& store, const SessionId& id) {
                              clock(*view.inspectSeconds) + ".";
     }
 
+    if (view.neverShownShare && *view.neverShownShare >= 0.01)
+        view.notes.push_back(number(*view.neverShownShare * 100, 0) + " % of the frames the game drew never reached the screen.");
     if (frames.empty()) view.notes.push_back("No frames were recorded.");
     else if (loaded.detail.domain == FrameDomain::Displayed)
         view.notes.push_back("Times are between frames that reached the screen.");

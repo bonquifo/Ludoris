@@ -14,6 +14,17 @@ nlohmann::json preference(storage::Store& store, const char* key) {
 
 }  // namespace
 
+bool hasAntiCheatEvidence(storage::Store& store, const GameId& game) {
+    auto guard = store.lock();
+    auto st = guard.db().prepare("SELECT COUNT(*) FROM inspection_evidence e JOIN inspections i ON i.id = e.inspection_id "
+                                 "JOIN game_builds b ON b.id = i.build_id WHERE b.game_id = ? AND e.subsystem = 'anti_cheat';");
+    if (!st) return true;   // when it cannot be checked, the game's threads are left alone
+    st.value().bind(1, game.toString());
+    const auto row = st.value().step();
+    if (!row) return true;
+    return st.value().i64(0) > 0;
+}
+
 CaptureLimits captureLimits(storage::Store& store) {
     CaptureLimits out;
     const auto number = [&](const char* key, std::int64_t fallback) {
@@ -47,6 +58,10 @@ Result<CaptureRequest> captureRequest(storage::Store& store, inventory::Hardware
     request.maxSpoolBytes = limits.maxSpoolBytes;
     request.retainRaw = limits.retainRaw;
     request.scopes.hardwareCounters = choices.hardwareCounters;
+    const auto threads = preference(store, "capture.sample_threads");
+    request.scopes.threadSampling = !(threads.is_boolean() && !threads.get<bool>());
+    if (hasAntiCheatEvidence(store, choices.game))
+        request.threadSkipReason = "anti-cheat present: the game's inspection found an anti-cheat component";
     request.scopes.stopOnTargetExit = choices.stopOnExit;
     request.scopes.overlay = choices.overlay;
     if (choices.detailedTrace) {

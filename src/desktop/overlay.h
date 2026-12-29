@@ -19,7 +19,8 @@ public:
     Overlay(AppController& controller, CaptureController& capture);
 
     // What it would draw for this reading, without placing or showing it (developer screenshots).
-    void preview(std::optional<double> fps, std::optional<double> frameMs, double seconds);
+    void preview(std::optional<double> fps, std::optional<double> frameMs, double seconds,
+                 std::optional<double> shownFps = std::nullopt, const std::string& rate = "drawn");
 
 protected:
     void paintEvent(QPaintEvent*) override;

@@ -19,6 +19,48 @@ std::string lowerTrim(std::string_view s) {
 
 bool shouldEmit(std::uint64_t count) { return count == 1 || count % kEventEvery == 0; }
 
+// A timing column used only for context: anything that is not a plausible number of milliseconds counts as not available.
+constexpr double kMaxExtraMs = 60000.0;
+
+std::optional<double> extraMs(const NumberCell& c, bool mayBeNegative = false) {
+    if (c.kind != CellKind::Number) return std::nullopt;
+    if (!(c.value <= kMaxExtraMs) || (mayBeNegative ? c.value < -kMaxExtraMs : c.value < 0.0)) return std::nullopt;
+    return c.value;
+}
+
+PresentModeKind presentModeOf(std::string_view cell) {
+    const std::string s = lowerTrim(cell);
+    if (s.empty() || s == "na") return PresentModeKind::Unknown;
+    if (s == "hardware: legacy flip") return PresentModeKind::HardwareLegacyFlip;
+    if (s == "hardware: legacy copy to front buffer") return PresentModeKind::HardwareLegacyCopy;
+    if (s == "hardware: independent flip") return PresentModeKind::HardwareIndependentFlip;
+    if (s == "composed: flip") return PresentModeKind::ComposedFlip;
+    if (s == "composed: copy with gpu gdi") return PresentModeKind::ComposedCopyGpuGdi;
+    if (s == "composed: copy with cpu gdi") return PresentModeKind::ComposedCopyCpuGdi;
+    if (s == "composed: composition atlas") return PresentModeKind::ComposedAtlas;
+    if (s == "hardware composed: independent flip") return PresentModeKind::HardwareComposedIndependentFlip;
+    return PresentModeKind::Other;
+}
+
+// PresentFlags is written in decimal or as 0x hex, depending on the PresentMon version.
+std::optional<std::uint32_t> parseFlags(std::string_view cell) {
+    std::string s = lowerTrim(cell);
+    int base = 10;
+    if (s.rfind("0x", 0) == 0) {
+        s.erase(0, 2);
+        base = 16;
+    }
+    if (s.empty() || s.size() > 10) return std::nullopt;
+    std::uint64_t v = 0;
+    for (char ch : s) {
+        const int digit = ch >= '0' && ch <= '9' ? ch - '0' : (base == 16 && ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1);
+        if (digit < 0) return std::nullopt;
+        v = v * static_cast<unsigned>(base) + static_cast<unsigned>(digit);
+    }
+    if (v > 0xFFFFFFFFull) return std::nullopt;
+    return static_cast<std::uint32_t>(v);
+}
+
 }  // namespace
 
 void to_json(nlohmann::json& j, const IngestStats& s) {
@@ -218,19 +260,55 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
         base.gpuBusyMs = optional(gpuBusy);
         base.gpuWaitMs = optional(gpuWait);
 
+        // Values carried once per present, on its first application-domain sample.
+        FrameSample carrier = base;
+        carrier.inPresentApiMs = extraMs(number(map_.inPresentApi, "in_present_api"));
+        carrier.untilDisplayedMs = extraMs(until);
+        const auto gpuExtra = [&](int column, const char* name) -> std::optional<double> {
+            const NumberCell c = number(column, name);
+            if (c.kind == CellKind::Number && c.value == 0.0 && frameTimeAbsent) return std::nullopt;
+            return extraMs(c);
+        };
+        carrier.gpuLatencyMs = gpuExtra(map_.gpuLatency, "gpu_latency");
+        carrier.gpuTimeMs = gpuExtra(map_.gpuTime, "gpu_time");
+        carrier.animationErrorMs = extraMs(number(map_.animationError, "animation_error"), true);
+        if (map_.presentMode != kNoColumn || map_.syncInterval != kNoColumn) {
+            PresentInfo info;
+            info.mode = presentModeOf(cell(map_.presentMode));
+            const auto sync = parseInt64(cell(map_.syncInterval));
+            if (sync && *sync >= 0 && *sync <= 4) info.syncInterval = static_cast<std::int32_t>(*sync);
+            const auto tearing = parseInt64(cell(map_.allowsTearing));
+            if (tearing && (*tearing == 0 || *tearing == 1)) info.allowsTearing = *tearing == 1;
+            info.flags = parseFlags(cell(map_.presentFlags));
+            if (info.mode != PresentModeKind::Unknown || info.syncInterval || info.allowsTearing) carrier.presentation = info;
+        }
+        bool carried = false;
+        const auto withExtras = [&](FrameSample s) {
+            if (!carried) {
+                s.inPresentApiMs = carrier.inPresentApiMs;
+                s.untilDisplayedMs = carrier.untilDisplayedMs;
+                s.gpuLatencyMs = carrier.gpuLatencyMs;
+                s.gpuTimeMs = carrier.gpuTimeMs;
+                s.animationErrorMs = carrier.animationErrorMs;
+                s.presentation = carrier.presentation;
+                carried = true;
+            }
+            return s;
+        };
+
         if (map_.betweenAppStart != kNoColumn && validDuration(appStart)) {
             FrameSample s = base;
             s.domain = FrameDomain::AppFrame;
             s.duration = Milliseconds{appStart.value};
             ++stats_.framesAppFrame;
-            if (config_.sink) config_.sink->onFrame(std::move(s));
+            if (config_.sink) config_.sink->onFrame(withExtras(std::move(s)));
         }
         if (map_.betweenPresents != kNoColumn && validDuration(presents)) {
             FrameSample s = base;
             s.domain = FrameDomain::AppPresent;
             s.duration = Milliseconds{presents.value};
             ++stats_.framesAppPresent;
-            if (config_.sink) config_.sink->onFrame(std::move(s));
+            if (config_.sink) config_.sink->onFrame(withExtras(std::move(s)));
         }
     }
 

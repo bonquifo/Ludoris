@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -33,6 +34,8 @@ struct SensorSamplerOptions {
     int pdhFastExpandSeconds = 10;                      // re-expand the PDH wildcards every tick during this initial window
     int pdhReexpandSeconds = 10;                        // and this often afterwards
     AttributionOptions attribution;
+    bool sampleThreads = true;                          // the game's thread names and processor use (Q2)
+    std::string threadSkipReason;                       // non-empty: threads are not opened, and why is recorded
 };
 
 class SensorSampler final : public ICaptureProvider {

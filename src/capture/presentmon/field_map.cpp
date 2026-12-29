@@ -71,7 +71,15 @@ std::vector<Entry> entriesFor(CsvLayout layout) {
                     {&FieldMap::cpuWait, {"MsCPUWait"}, false},
                     {&FieldMap::gpuBusy, {"MsGPUBusy"}, false},
                     {&FieldMap::gpuWait, {"MsGPUWait"}, false},
-                    {&FieldMap::frameType, {"FrameType"}, false}};
+                    {&FieldMap::frameType, {"FrameType"}, false},
+                    {&FieldMap::syncInterval, {"SyncInterval"}, false},
+                    {&FieldMap::presentFlags, {"PresentFlags"}, false},
+                    {&FieldMap::allowsTearing, {"AllowsTearing"}, false},
+                    {&FieldMap::presentMode, {"PresentMode"}, false},
+                    {&FieldMap::inPresentApi, {"MsInPresentAPI"}, false},
+                    {&FieldMap::gpuLatency, {"MsGPULatency"}, false},
+                    {&FieldMap::gpuTime, {"MsGPUTime"}, false},
+                    {&FieldMap::animationError, {"MsAnimationError"}, false}};
         case CsvLayout::V2:
             return {{&FieldMap::processId, {"ProcessID"}, true},
                     {&FieldMap::swapChain, {"SwapChainAddress"}, true},
@@ -87,7 +95,15 @@ std::vector<Entry> entriesFor(CsvLayout layout) {
                     {&FieldMap::cpuWait, {"CPUWait"}, false},
                     {&FieldMap::gpuBusy, {"GPUBusy"}, false},
                     {&FieldMap::gpuWait, {"GPUWait"}, false},
-                    {&FieldMap::frameType, {"FrameType"}, false}};
+                    {&FieldMap::frameType, {"FrameType"}, false},
+                    {&FieldMap::syncInterval, {"SyncInterval"}, false},
+                    {&FieldMap::presentFlags, {"PresentFlags"}, false},
+                    {&FieldMap::allowsTearing, {"AllowsTearing"}, false},
+                    {&FieldMap::presentMode, {"PresentMode"}, false},
+                    {&FieldMap::inPresentApi, {"InPresentAPI", "MsInPresentAPI"}, false},
+                    {&FieldMap::gpuLatency, {"GPULatency", "MsGPULatency"}, false},
+                    {&FieldMap::gpuTime, {"GPUTime", "MsGPUTime"}, false},
+                    {&FieldMap::animationError, {"AnimationError", "MsAnimationError"}, false}};
         case CsvLayout::V1:
             return {{&FieldMap::processId, {"ProcessID"}, true},
                     {&FieldMap::swapChain, {"SwapChainAddress"}, true},
@@ -100,7 +116,12 @@ std::vector<Entry> entriesFor(CsvLayout layout) {
                     {&FieldMap::presentRuntime, {"Runtime"}, false},
                     {&FieldMap::vidPnSourceId, {"VidPnSourceId"}, false},
                     {&FieldMap::layerIndex, {"LayerIndex"}, false},
-                    {&FieldMap::droppedFlag, {"Dropped"}, false}};
+                    {&FieldMap::droppedFlag, {"Dropped"}, false},
+                    {&FieldMap::syncInterval, {"SyncInterval"}, false},
+                    {&FieldMap::presentFlags, {"PresentFlags"}, false},
+                    {&FieldMap::allowsTearing, {"AllowsTearing"}, false},
+                    {&FieldMap::presentMode, {"PresentMode"}, false},
+                    {&FieldMap::inPresentApi, {"MsInPresentAPI"}, false}};
     }
     return {};
 }

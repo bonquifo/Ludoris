@@ -222,7 +222,10 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         "AND m.selector = 'session' ORDER BY s.start_utc DESC LIMIT 1) AS avg_fps, "
         "(SELECT json_extract(m.metrics_json, '$.onePercentLowFps') FROM summaries m JOIN sessions s ON s.id = m.session_id "
         "WHERE s.game_id = g.id AND s.state = 'completed' AND s.kind = 'baseline' AND s.origin = 'local' AND m.domain = 'app_frame' "
-        "AND m.selector = 'session' ORDER BY s.start_utc DESC LIMIT 1) AS one_pct_low "
+        "AND m.selector = 'session' ORDER BY s.start_utc DESC LIMIT 1) AS one_pct_low, "
+        "(SELECT json_extract(m.metrics_json, '$.avgFps') FROM summaries m JOIN sessions s ON s.id = m.session_id "
+        "WHERE s.game_id = g.id AND s.state = 'completed' AND s.kind = 'baseline' AND s.origin = 'local' AND m.domain = 'displayed' "
+        "AND m.selector = 'session' ORDER BY s.start_utc DESC LIMIT 1) AS shown_fps "
         "FROM games g WHERE (?1 = '' OR g.display_name LIKE ?2 ESCAPE '\\')) "
         "SELECT *, " + std::string(sortExpr) + " AS sort_key FROM base WHERE " + filterSql;
 
@@ -280,6 +283,7 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         item.inspected = s.i64(13) != 0;
         item.avgFps = s.optF64(14);
         item.onePctLowFps = s.optF64(15);
+        item.shownFps = s.optF64(16);
         const int keyCol = s.columnCount() - 1;
         lastId = item.profile.id.toString();
         if (textKey) lastKey = s.text(keyCol);
@@ -709,10 +713,13 @@ Result<std::int64_t> insertStream(Connection& db, const SessionId& session, cons
 
 Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f) {
     LUDORIS_TRY(st, db.prepare("INSERT INTO frame_intervals(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, "
-                               "display_result, cpu_busy_ms, cpu_wait_ms, gpu_busy_ms, gpu_wait_ms, flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?);"));
+                               "display_result, cpu_busy_ms, cpu_wait_ms, gpu_busy_ms, gpu_wait_ms, flags, ms_in_present_api, "
+                               "ms_until_displayed, ms_gpu_latency, ms_gpu_time, ms_animation_error) "
+                               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
     st.value().bind(1, sessionSid).bind(2, streamSid).bind(3, f.seq).bind(4, f.elapsedNs).bind(5, f.qpcTicks).bind(6, f.durationMs)
         .bind(7, str(toString(f.frameType))).bind(8, str(toString(f.displayResult))).bind(9, f.cpuBusyMs).bind(10, f.cpuWaitMs)
-        .bind(11, f.gpuBusyMs).bind(12, f.gpuWaitMs).bind(13, f.flags);
+        .bind(11, f.gpuBusyMs).bind(12, f.gpuWaitMs).bind(13, f.flags).bind(14, f.inPresentApiMs).bind(15, f.untilDisplayedMs)
+        .bind(16, f.gpuLatencyMs).bind(17, f.gpuTimeMs).bind(18, f.animationErrorMs);
     return st.value().run();
 }
 
@@ -739,6 +746,16 @@ Status insertEvent(Connection& db, const SessionId& session, const EventRow& e) 
     return st.value().run();
 }
 
+Status insertPresentRun(Connection& db, std::int64_t streamSid, const PresentRunRow& r) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO stream_present_modes(stream_sid, first_seq, last_seq, present_mode, sync_interval, "
+                               "allows_tearing, present_flags) VALUES(?,?,?,?,?,?,?);"));
+    st.value().bind(1, streamSid).bind(2, r.firstSeq).bind(3, r.lastSeq).bind(4, str(toString(r.info.mode)));
+    if (r.info.syncInterval) st.value().bind(5, static_cast<std::int64_t>(*r.info.syncInterval)); else st.value().bindNull(5);
+    if (r.info.allowsTearing) st.value().bind(6, static_cast<std::int64_t>(*r.info.allowsTearing ? 1 : 0)); else st.value().bindNull(6);
+    if (r.info.flags) st.value().bind(7, static_cast<std::int64_t>(*r.info.flags)); else st.value().bindNull(7);
+    return st.value().run();
+}
+
 Result<std::int64_t> frameCount(Connection& db, const SessionId& session) {
     LUDORIS_TRY(st, db.prepare("SELECT COUNT(*) FROM frame_intervals WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?);"));
     st.value().bind(1, session.toString());
@@ -756,6 +773,85 @@ Result<std::int64_t> sensorCount(Connection& db, const SessionId& session) {
 }
 
 }  // namespace capture_rows
+
+// ================= facts =================
+namespace games {
+
+Result<std::optional<std::string>> settingsFile(Connection& db, const GameId& id) {
+    LUDORIS_TRY(st, db.prepare("SELECT path FROM game_settings_files WHERE game_id = ?;"));
+    st.value().bind(1, id.toString());
+    LUDORIS_TRY(row, st.value().step());
+    if (!row.value()) return std::optional<std::string>();
+    return std::optional<std::string>(st.value().text(0));
+}
+
+Status setSettingsFile(Connection& db, const GameId& id, const std::optional<std::string>& path) {
+    if (!path) {
+        LUDORIS_TRY(st, db.prepare("DELETE FROM game_settings_files WHERE game_id = ?;"));
+        st.value().bind(1, id.toString());
+        return st.value().run();
+    }
+    LUDORIS_TRY(st, db.prepare("INSERT INTO game_settings_files(game_id, path) VALUES(?, ?) "
+                               "ON CONFLICT(game_id) DO UPDATE SET path = excluded.path;"));
+    st.value().bind(1, id.toString()).bind(2, *path);
+    return st.value().run();
+}
+
+Result<std::optional<std::string>> settingsFileForProgram(Connection& db, const std::string& programPath) {
+    LUDORIS_TRY(st, db.prepare("SELECT f.path FROM game_settings_files f JOIN games g ON g.id = f.game_id "
+                               "WHERE g.selected_path = ? COLLATE NOCASE LIMIT 1;"));
+    st.value().bind(1, programPath);
+    LUDORIS_TRY(row, st.value().step());
+    if (!row.value()) return std::optional<std::string>();
+    return std::optional<std::string>(st.value().text(0));
+}
+
+}  // namespace games
+
+namespace facts {
+
+Status insert(Connection& db, const SessionId& session, const FactRow& f) {
+    LUDORIS_TRY(v, checkedJson(f.value));
+    LUDORIS_TRY(st, db.prepare("INSERT INTO session_facts(session_id, kind, seq, value_json) VALUES(?,?,?,?);"));
+    st.value().bind(1, session.toString()).bind(2, f.kind).bind(3, f.seq).bind(4, v.value());
+    return st.value().run();
+}
+
+Status append(Connection& db, const SessionId& session, const std::string& kind, const nlohmann::json& value) {
+    LUDORIS_TRY(st, db.prepare("SELECT COALESCE(MAX(seq) + 1, 0) FROM session_facts WHERE session_id = ? AND kind = ?;"));
+    st.value().bind(1, session.toString()).bind(2, kind);
+    LUDORIS_TRY(row, st.value().step());
+    (void)row;
+    return insert(db, session, FactRow{kind, st.value().i64(0), value});
+}
+
+Result<std::vector<FactRow>> forSession(Connection& db, const SessionId& session, const std::string& kind) {
+    LUDORIS_TRY(st, db.prepare(kind.empty()
+                                   ? "SELECT kind, seq, value_json FROM session_facts WHERE session_id = ?1 ORDER BY kind, seq;"
+                                   : "SELECT kind, seq, value_json FROM session_facts WHERE session_id = ?1 AND kind = ?2 ORDER BY kind, seq;"));
+    st.value().bind(1, session.toString());
+    if (!kind.empty()) st.value().bind(2, kind);
+    std::vector<FactRow> rows;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) break;
+        FactRow f;
+        f.kind = st.value().text(0);
+        f.seq = st.value().i64(1);
+        f.value = nlohmann::json::parse(st.value().text(2), nullptr, false);
+        if (f.value.is_discarded()) f.value = nlohmann::json::object();
+        rows.push_back(std::move(f));
+    }
+    return rows;
+}
+
+Status removeKind(Connection& db, const SessionId& session, const std::string& kind) {
+    LUDORIS_TRY(st, db.prepare("DELETE FROM session_facts WHERE session_id = ? AND kind = ?;"));
+    st.value().bind(1, session.toString()).bind(2, kind);
+    return st.value().run();
+}
+
+}  // namespace facts
 
 // ================= artifacts =================
 namespace artifacts {

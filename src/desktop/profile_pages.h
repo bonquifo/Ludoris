@@ -3,6 +3,7 @@
 #include "app_controller.h"
 #include "application/deep_analyzer.h"
 #include "application/game_profile.h"
+#include "application/settings_capture.h"
 
 #include <QWidget>
 
@@ -42,6 +43,8 @@ private:
     void inspect(bool deep);
     void askDeepAnalysis();
     void updateActions();
+    void showSettings(const Result<application::GameSettingsView>& settings);
+    void chooseSettingsFile(bool forget);
 
     AppController& controller_;
     std::optional<GameId> game_;
@@ -65,6 +68,8 @@ private:
     QWidget* graphicsCard_ = nullptr;
     QLabel* graphicsTitle_ = nullptr;
     QLabel* graphicsModules_ = nullptr;
+    QVBoxLayout* settings_ = nullptr;
+    QPushButton* forgetFile_ = nullptr;
 };
 
 class StructurePage : public QWidget {

@@ -1,6 +1,7 @@
 // `sessions analyze|metrics|timeline|findings|explain|evidence|delete`: offline analysis of recorded sessions.
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/settings_capture.h"
 #include "../../analysis/services/diagnostic_service.h"
 #include "../../analysis/services/session_service.h"
 
@@ -55,6 +56,11 @@ void registerAnalysis(CLI::App& app, CliContext& ctx) {
                       [](Store& store, const SessionId& id) { return analysis::DiagnosticService(store).findings(id); });
     addSessionCommand(ctx, ses, "evidence", "Show every stored evidence item of an analysed session.", OpenMode::ReadOnlyExisting,
                       [](Store& store, const SessionId& id) { return analysis::DiagnosticService(store).evidence(id); });
+    addSessionCommand(ctx, ses, "settings", "Show the settings recorded when a session began.", OpenMode::ReadOnlyExisting,
+                      [](Store& store, const SessionId& id) -> Result<nlohmann::json> {
+                          LUDORIS_TRY(view, application::sessionSettings(store, id));
+                          return nlohmann::json(view.value());
+                      });
     {
         auto* cmd = ses->add_subcommand("timeline", "Frame times (min/max/mean buckets) and sensor channels on the session clock.");
         auto sid = std::make_shared<std::string>();

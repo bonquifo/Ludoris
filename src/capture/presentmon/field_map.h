@@ -45,6 +45,15 @@ struct FieldMap {
     int gpuBusy = kNoColumn;
     int gpuWait = kNoColumn;
     int frameType = kNoColumn;
+    // Presentation settings and timings (optional in every layout).
+    int syncInterval = kNoColumn;
+    int presentFlags = kNoColumn;
+    int allowsTearing = kNoColumn;
+    int presentMode = kNoColumn;
+    int inPresentApi = kNoColumn;
+    int gpuLatency = kNoColumn;
+    int gpuTime = kNoColumn;
+    int animationError = kNoColumn;
 
     std::vector<std::string> unknownColumns;   // present in the header but not used by Ludoris (informational)
 

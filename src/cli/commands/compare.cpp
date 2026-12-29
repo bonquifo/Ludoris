@@ -2,6 +2,7 @@
 // estimates and portable records. Everything is local; nothing is sent anywhere.
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/settings_capture.h"
 #include "../../analysis/compare/comparison_service.h"
 #include "../../analysis/predict/prediction_service.h"
 #include "../../analysis/report/reference.h"
@@ -106,6 +107,8 @@ void registerCompare(CLI::App& app, CliContext& ctx) {
                 LUDORIS_TRY(a, sessionId(*baseline));
                 LUDORIS_TRY(b, sessionId(*candidate));
                 LUDORIS_TRY(result, analysis::ComparisonService(store).compare(a.value(), b.value()));
+                LUDORIS_TRY(changes, application::sessionSettingChanges(store, a.value(), b.value()));
+                result.value()["settingChanges"] = changes.value();
                 return maybeExport(store, result.value(), "comparison", *out);
             });
         });

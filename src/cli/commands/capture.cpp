@@ -4,7 +4,7 @@
 #include "../store_access.h"
 #include "../../capture/capture_service.h"
 #include "../../analysis/crosscheck/crosscheck.h"
-#include "../../capture/default_deps.h"
+#include "../../application/settings_capture.h"
 #include "../../platform/qpc.h"
 #include "../../storage/preferences.h"
 
@@ -138,7 +138,7 @@ void registerCapture(CLI::App& app, CliContext& ctx) {
             auto hw = std::make_shared<inventory::HardwareService>(inventory::HardwareService::makeSystemProviders());
             auto req = buildRequest(ctx, *store.value(), *hw, *a);
             if (!req) return fail(ctx, "capture preflight", req.error());
-            capture::CaptureService svc(capture::makeSystemCaptureDeps(*store.value(), hw));
+            capture::CaptureService svc(application::captureDeps(*store.value(), hw));
             const auto report = svc.preflight(req.value());
             ctx.exitCode = emitSuccess("capture preflight", report);
         });
@@ -157,7 +157,7 @@ void registerCapture(CLI::App& app, CliContext& ctx) {
             auto hw = std::make_shared<inventory::HardwareService>(inventory::HardwareService::makeSystemProviders());
             auto req = buildRequest(ctx, *store.value(), *hw, *a);
             if (!req) return fail(ctx, "capture start", req.error());
-            capture::CaptureService svc(capture::makeSystemCaptureDeps(*store.value(), hw));
+            capture::CaptureService svc(application::captureDeps(*store.value(), hw));
             std::atomic<int> lastState{-1};
             svc.setStatusListener([&lastState](const CaptureStatus& s) {
                 const int st = static_cast<int>(s.state);

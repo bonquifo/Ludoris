@@ -67,6 +67,7 @@ struct GameListItem {
     bool inspected = false;
     std::optional<double> avgFps;             // newest completed baseline session summary; absent = no data (never 0)
     std::optional<double> onePctLowFps;
+    std::optional<double> shownFps;           // frames that reached the screen, same session as avgFps
 };
 
 namespace games {
@@ -82,6 +83,11 @@ Status setArtwork(Connection& db, const GameId& id, const std::optional<std::str
 Status touchActivity(Connection& db, const GameId& id, UtcMicros when);
 Status archive(Connection& db, const GameId& id, UtcMicros now);   // clears path, keeps reports
 Status remove(Connection& db, const GameId& id);
+// The settings file the player chose for this game; nullopt when none. Setting nullopt forgets it.
+Result<std::optional<std::string>> settingsFile(Connection& db, const GameId& id);
+Status setSettingsFile(Connection& db, const GameId& id, const std::optional<std::string>& path);
+// The same, looked up by the program a recording watches.
+Result<std::optional<std::string>> settingsFileForProgram(Connection& db, const std::string& programPath);
 Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q);
 Result<std::vector<GameRow>> all(Connection& db);
 }  // namespace games
@@ -166,7 +172,14 @@ struct FrameRow {
     FrameType frameType = FrameType::Unknown;
     DisplayOutcome displayResult = DisplayOutcome::Unknown;
     std::optional<double> cpuBusyMs, cpuWaitMs, gpuBusyMs, gpuWaitMs;
+    std::optional<double> inPresentApiMs, untilDisplayedMs, gpuLatencyMs, gpuTimeMs, animationErrorMs;
     std::int64_t flags = 0;
+};
+// A run of consecutive frames of one stream presented the same way.
+struct PresentRunRow {
+    std::int64_t firstSeq = 0;
+    std::int64_t lastSeq = 0;
+    PresentInfo info;
 };
 struct ChannelRow {
     std::int64_t channelId = 0;
@@ -197,9 +210,25 @@ Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamS
 Status insertChannel(Connection& db, std::int64_t sessionSid, const ChannelRow& c);
 Status insertSensor(Connection& db, std::int64_t sessionSid, const SensorRow& s);
 Status insertEvent(Connection& db, const SessionId& session, const EventRow& e);
+Status insertPresentRun(Connection& db, std::int64_t streamSid, const PresentRunRow& r);
 Result<std::int64_t> frameCount(Connection& db, const SessionId& session);
 Result<std::int64_t> sensorCount(Connection& db, const SessionId& session);
 }  // namespace capture_rows
+
+// ---- facts observed about a recording (threads, display mode, settings and so on) ----
+struct FactRow {
+    std::string kind;
+    std::int64_t seq = 0;
+    nlohmann::json value = nlohmann::json::object();
+};
+namespace facts {
+Status insert(Connection& db, const SessionId& session, const FactRow& f);
+// Adds after the facts of the same kind already stored.
+Status append(Connection& db, const SessionId& session, const std::string& kind, const nlohmann::json& value);
+// All facts of a session in (kind, seq) order, or only one kind.
+Result<std::vector<FactRow>> forSession(Connection& db, const SessionId& session, const std::string& kind = {});
+Status removeKind(Connection& db, const SessionId& session, const std::string& kind);
+}  // namespace facts
 
 // ---- artifacts ----
 struct ArtifactRow {

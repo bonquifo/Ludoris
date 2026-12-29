@@ -78,9 +78,13 @@ Overlay::Overlay(AppController& controller, CaptureController& capture) : contro
     });
 }
 
-void Overlay::preview(std::optional<double> fps, std::optional<double> frameMs, double seconds) {
+void Overlay::preview(std::optional<double> fps, std::optional<double> frameMs, double seconds,
+                      std::optional<double> shownFps, const std::string& rate) {
     const QString dash = QString::fromUtf8(application::kDash);
-    rate_ = fps ? QString::number(qRound(*fps)) : dash;
+    const auto text = [&](const std::optional<double>& value) { return value ? QString::number(qRound(*value)) : dash; };
+    const bool both = rate == "both";
+    rate_ = both ? text(fps) + QString::fromUtf8(" / ") + text(shownFps) : text(rate == "shown" ? shownFps : fps);
+    setFixedWidth(both ? 186 : 132);
     detail_ = (frameMs ? QString::number(*frameMs, 'f', 1) : dash) + tr(" ms   ") +
               QString::fromStdString(application::clock(seconds));
     update();
@@ -93,7 +97,8 @@ void Overlay::update_() {
         hide();
         return;
     }
-    preview(status.liveFps, status.liveFrameMs, static_cast<double>(status.elapsed.value) / 1e9);
+    preview(status.liveFps, status.liveFrameMs, static_cast<double>(status.elapsed.value) / 1e9, status.liveShownFps,
+            controller_.preference("overlay.rate", "drawn"));
     const auto corner = cornerFromName(controller_.preference("overlay.corner", "top_left"));
     const HWND self = reinterpret_cast<HWND>(winId());
     if (!isVisible()) show();

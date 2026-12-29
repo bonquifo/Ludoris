@@ -5,6 +5,7 @@
 #include "../analysis_version.h"
 #include "../metrics/frame_metrics.h"
 #include "../metrics/hitch_detector.h"
+#include "../observations.h"
 #include "../sensors/sensor_series.h"
 #include "../windows/window_features.h"
 
@@ -219,8 +220,11 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
                 luid = stream.attribution["evidence"].value("selected_luid", "");
         }
         LUDORIS_TRY(busy, loadBusy(db, id, stream.sid));
-        const WindowInputs inputs{series[*primary], busy.value(), channels.value(), hitchReports[*primary].events,
-                                  s.adapterKey.value_or(""), luid, physicalRam, context.capFps, conditions.targetFps, selection};
+        WindowInputs inputs{series[*primary], busy.value(), channels.value(), hitchReports[*primary].events,
+                            s.adapterKey.value_or(""), luid, physicalRam, context.capFps, conditions.targetFps, selection};
+        // Frames reaching the screen are compared with frames drawn, so only a separate displayed series counts.
+        for (std::size_t i = 0; i < series.size(); ++i)
+            if (i != *primary && streams.value()[i].domain == FrameDomain::Displayed) inputs.shown = &series[i];
         LUDORIS_TRY(result, buildWindows(inputs, config));
         windows = std::move(result.value().windows);
         hitchContexts = std::move(result.value().hitches);
@@ -229,7 +233,25 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
         context.detailedIo = result.value().detailedIo;
         context.gpuBusyRatioMedian = result.value().gpuBusyRatioMedian;
         context.activeSeconds = result.value().activeSeconds;
+        context.threadsSampled = !context.detailedThreads && std::any_of(windows.begin(), windows.end(), [](const WindowFeatures& w) {
+            return w.busiestThreadCores.has_value();
+        });
     }
+
+    LUDORIS_TRY(observed, loadObservations(db, id, primary ? std::optional<std::int64_t>(streams.value()[*primary].sid)
+                                                           : std::nullopt));
+    if (!observed.value().displays.empty()) context.displayRefreshHz = observed.value().displays.back().refreshHz;
+    if (const auto& p = observed.value().presentation) {
+        context.windowModeText = windowModeText(p->mode);
+        context.vsyncOn = vsyncOf(*p);
+    }
+    context.frameGenerationOn = conditions.frameGeneration.value == OnOffUnknown::On;
+    context.generatedFramesPresent = std::any_of(series.begin(), series.end(), [](const FrameSeries& fs) {
+        return std::any_of(fs.frames().begin(), fs.frames().end(),
+                           [](const FrameRecord& f) { return f.frameType == FrameType::Generated; });
+    });
+    context.shaderCacheBytesGrown = observed.value().shaderCacheBytesGrown;
+    context.shaderCacheFilesAdded = observed.value().shaderCacheFilesAdded;
 
     out.outcomes = evaluateRules(RuleInputs{windows, hitchContexts, context, config});
     const auto configDocument = rulesConfigDocument(config);

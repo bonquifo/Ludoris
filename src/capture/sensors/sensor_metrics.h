@@ -39,6 +39,15 @@ inline std::string keyToken(std::string_view adapterKey) {
     return out.empty() ? std::string("unselected") : out;
 }
 
+// Process, core and thread readings added by GAME_INSIGHT_PLAN WP2.
+inline constexpr std::string_view kProcessVirtualBytes = "mem.process.virtual_bytes";
+inline constexpr std::string_view kProcessThreads = "process.threads";
+inline constexpr std::string_view kProcessHandles = "process.handles";
+inline constexpr std::string_view kCoreBusy = "cpu.core.busy_percent";          // entity: "<group>,<number>"
+inline constexpr std::string_view kCorePerformance = "cpu.core.performance_percent";
+inline constexpr std::string_view kThreadCores = "thread.cpu_cores";            // entity: the thread's ordinal in the recording
+inline constexpr std::string_view kBusiestThreadCores = "cpu.process.busiest_thread_cores";
+
 inline std::string gpuDeviceId(std::string_view adapterKey, std::string_view suffix) {
     return "gpu." + keyToken(adapterKey) + "." + std::string(suffix);
 }

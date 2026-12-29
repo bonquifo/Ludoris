@@ -27,6 +27,8 @@ struct ReportView {
     std::string subtitle;                      // "Game / 12 min / 4K · High"
     bool detailed = false;
     std::optional<double> avgFps, onePercentLowFps, p99Ms, targetFps;
+    // Frames that reached the screen (the displayed series), and the share of drawn frames that never did (0..1).
+    std::optional<double> shownFps, shownOnePercentLowFps, neverShownShare;
     std::vector<ChartBucket> chart;
     double seconds = 0;
     std::vector<Spike> spikes;                 // one per hitch event, at its longest frame

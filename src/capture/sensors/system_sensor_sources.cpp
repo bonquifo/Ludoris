@@ -5,9 +5,12 @@
 // PROCESS_QUERY_LIMITED_INFORMATION, and NVML board queries need no rights.
 #include "../../inventory/hardware_service.h"
 #include "../../inventory/storage_probe.h"
+#include "../../platform/text.h"
+#include "../../platform/win_handle.h"
 #include "sensor_sampler.h"
 
 #include <windows.h>
+#include <tlhelp32.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
@@ -15,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <map>
+#include <set>
 
 #pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "psapi.lib")
@@ -250,6 +254,9 @@ PdhGroup readGroup(CounterGroup& g) {
     return out;
 }
 
+constexpr std::size_t kMaxTrackedThreads = 512;
+constexpr int kNameReads = 3;   // threads often name themselves shortly after starting
+
 // ---- the sources ---------------------------------------------------------------------------------------------------------------
 
 class SystemSensorSources final : public ISensorSources {
@@ -333,6 +340,14 @@ public:
         procShared_ = CounterGroup{L"GPU Process Memory", L"Shared Usage", L"pid_" + std::to_wstring(target.pid) + L"_*"};
         first_ = true;
         expansions_ = 0;
+        const std::wstring processPattern = L"*:" + std::to_wstring(target.pid);
+        processVirtual_ = CounterGroup{L"Process V2", L"Virtual Bytes", processPattern};
+        processThreads_ = CounterGroup{L"Process V2", L"Thread Count", processPattern};
+        processHandles_ = CounterGroup{L"Process V2", L"Handle Count", processPattern};
+        coreBusy_ = CounterGroup{L"Processor Information", L"% Processor Time", L"*"};
+        corePerformance_ = CounterGroup{L"Processor Information", L"% Processor Performance", L"*"};
+        threads_.clear();
+        deniedThreads_.clear();
         diskReady_ = false;
         for (auto& d : disk_) d = TrackedCounter{};
         const bool haveAdapter = !selectedLuid_.empty();
@@ -360,6 +375,12 @@ public:
         procShared_.counters.clear();
         adapterDedicated_.counters.clear();
         adapterShared_.counters.clear();
+        processVirtual_.counters.clear();
+        processThreads_.counters.clear();
+        processHandles_.counters.clear();
+        coreBusy_.counters.clear();
+        corePerformance_.counters.clear();
+        threads_.clear();
         diskReady_ = false;
     }
 
@@ -460,7 +481,12 @@ public:
                 pdh_->reconcile(engine_);
                 pdh_->reconcile(procDedicated_);
                 pdh_->reconcile(procShared_);
+                pdh_->reconcile(processVirtual_);
+                pdh_->reconcile(processThreads_);
+                pdh_->reconcile(processHandles_);
             }
+            pdh_->reconcile(coreBusy_);
+            pdh_->reconcile(corePerformance_);
             if (!selectedLuid_.empty()) {
                 pdh_->reconcile(adapterDedicated_);
                 pdh_->reconcile(adapterShared_);
@@ -471,7 +497,8 @@ public:
         const bool noData = st == static_cast<PDH_STATUS>(PDH_NO_DATA);   // a query without counters
         const bool collected = st == ERROR_SUCCESS;
         if (collected) {
-            for (auto* g : {&engine_, &procDedicated_, &procShared_, &adapterDedicated_, &adapterShared_})
+            for (auto* g : {&engine_, &procDedicated_, &procShared_, &adapterDedicated_, &adapterShared_, &processVirtual_,
+                            &processThreads_, &processHandles_, &coreBusy_, &corePerformance_})
                 for (auto& [path, t] : g->counters) ++t.collections;
             if (diskReady_)
                 for (auto& d : disk_) ++d.collections;
@@ -497,14 +524,74 @@ public:
         }
         snap.instancesExpanded = expansions_;
         snap.disk = readDisk(collected || noData);
+        readProcessAndCores(snap, collected, gone);
         return snap;
+    }
+
+    std::optional<Measured<ThreadsReading>> threads() override {
+        if (const auto gone = exitedReason()) return Measured<ThreadsReading>::missing(MetricStatus::Lost, *gone);
+        const UniqueHandle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0));   // lists thread ids only
+        if (!snapshot) {
+            const DWORD err = GetLastError();
+            return Measured<ThreadsReading>::missing(statusFromWin32(err), winErr("CreateToolhelp32Snapshot", err));
+        }
+        std::set<DWORD> ids;
+        THREADENTRY32 entry{};
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Thread32First(snapshot.get(), &entry); more; more = Thread32Next(snapshot.get(), &entry))
+            if (entry.th32OwnerProcessID == target_.pid) ids.insert(entry.th32ThreadID);
+
+        ThreadsReading reading;
+        reading.total = static_cast<int>(ids.size());
+        for (auto it = threads_.begin(); it != threads_.end();) {
+            if (!ids.contains(it->first)) it = threads_.erase(it);
+            else ++it;
+        }
+        for (const DWORD tid : ids) {
+            if (deniedThreads_.contains(tid)) continue;
+            auto it = threads_.find(tid);
+            if (it != threads_.end()) {
+                DWORD code = 0;   // a finished thread with the same id means the id was given to a new one
+                if (GetExitCodeThread(it->second.handle.get(), &code) && code != STILL_ACTIVE) {
+                    threads_.erase(it);
+                    it = threads_.end();
+                }
+            }
+            if (it == threads_.end()) {
+                if (threads_.size() >= kMaxTrackedThreads) {
+                    reading.truncated = true;
+                    continue;
+                }
+                UniqueHandle handle(OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid));
+                if (!handle) {
+                    if (GetLastError() == ERROR_ACCESS_DENIED) deniedThreads_.insert(tid);   // counted once, never retried
+                    continue;
+                }
+                it = threads_.emplace(tid, TrackedThread{std::move(handle), {}, 0}).first;
+            }
+            TrackedThread& thread = it->second;
+            FILETIME created, exited, kernel, user;
+            if (!GetThreadTimes(thread.handle.get(), &created, &exited, &kernel, &user)) continue;
+            if (thread.name.empty() && thread.nameReads < kNameReads) {
+                ++thread.nameReads;
+                PWSTR description = nullptr;
+                if (SUCCEEDED(GetThreadDescription(thread.handle.get(), &description)) && description) {
+                    thread.name = sanitizeName(description);
+                    LocalFree(description);
+                }
+            }
+            reading.threads.push_back(ThreadReading{tid, toU64(created), toU64(kernel) + toU64(user), thread.name});
+        }
+        reading.denied = static_cast<int>(deniedThreads_.size());
+        return Measured<ThreadsReading>::ok(std::move(reading));
     }
 
     nlohmann::json describe() const override {
         nlohmann::json j = nlohmann::json::object();
         j["logical_processors"] = logical_;
         j["process_memory_counters"] = "PROCESS_MEMORY_COUNTERS_EX2 with PROCESS_MEMORY_COUNTERS_EX fallback";
-        j["pdh_counter_sets"] = {"GPU Engine", "GPU Process Memory", "GPU Adapter Memory", "PhysicalDisk"};
+        j["pdh_counter_sets"] = {"GPU Engine", "GPU Process Memory", "GPU Adapter Memory", "PhysicalDisk", "Process V2",
+                                 "Processor Information"};
         j["pdh_expansions"] = expansions_;
         j["nvml_device_index"] = nvmlIndex_ ? nlohmann::json(*nvmlIndex_) : nlohmann::json(nullptr);
         j["disk_number"] = info_.diskNumber.hasValue() ? nlohmann::json(*info_.diskNumber.value) : nlohmann::json(nullptr);
@@ -513,6 +600,35 @@ public:
     }
 
 private:
+    struct TrackedThread {
+        UniqueHandle handle;
+        std::string name;
+        int nameReads = 0;
+    };
+
+    void readProcessAndCores(PdhSnapshot& snap, bool collected, const std::optional<std::string>& gone) {
+        const auto single = [&](CounterGroup& g) -> Measured<double> {
+            if (gone) return Measured<double>::missing(MetricStatus::Lost, *gone);
+            if (g.status != MetricStatus::Ok) return Measured<double>::missing(g.status, g.reason);
+            if (!collected || g.counters.empty())
+                return Measured<double>::missing(MetricStatus::NotCollected, "Windows lists no instance for this process yet");
+            return readCounter(g.counters.begin()->second);
+        };
+        snap.process = ProcessCounterReading{single(processVirtual_), single(processThreads_), single(processHandles_)};
+        if (!collected || coreBusy_.status != MetricStatus::Ok) return;
+        std::map<std::string, CoreReading> cores;
+        for (auto& [path, t] : coreBusy_.counters) {
+            if (t.instance.find("_Total") != std::string::npos) continue;
+            cores[t.instance].instance = t.instance;
+            cores[t.instance].busyPercent = readCounter(t);
+        }
+        for (auto& [path, t] : corePerformance_.counters) {
+            const auto it = cores.find(t.instance);
+            if (it != cores.end()) it->second.performancePercent = readCounter(t);
+        }
+        for (auto& [name, core] : cores) snap.cores.push_back(std::move(core));
+    }
+
     static std::uint64_t toU64(const FILETIME& ft) { return (static_cast<std::uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime; }
 
     std::optional<std::string> exitedReason() const {
@@ -583,6 +699,9 @@ private:
 
     std::unique_ptr<PdhSession> pdh_;
     CounterGroup engine_, procDedicated_, procShared_, adapterDedicated_, adapterShared_;
+    CounterGroup processVirtual_, processThreads_, processHandles_, coreBusy_, corePerformance_;
+    std::map<DWORD, TrackedThread> threads_;
+    std::set<DWORD> deniedThreads_;
     TrackedCounter disk_[4];
     bool diskReady_ = false;
     std::string pdhFailure_;

@@ -16,6 +16,7 @@ public:
     struct Reading {
         double fps = 0;
         double frameMs = 0;   // average over the same frames
+        std::optional<double> shownFps;   // frames that reached the screen in the same second, when known
     };
 
     // Takes app_frame samples, or app_present ones from a collector that reports nothing else.
@@ -31,6 +32,7 @@ private:
     };
     mutable std::mutex m_;
     std::deque<Frame> frames_;           // the newest second, by frame time
+    std::deque<Frame> shown_;            // the same for frames shown on screen
     std::optional<FrameDomain> domain_;  // the series in use; never mixed
     Time lastArrival_{};
 };

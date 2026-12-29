@@ -6,6 +6,7 @@
 #include "sensor_sources.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,6 +22,8 @@ struct SensorEngineConfig {
     std::int64_t pdhFastExpandNs = 10 * kNanosPerSecond;      // re-expand wildcards every tick during this initial window
     std::int64_t pdhReexpandNs = 10 * kNanosPerSecond;        // and this often afterwards
     AttributionOptions attribution;
+    bool sampleThreads = true;
+    int storedThreads = 32;                                    // the busiest threads stored per tick
 };
 
 class SensorTickEngine {
@@ -28,7 +31,13 @@ public:
     using Emit = std::function<void(SensorSample&&)>;
     using OnAttribution = std::function<void(const std::string& status, const nlohmann::json& evidence)>;
 
+    using OnFact = std::function<void(const std::string& kind, ElapsedNs at, nlohmann::json value)>;
+
     SensorTickEngine(ISensorSources& sources, SensorEngineConfig config, Emit emit, OnAttribution onAttribution);
+    // Where the names and lifetimes of threads go. Optional.
+    void setFactSink(OnFact onFact) { onFact_ = std::move(onFact); }
+    // Writes each thread's summary; call once after the last tick.
+    void finishThreads(ElapsedNs now);
 
     // After ISensorSources::open().
     void begin(const SensorTargetInfo& info);
@@ -68,6 +77,19 @@ private:
     void tickGpuEngines(const PdhGroup& group);
     void tickGpuProcessMemory(const PdhGroup& group, std::string_view baseMetric, const char* what);
     void tickGpuAdapterMemory(const PdhGroup& group, std::string_view suffix, const char* what);
+    void tickProcessCounters(const PdhSnapshot& snap);
+    void tickThreads();
+    void fact(const std::string& kind, nlohmann::json value);
+
+    struct ThreadState {
+        std::uint32_t number = 0;                  // order of first appearance in this recording
+        std::uint32_t tid = 0;
+        std::uint64_t cpu100ns = 0;
+        std::string name;
+        ElapsedNs firstSeen, lastSeen;
+        double cpuSeconds = 0;
+        double peakCores = 0;
+    };
 
     ISensorSources& src_;
     SensorEngineConfig cfg_;
@@ -89,6 +111,12 @@ private:
     int pdhExpansions_ = 0;
     bool engineInstancesSeen_ = false;
     std::vector<double> pdhReadMs_;
+    OnFact onFact_;
+    Latch threadLatch_;
+    std::map<std::pair<std::uint32_t, std::uint64_t>, ThreadState> threadStates_;   // (tid, creation time)
+    std::uint32_t nextThreadNumber_ = 0;
+    int threadsDenied_ = 0, threadsTotalPeak_ = 0;
+    bool threadsTruncated_ = false, threadsSeen_ = false;
 
     Latch procCpuLatch_, sysCpuLatch_, procMemLatch_, sysMemLatch_, procIoLatch_;
     std::optional<ProcessCpuTimes> prevProcCpu_;

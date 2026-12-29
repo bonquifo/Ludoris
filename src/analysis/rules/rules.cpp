@@ -3,6 +3,7 @@
 #include "../metrics/stat_util.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -174,7 +175,8 @@ RuleOutcome d02(const RuleInputs& in) {
     r.confidence = Confidence::Possible;
     addMedian(r, m.hits, [](const WindowFeatures& w) { return w.gpuBusyRatio; }, "gpu_busy_share_of_frame_time", "ratio", "presentmon", "process");
     addMedian(r, m.hits, [](const WindowFeatures& w) { return w.cpuBusyRatio; }, "cpu_busy_share_of_frame_time", "ratio", "presentmon", "process");
-    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.busiestThreadCores; }, "busiest_thread_cpu", "cores", "etw", "thread");
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.busiestThreadCores; }, "busiest_thread_cpu", "cores",
+              in.session.detailedThreads ? "etw" : "win32", "thread");
     r.alternatives = {"A frame limiter inside the game or driver that was not declared.", "Waiting on storage or synchronization.", "Background programs competing for the processor."};
     r.limitations = {"CPU-side includes software and scheduling costs; it does not by itself mean a faster processor would help.", "Declare any frame cap in the test conditions, or this can be a cap."};
     r.retest = "Record the same scene with only the render resolution lowered; little change supports a CPU-side limit.";
@@ -187,7 +189,8 @@ RuleOutcome d02(const RuleInputs& in) {
 RuleOutcome d03(const RuleInputs& in) {
     auto r = start("D03", "One thread near a full core");
     const auto& c = in.config;
-    if (!in.session.detailedThreads) return notEvaluable(std::move(r), "Per-thread scheduling needs a detailed run with the kernel trace (elevated).");
+    if (!in.session.detailedThreads && !in.session.threadsSampled)
+        return notEvaluable(std::move(r), "Per-thread processor use was not recorded (it needs thread sampling, or a detailed run).");
     const auto m = match(in,
         [](const WindowFeatures& w) { return w.busiestThreadCores.has_value(); },
         [&](const WindowFeatures& w) { return w.slow && *w.busiestThreadCores >= c.hotThreadCoresD03; });
@@ -196,10 +199,13 @@ RuleOutcome d03(const RuleInputs& in) {
     m.fill(r);
     r.classification = "hot_thread";
     r.severity = Severity::Notice;
-    r.confidence = Confidence::Possible;
-    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.busiestThreadCores; }, "busiest_thread_cpu", "cores", "etw", "thread");
+    // One-second samples cannot show what a thread did within a frame, so they never reach more than "Possible".
+    r.confidence = in.session.detailedThreads ? Confidence::Likely : Confidence::Possible;
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.busiestThreadCores; }, "busiest_thread_cpu", "cores",
+              in.session.detailedThreads ? "etw" : "win32", "thread");
     r.alternatives = {"Worker synchronization.", "Background load on the same logical processor."};
-    r.limitations = {"Which thread this is inside the game is unknown."};
+    r.limitations = {"What that thread does inside the game is not known."};
+    if (!in.session.detailedThreads) r.limitations.push_back("Thread figures are averages over whole seconds.");
     r.retest = "Repeat the same scene with background programs you chose to close.";
     r.mitigation = "Lowering CPU-heavy settings can reduce the work of that thread.";
     r.plain = "In slow periods one of the game's threads used nearly a whole processor core.";
@@ -364,9 +370,39 @@ RuleOutcome d07(const RuleInputs& in) {
     return r;
 }
 
-RuleOutcome d08(const RuleInputs&) {
-    return notEvaluable(start("D08", "Shader or pipeline compilation stall"),
-                        "No supported source of pipeline-creation events exists, so this cannot be checked.");
+RuleOutcome d08(const RuleInputs& in) {
+    auto r = start("D08", "Shader or pipeline compilation stall");
+    const auto& c = in.config;
+    const auto& s = in.session;
+    if (!s.shaderCacheBytesGrown && !s.gameCacheWriteBytes)
+        return notEvaluable(std::move(r), "The graphics driver's shader caches were not measured in this recording.");
+    const double grown = s.shaderCacheBytesGrown.value_or(0.0);
+    const double written = s.gameCacheWriteBytes.value_or(0.0);
+    if (grown < c.shaderCacheGrowthBytes && written < c.shaderCacheGrowthBytes)
+        return notTriggered(std::move(r), "The driver's shader caches did not grow by " + fmt(c.shaderCacheGrowthBytes / 1048576.0, 0) +
+                                              " MiB or more during the recording.");
+    if (static_cast<std::int64_t>(in.hitches.size()) < c.minRepeatedHitches)
+        return notTriggered(std::move(r), "The shader caches grew, but no repeated hitches were found.");
+    r.state = RuleState::Triggered;
+    r.classification = "shader_compilation_possible";
+    r.severity = Severity::Info;
+    r.confidence = Confidence::Possible;
+    r.startNs = in.hitches.front().startNs;
+    r.endNs = in.hitches.back().endNs;
+    if (s.shaderCacheBytesGrown)
+        r.evidence.push_back(RuleEvidence{"shader_cache_growth", "end minus start", grown, "bytes", "win32", "system", *r.startNs, *r.endNs, true});
+    if (s.gameCacheWriteBytes)
+        r.evidence.push_back(RuleEvidence{"game_shader_cache_writes", "sum", written, "bytes", "etw", "process", *r.startNs, *r.endNs, true});
+    r.evidence.push_back(RuleEvidence{"hitch_count", "count", static_cast<double>(in.hitches.size()), "count", "presentmon", "process",
+                                      *r.startNs, *r.endNs, true});
+    r.alternatives = {"Another program using the graphics card wrote to the same caches.", "Loading new assets.", "Game logic."};
+    r.limitations = {"Cache growth is not tied to a time, so it cannot be matched to single hitches.",
+                     "A game can compile shaders without the driver cache growing."};
+    r.retest = "Play the same route again straight away; compilation stalls should not repeat.";
+    r.mitigation = "If the stalls only happen the first time, no hardware change is indicated.";
+    r.plain = "The graphics driver stored new compiled shaders while there were repeated hitches, so some may come from compiling them.";
+    r.technical = "Driver shader cache growth above the threshold together with repeated hitches.";
+    return r;
 }
 
 RuleOutcome d09(const RuleInputs& in) {
@@ -465,11 +501,28 @@ RuleOutcome d11(const RuleInputs& in) {
     if (!configured) addMedian(r, m.hits, [](const WindowFeatures& w) { return w.pacingRateFps; }, "matching_frame_rate", "fps", "presentmon", "process");
     r.alternatives = {"A steady scene that happens to run at this rate."};
     r.limitations = {"Capped periods are excluded from the GPU and CPU limit checks."};
+    // Pacing that matches the screen (or a whole fraction of it) points at the screen or VSync, not a cap in the game.
+    bool atScreenRate = false;
+    if (!configured && in.session.displayRefreshHz) {
+        std::vector<double> rates;
+        for (const auto* w : m.hits)
+            if (w->pacingRateFps) rates.push_back(*w->pacingRateFps);
+        const double rate = medianOf(std::move(rates));
+        for (int divisor = 1; divisor <= 4 && rate > 0; ++divisor)
+            if (std::fabs(rate - *in.session.displayRefreshHz / divisor) <= c.capTolerance * rate) atScreenRate = true;
+        if (atScreenRate) r.evidence.push_back(RuleEvidence{"display_refresh", "during the recording", *in.session.displayRefreshHz, "hz",
+                                                            "win32", "system", *r.startNs, *r.endNs, true});
+    }
     if (!configured) r.limitations.push_back("No cap was declared; this is inferred from even frame pacing only.");
     r.retest = "Turn off the frame limiter and VSync, or enter the cap in the test conditions, and record again.";
     r.mitigation = "If you want a higher frame rate, raise or remove the cap; otherwise it is working as intended.";
     r.plain = configured ? "The game ran at the frame cap you declared, with graphics headroom to spare."
-                         : "Frame times were very even at a common frame rate while the graphics card had headroom, which suggests a frame limiter.";
+                         : "Frame times were very even at one frame rate while the graphics card had headroom, which suggests a frame limiter.";
+    if (atScreenRate) {
+        r.classification = "display_limit";
+        r.plain = "Frames were paced at the screen's refresh rate or a fraction of it, which points at VSync or the screen rather "
+                  "than a cap inside the game.";
+    }
     r.technical = "Clustering within +/-" + fmt(100 * c.capTolerance, 0) + "% in " + std::to_string(m.hits.size()) + " windows.";
     return r;
 }
@@ -503,10 +556,136 @@ RuleOutcome d12(const RuleInputs& in) {
     return r;
 }
 
+RuleOutcome d13(const RuleInputs& in) {
+    auto r = start("D13", "The screen shows fewer frames than the game draws");
+    const auto& c = in.config;
+    const auto& s = in.session;
+    if (!s.hasFrames || !anyEvaluable(in)) return notEvaluable(std::move(r), kNoWindows);
+    // Generated frames are counted among the drawn ones, which would make the comparison meaningless.
+    if (s.frameGenerationOn || s.generatedFramesPresent)
+        return notEvaluable(std::move(r), "Frame generation was on, so frames drawn and frames shown are not comparable.");
+    const auto m = match(in, [](const WindowFeatures& w) { return w.drawnFps && w.shownFps; },
+                         [&](const WindowFeatures& w) {
+                             return *w.shownFps < c.shownRatioLow * *w.drawnFps && w.shownClusterShare &&
+                                    *w.shownClusterShare >= c.capClusterShare;
+                         });
+    if (m.evaluable.empty()) return notEvaluable(std::move(r), "No window had frames reaching the screen.");
+    if (!m.enough(c)) return notTriggered(std::move(r), "Most frames drawn reached the screen.");
+    m.fill(r);
+    r.classification = "frames_not_shown";
+    r.severity = Severity::Warning;
+    r.confidence = Confidence::Observed;
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.drawnFps; }, "frames_drawn_per_second", "fps", "presentmon", "process");
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.shownFps; }, "frames_shown_per_second", "fps", "presentmon", "process");
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.shownClusterFps; }, "shown_rate_cluster", "fps", "presentmon", "process");
+    if (s.displayRefreshHz)
+        r.evidence.push_back(RuleEvidence{"display_refresh", "during the recording", *s.displayRefreshHz, "hz", "win32", "system",
+                                          *r.startNs, *r.endNs, true});
+    r.alternatives = {"A capture or overlay program changing how frames are shown.", "A screen running below its maximum rate.",
+                      "Frame generation that was not declared."};
+    r.limitations = {"How the frames are presented is estimated from Windows' presentation records."};
+    if (!s.windowModeText.empty()) r.limitations.push_back("The game appears to have run " + s.windowModeText + ".");
+    if (s.vsyncOn) r.limitations.push_back(std::string("VSync appears to have been ") + (*s.vsyncOn ? "on." : "off."));
+    r.retest = "Check the refresh rate and VSync settings in the game, change only one, and record again.";
+    r.mitigation = "Check the refresh rate set in the game, VSync and the window mode.";
+    r.plain = "The game drew more frames than the screen showed, so the extra frames are not seen in full. A refresh rate set in "
+              "the game, VSync or the window mode usually causes this.";
+    r.technical = "Frames shown below " + fmt(c.shownRatioLow, 2) + " of frames drawn, clustered at one rate, in " +
+                  std::to_string(m.hits.size()) + " of " + std::to_string(m.evaluable.size()) + " windows.";
+    return r;
+}
+
+RuleOutcome d14(const RuleInputs& in) {
+    auto r = start("D14", "Frame rate fell during the recording");
+    const auto& c = in.config;
+    std::vector<const WindowFeatures*> w;
+    for (const auto& x : in.windows)
+        if (x.evaluable && x.medianMs > 0) w.push_back(&x);
+    constexpr std::size_t kPhases = 4;
+    if (in.session.activeSeconds < c.minDeclineSeconds || w.size() < 2 * kPhases)
+        return notEvaluable(std::move(r), "Needs at least " + fmt(c.minDeclineSeconds, 0) + " s of recording in " +
+                                              std::to_string(2 * kPhases) + " or more windows.");
+    const auto first = [&](std::size_t p) { return p * w.size() / kPhases; };
+    const auto medianIn = [&](std::size_t p, const std::function<std::optional<double>(const WindowFeatures&)>& get) {
+        std::vector<double> v;
+        for (std::size_t i = first(p); i < first(p + 1); ++i)
+            if (const auto x = get(*w[i])) v.push_back(*x);
+        return v.empty() ? std::optional<double>() : std::optional<double>(medianOf(std::move(v)));
+    };
+    std::array<double, kPhases> ms{};
+    for (std::size_t p = 0; p < kPhases; ++p) ms[p] = *medianIn(p, [](const WindowFeatures& x) { return std::optional<double>(x.medianMs); });
+    const double rise = ms.back() / ms.front() - 1.0;
+    // Once it has risen, a later phase that returns to half the rise or less counts as a recovery.
+    bool recovered = false, risen = false;
+    for (std::size_t p = 1; p < kPhases; ++p) {
+        if (ms[p] >= ms[0] * (1.0 + c.declineRatio)) risen = true;
+        else if (risen && ms[p] <= ms[0] * (1.0 + c.declineRatio / 2)) recovered = true;
+    }
+    if (rise <= c.declineRatio || recovered)
+        return notTriggered(std::move(r), "Average frame time did not rise by more than " + fmt(100 * c.declineRatio, 0) +
+                                              " % between the first and last quarter without recovering.");
+    r.state = RuleState::Triggered;
+    r.classification = "frame_rate_fell";
+    r.severity = Severity::Notice;
+    r.confidence = Confidence::Observed;
+    r.coverage = 1.0;
+    r.startNs = w.front()->startNs;
+    r.endNs = w.back()->endNs;
+    for (std::size_t p = 0; p < kPhases; ++p) {
+        const std::int64_t a = w[first(p)]->startNs, b = w[first(p + 1) - 1]->endNs;
+        const std::string n = std::to_string(p + 1);
+        r.evidence.push_back(RuleEvidence{"frame_rate_phase_" + n, "median", 1000.0 / ms[p], "fps", "presentmon", "process", a, b, true});
+        if (const auto v = medianIn(p, [](const WindowFeatures& x) { return x.busiestThreadCores; }))
+            r.evidence.push_back(RuleEvidence{"busiest_thread_phase_" + n, "median", *v, "cores", "win32", "thread", a, b, true});
+        if (const auto v = medianIn(p, [](const WindowFeatures& x) { return x.privateBytes; }))
+            r.evidence.push_back(RuleEvidence{"private_bytes_phase_" + n, "median", *v, "bytes", "win32", "process", a, b, true});
+        if (const auto v = medianIn(p, [](const WindowFeatures& x) { return x.graphicsClockMhz; }))
+            r.evidence.push_back(RuleEvidence{"graphics_clock_phase_" + n, "median", *v, "mhz", "nvml", "device", a, b, true});
+    }
+    r.alternatives = {"More happening on screen as play goes on.", "Memory growing.", "Heat."};
+    r.limitations = {"The phases are not the same content, so a change in the game can look like a decline."};
+    r.retest = "Repeat the same replay or route and compare the phases again.";
+    r.mitigation = "If the same content slows down only after a while, restarting the game shows whether it is the game.";
+    r.plain = "The frame rate fell as the recording went on and did not recover.";
+    r.technical = "Median frame time rose " + fmt(100 * rise, 0) + " % from the first to the last of four phases.";
+    return r;
+}
+
+RuleOutcome d15(const RuleInputs& in) {
+    auto r = start("D15", "Other programs' code runs inside the game");
+    if (!in.session.modulesSeen)
+        return notEvaluable(std::move(r), "Which libraries the game loaded needs a detailed run (Ludoris started as administrator).");
+    if (in.session.overlayModules.empty())
+        return notTriggered(std::move(r), "No known overlay or capture library was loaded into the game.");
+    r.state = RuleState::Triggered;
+    r.classification = "foreign_code";
+    r.severity = Severity::Info;
+    r.confidence = Confidence::Observed;
+    r.coverage = 1.0;
+    r.startNs = in.windows.empty() ? 0 : in.windows.front().startNs;
+    r.endNs = in.windows.empty() ? 0 : in.windows.back().endNs;
+    std::string names;
+    for (const auto& name : in.session.overlayModules) {
+        names += (names.empty() ? "" : ", ") + name;
+        r.evidence.push_back(RuleEvidence{"library_loaded:" + name, "seen", 1, "count", "etw", "process", *r.startNs, *r.endNs, true});
+    }
+    if (in.session.overlayCpuShare)
+        r.evidence.push_back(RuleEvidence{"other_code_cpu_share", "share of processor samples", *in.session.overlayCpuShare, "ratio",
+                                          "etw", "process", *r.startNs, *r.endNs, true});
+    r.alternatives = {"The overlay is part of the game's own launcher."};
+    r.limitations = {"Being loaded does not show that it changed the frame rate."};
+    r.retest = "Close one overlay or capture program you choose and record the same scene again.";
+    r.mitigation = "If the retest is better, leave that program closed while playing.";
+    r.plain = "Code from other programs was running inside the game: " + names + ".";
+    r.technical = "Overlay or capture libraries among the game's loaded images.";
+    return r;
+}
+
 }  // namespace
 
 std::vector<RuleOutcome> evaluateRules(const RuleInputs& in) {
-    return {d01(in), d02(in), d03(in), d04(in), d05(in), d06(in), d07(in), d08(in), d09(in), d10(in), d11(in), d12(in)};
+    return {d01(in), d02(in), d03(in), d04(in), d05(in), d06(in), d07(in), d08(in),
+            d09(in), d10(in), d11(in), d12(in), d13(in), d14(in), d15(in)};
 }
 
 std::string sessionClass(const std::vector<WindowFeatures>& windows, const RulesConfig& c) {

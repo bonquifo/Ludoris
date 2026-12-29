@@ -1,5 +1,5 @@
 #pragma once
-// B4.6: the D01-D12 rules (DIAGNOSTICS.md). Each rule is a pure function of per-window features, the session context and
+// B4.6 and GAME_INSIGHT_PLAN: the D01-D15 rules (DIAGNOSTICS.md). Each rule is a pure function of per-window features, the session context and
 // the configuration. A rule is `not_evaluable` when data it needs is missing (never treated as zero), `not_triggered`
 // when the data was there and the conditions did not hold, and `triggered` with evidence otherwise. No rule ever states
 // that there is no bottleneck.
@@ -42,6 +42,11 @@ struct WindowFeatures {
     std::optional<double> throttleShare;         // share of samples with a thermal/power/hardware slowdown reason
     std::optional<double> graphicsClockMhz;
     std::optional<double> diskLatencyMs;         // system disk average read latency (baseline)
+    std::optional<double> drawnFps;              // frames drawn per second in the window
+    std::optional<double> shownFps;              // frames that reached the screen per second
+    std::optional<double> shownClusterFps;       // the rate the shown intervals cluster around
+    std::optional<double> shownClusterShare;
+    std::optional<double> pagedBytes;            // GPU memory moved in or out (detailed trace, probe-gated)
     bool slow = false;
 };
 
@@ -69,6 +74,25 @@ struct SessionContext {
     std::optional<double> lossShare;             // lost / received frames
     double activeSeconds = 0.0;
     std::optional<double> gpuBusyRatioMedian;    // across the whole session
+    bool threadsSampled = false;                 // busiest-thread figures come from the 1 Hz sampler, not the kernel trace
+    // Frames shown (D13). Absent when the recording has no such data.
+    std::optional<double> displayRefreshHz;      // the screen during the recording
+    std::string windowModeText;                  // estimate from presentation; empty when unknown
+    std::optional<bool> vsyncOn;                 // estimate from the sync interval
+    bool frameGenerationOn = false;              // the player says frame generation was on
+    bool generatedFramesPresent = false;         // the frame stream marks generated frames
+    // Driver shader cache growth during the recording (D08); absent when the caches were not measured.
+    std::optional<double> shaderCacheBytesGrown;
+    std::optional<std::int64_t> shaderCacheFilesAdded;
+    std::optional<double> gameCacheWriteBytes;   // detailed: the game's own writes into a driver shader cache
+    // Detailed trace only.
+    std::vector<std::string> overlayModules;     // overlay and capture libraries loaded into the game (D15)
+    std::optional<double> overlayCpuShare;       // their share of the game's processor samples
+    bool modulesSeen = false;                    // library loads were recorded at all
+    std::optional<double> pagedBytesTotal;       // GPU paging over the session
+    std::optional<double> allocationsPerSecond;  // memory reserve/commit/release requests
+    std::optional<std::string> topWakePair;      // "main -> worker 1" with its share
+    std::optional<double> gameDataReadShare;     // share of file read bytes that came from the game's folder
 };
 
 enum class RuleState { NotEvaluable, NotTriggered, Triggered };
@@ -121,7 +145,7 @@ struct RuleInputs {
 // Whether a window's intervals cluster at a cap; capped windows are excluded from D01 and D02.
 bool windowIsCapped(const WindowFeatures& w, const RulesConfig& config);
 
-// Runs D01..D12 in order.
+// Runs D01..D15 in order.
 std::vector<RuleOutcome> evaluateRules(const RuleInputs& in);
 
 // gpu_limited | cpu_side | capped | mixed | inconclusive | unavailable (at least `sessionAgreement` of the evaluable

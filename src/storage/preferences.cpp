@@ -114,7 +114,8 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(intPref("capture.sample_interval_ms", "capture", 1000, 250, 5000, "Hardware sensor sampling interval (ms)"));
         v.push_back(intPref("capture.record_limit_s", "capture", 1800, 60, 7200, "Maximum recording length (seconds)"));
         v.push_back(intPref("capture.arm_timeout_s", "capture", 600, 60, 3600, "How long an armed capture waits for the game (seconds)"));
-        v.push_back(intPref("capture.spool_max_bytes", "capture", 256 * kMiB, 32 * kMiB, 4096 * kMiB, "Capture spool size limit (bytes)"));
+        v.push_back(intPref("capture.spool_max_bytes", "capture", 768 * kMiB, 32 * kMiB, 4096 * kMiB, "Capture spool size limit (bytes)"));
+        v.push_back(boolPref("capture.sample_threads", "capture", true, "Record the game's thread names and processor use"));
         v.push_back(intPref("capture.detailed_limit_s", "capture", 120, 30, 600, "Maximum detailed-trace length (seconds)"));
         v.push_back(boolPref("capture.retain_raw", "capture", false, "Keep raw trace/CSV files after analysis"));
         v.push_back(boolPref("privacy.save_summaries", "privacy", true, "Keep session summaries after raw data is purged"));
@@ -128,6 +129,8 @@ const std::vector<PrefDef>& preferenceDefinitions() {
                              "While watching, ask about a full-screen program that is not in the library"));
         v.push_back(stringPref("background.ignored_programs", "background", 16000, "Programs you said are not games (JSON list)"));
         v.push_back(boolPref("overlay.enabled", "overlay", false, "Show a small frame rate readout over the game while recording"));
+        v.push_back(enumPref("overlay.rate", "overlay", "drawn", {"drawn", "shown", "both"},
+                             "Which frame rate the readout shows: drawn by the game, shown on screen, or both"));
         v.push_back(enumPref("overlay.corner", "overlay", "top_left", {"top_left", "top_right", "bottom_left", "bottom_right"},
                              "Corner of the game window the readout sits in"));
         v.push_back(nullableStringPref("hardware.selected_adapter", "hardware", 128, "Preferred graphics adapter key (none = automatic)"));

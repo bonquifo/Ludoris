@@ -1,5 +1,5 @@
 #pragma once
-// ludoris.rules_config/1.0: every threshold of the D01-D12 rules (MASTER_PLAN B4.6, DIAGNOSTICS.md). The values are
+// ludoris.rules_config/1.0: every threshold of the D01-D15 rules (MASTER_PLAN B4.6, DIAGNOSTICS.md). The values are
 // initial engineering heuristics, not universal thresholds. The configuration is stored with each analysis and its hash
 // with each finding.
 #include <nlohmann/json.hpp>
@@ -10,7 +10,7 @@
 namespace ludoris::analysis {
 
 inline constexpr const char* kRulesSchema = "ludoris.rules_config/1.0";
-inline constexpr const char* kRulesVersion = "rules/1.0.0";
+inline constexpr const char* kRulesVersion = "rules/1.1.0";
 
 struct RulesConfig {
     // windows
@@ -59,6 +59,13 @@ struct RulesConfig {
     double otherGpuPercent = 20.0;
     double otherCpuPercent = 50.0;
     double lossShare = 0.01;
+    // D13
+    double shownRatioLow = 0.75;             // frames shown below this share of frames drawn
+    // D14
+    double declineRatio = 0.15;              // average frame time rise from the first to the last phase
+    double minDeclineSeconds = 60.0;
+    // D08
+    double shaderCacheGrowthBytes = 1.0 * 1024 * 1024;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RulesConfig, windowSeconds, minWindowFrames, minWindowCoverage,
@@ -67,7 +74,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RulesConfig, windowSeconds, minW
     vramHeadroomRatio, diskLatencySlowMs, hitchIoBytes, minRepeatedHitches, gpuCollapseRatio, gpuNormalRatio,
     minSessionSecondsRetention, retentionMinBytes, retentionMinGrowthRatio, retentionPlateauRatio, clockDropRatio,
     throttleSlowdown, capTolerance, capClusterShare, pacingClusterShare, capGpuHeadroomRatio, pacingGpuHeadroomRatio,
-    otherGpuPercent, otherCpuPercent, lossShare)
+    otherGpuPercent, otherCpuPercent, lossShare, shownRatioLow, declineRatio, minDeclineSeconds, shaderCacheGrowthBytes)
 
 // The stored form: {"schema": ..., "version": ..., "thresholds": {...}}.
 nlohmann::json rulesConfigDocument(const RulesConfig& config);

@@ -19,6 +19,8 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace ludoris::capture {
 
@@ -54,6 +56,8 @@ struct CaptureDeps {
     // (selected adapter key, saved game executable path when known)
     std::function<Result<HardwareSnapshot>(const std::string&, const std::optional<std::string>&)> takeSnapshot;
     std::function<std::optional<std::int64_t>(const std::filesystem::path&)> freeBytes;   // default: GetDiskFreeSpaceEx
+    // Read-only settings snapshots for the game's program file, taken when recording starts. Optional.
+    std::function<std::vector<std::pair<std::string, nlohmann::json>>(const std::filesystem::path&)> settingsSnapshot;
     std::int64_t headroomBytes = 512LL * 1024 * 1024;
     int scanIntervalMs = 500;
     int statusIntervalMs = 250;      // status snapshots are emitted at most 4 Hz
@@ -147,6 +151,7 @@ private:
     std::optional<Error> failureError_;
     std::mutex failureMutex_;
     CaptureRequest request_;
+    std::filesystem::path executable_;
     std::optional<GpuInfo> adapter_;
     std::optional<SnapshotId> snapshotId_;
     std::optional<ProcessIdentity> boundIdentity_;

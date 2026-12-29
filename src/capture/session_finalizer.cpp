@@ -90,6 +90,27 @@ bool isPending(CaptureState s) {
            s == CaptureState::Finalizing;
 }
 
+// Conditions the player left unknown, from what was read while recording. Stored values are never changed, and a
+// document that cannot be read stays as it is.
+void fillConditions(nlohmann::json& stored, const std::optional<nlohmann::json>& detected, std::optional<double> refreshHz) {
+    if (!detected && !refreshHz) return;
+    try {
+        TestConditions conditions;
+        if (!stored.empty()) from_json(stored, conditions);
+        TestConditions from;
+        if (detected) from_json(*detected, from);
+        if (refreshHz && *refreshHz > 0) {
+            TestConditions measured;
+            measured.displayRefreshHz = Sourced<double>{*refreshHz, ValueSource::Detected, "measured"};
+            fillUnknown(conditions, measured);
+        }
+        fillUnknown(conditions, from);
+        to_json(stored, conditions);
+    } catch (const std::exception&) {
+        // A damaged document is left for the reader to report.
+    }
+}
+
 Status removeStaging(const DataRoot& root, const std::filesystem::path& dir) {
     auto owned = root.resolve(dir);
     if (!owned) return owned.error();
@@ -152,6 +173,10 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
         std::map<std::uint32_t, std::int64_t> streamSid;
         std::map<std::uint32_t, std::int64_t> frameSeq;
         std::map<std::uint32_t, std::int64_t> channelSeq;
+        std::map<std::uint32_t, PresentRunRow> presentRun;   // the run being built for each spool stream
+        std::map<std::string, std::int64_t> factSeq;
+        std::optional<nlohmann::json> detectedSettings;      // what the settings said when the recording began
+        std::optional<double> measuredRefreshHz;             // of the screen under the game's window, last seen
 
         auto frames = spool::scan(dir / kFramesSpoolName, spool::FileKind::Frames, [&](std::uint8_t t, std::string_view b) {
             if (failure) return;
@@ -184,11 +209,26 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
                 f.cpuWaitMs = d.value().cpuWaitMs;
                 f.gpuBusyMs = d.value().gpuBusyMs;
                 f.gpuWaitMs = d.value().gpuWaitMs;
+                f.inPresentApiMs = d.value().inPresentApiMs;
+                f.untilDisplayedMs = d.value().untilDisplayedMs;
+                f.gpuLatencyMs = d.value().gpuLatencyMs;
+                f.gpuTimeMs = d.value().gpuTimeMs;
+                f.animationErrorMs = d.value().animationErrorMs;
                 fail(capture_rows::insertFrame(db, sid.value(), it->second, f));
                 ++report.frames;
+                if (d.value().presentation) {
+                    auto run = presentRun.find(d.value().stream);
+                    if (run != presentRun.end() && run->second.info == *d.value().presentation) {
+                        run->second.lastSeq = f.seq;
+                    } else {
+                        if (run != presentRun.end()) fail(capture_rows::insertPresentRun(db, it->second, run->second));
+                        presentRun[d.value().stream] = PresentRunRow{f.seq, f.seq, *d.value().presentation};
+                    }
+                }
             }
         });
         if (!frames) return frames.error();
+        for (const auto& [stream, run] : presentRun) fail(capture_rows::insertPresentRun(db, streamSid[stream], run));
         if (failure) return *failure;
 
         std::map<std::uint32_t, bool> channelKnown;
@@ -230,6 +270,15 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
             if (failure) return;
             auto d = spool::decodeEvent(b);
             if (!d) return fail(d.error());
+            if (d.value().kind.rfind(kFactPrefix, 0) == 0) {
+                const std::string kind = d.value().kind.substr(std::char_traits<char>::length(kFactPrefix));
+                if (kind.empty() || kind.size() > 48) return;
+                if (kind == "conditions_detected") detectedSettings = d.value().detail;
+                if (kind == "display" && d.value().detail.contains("refresh_hz") && d.value().detail["refresh_hz"].is_number())
+                    measuredRefreshHz = d.value().detail["refresh_hz"].get<double>();
+                fail(facts::insert(db, spec.session, FactRow{kind, factSeq[kind]++, d.value().detail}));
+                return;
+            }
             EventRow e;
             e.id = newUuid().toString();
             e.kind = d.value().kind;
@@ -243,6 +292,8 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
 
         if (raw) fail(artifacts::insert(db, *raw));
         if (failure) return *failure;
+
+        fillConditions(s.conditions, detectedSettings, measuredRefreshHz);
 
         // The session row.
         s.state = spec.finalState;

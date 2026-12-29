@@ -2,6 +2,7 @@
 
 #include "../platform/text.h"
 #include "etw/detailed_trace_provider.h"
+#include "observers/environment_observer.h"
 #include "presentmon/presentmon_provider.h"
 #include "sensors/sensor_sampler.h"
 
@@ -35,14 +36,25 @@ CaptureDeps makeSystemCaptureDeps(storage::Store& store, std::shared_ptr<invento
         o.store = &store;
         return std::unique_ptr<ICaptureProvider>(new presentmon::PresentMonProvider(std::move(o)));
     };
-    d.makeAuxProviders = [hardware, detailed = options.detailedTraceProviders](const CaptureRequest& req) {
+    d.settingsSnapshot = options.settingsSnapshot;
+    d.makeAuxProviders = [hardware, detailed = options.detailedTraceProviders, snapshot = options.settingsSnapshot](const CaptureRequest& req) {
         std::vector<std::unique_ptr<ICaptureProvider>> out;
         if (detailed && req.scopes.detailedTrace) {
             etw::DetailedTraceOptions o;
             o.disclosureAccepted = req.scopes.acceptedSystemTraceDisclosure;
             out.push_back(std::make_unique<etw::DetailedTraceProvider>(o));
         }
-        if (req.scopes.hardwareCounters) out.push_back(std::make_unique<SensorSampler>(makeSystemSensorSources(*hardware)));
+        if (req.scopes.hardwareCounters) {
+            SensorSamplerOptions sampler;
+            sampler.sampleThreads = req.scopes.threadSampling;
+            sampler.threadSkipReason = req.threadSkipReason;
+            out.push_back(std::make_unique<SensorSampler>(makeSystemSensorSources(*hardware), sampler));
+        }
+        EnvironmentOptions environment;
+        environment.display = makeSystemDisplaySource();
+        environment.shaderCache = makeSystemShaderCacheSource();
+        environment.snapshot = snapshot;
+        out.push_back(std::make_unique<EnvironmentObserver>(std::move(environment)));
         return out;
     };
     d.probeCapabilities = [hardware] {

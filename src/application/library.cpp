@@ -4,6 +4,7 @@
 #include "../platform/text.h"
 #include "format.h"
 
+#include <cmath>
 #include <windows.h>
 
 #include <filesystem>
@@ -102,6 +103,7 @@ Result<GameCard> makeCard(storage::Connection& db, const storage::DataRoot& root
         card.executable = toUtf8(std::filesystem::path(fromUtf8(*item.profile.selectedPath)).filename().native());
     card.avgFps = item.avgFps;
     card.onePercentLowFps = item.onePctLowFps;
+    if (item.avgFps && item.shownFps && std::abs(*item.shownFps - *item.avgFps) > 0.10 * *item.avgFps) card.shownFps = item.shownFps;
     card.reportCount = item.reportCount;
 
     if (item.reportCount > 0) {

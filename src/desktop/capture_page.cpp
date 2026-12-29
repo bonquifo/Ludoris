@@ -2,7 +2,7 @@
 
 #include "application/estimate.h"
 #include "application/format.h"
-#include "capture/default_deps.h"
+#include "application/settings_capture.h"
 #include "conditions_dialog.h"
 #include "platform/text.h"
 #include "storage/profile_service.h"
@@ -132,7 +132,7 @@ void CapturePage::check() {
         [c, choices = setup_->choices]() -> Loaded<capture::PreflightReport> {
             const auto request = application::captureRequest(c->store(), *c->hardware(), choices);
             if (!request) return {std::nullopt, qs(request.error().userMessage + " " + request.error().remediation)};
-            capture::CaptureService service(capture::makeSystemCaptureDeps(c->store(), c->hardware()));
+            capture::CaptureService service(application::captureDeps(c->store(), c->hardware()));
             return {service.preflight(request.value()), {}};
         },
         [this, choices = setup_->choices](Loaded<capture::PreflightReport> checked) {

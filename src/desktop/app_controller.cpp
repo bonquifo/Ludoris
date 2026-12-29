@@ -30,6 +30,18 @@ void AppController::setPreference(const std::string& key, const std::string& val
     (void)preferences.set(key, nlohmann::json(value));
 }
 
+int AppController::number(const std::string& key, int fallback) {
+    storage::PreferenceService preferences(*store_);
+    const auto entry = preferences.get(key);
+    if (!entry || !entry.value().value.is_number_integer()) return fallback;
+    return entry.value().value.get<int>();
+}
+
+void AppController::setNumber(const std::string& key, int value) {
+    storage::PreferenceService preferences(*store_);
+    (void)preferences.set(key, nlohmann::json(value));
+}
+
 bool AppController::flag(const std::string& key) { return application::flag(*store_, key); }
 
 void AppController::setFlag(const std::string& key, bool on) {

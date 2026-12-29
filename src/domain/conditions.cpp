@@ -72,6 +72,25 @@ void checkSourcing(const char* name, const Sourced<T>& s, std::vector<std::strin
 bool finitePositive(double v) { return std::isfinite(v) && v > 0.0; }
 }  // namespace
 
+void fillUnknown(TestConditions& into, const TestConditions& detected) {
+    const auto fill = [](auto& field, const auto& from) {
+        if (field.source == ValueSource::Unknown && from.source != ValueSource::Unknown) field = from;
+    };
+    fill(into.width, detected.width);
+    fill(into.height, detected.height);
+    fill(into.qualityPreset, detected.qualityPreset);
+    fill(into.renderScale, detected.renderScale);
+    fill(into.upscaler, detected.upscaler);
+    fill(into.frameGeneration, detected.frameGeneration);
+    fill(into.rayTracing, detected.rayTracing);
+    fill(into.vsync, detected.vsync);
+    fill(into.displayRefreshHz, detected.displayRefreshHz);
+    if (into.capMode == CapMode::Unknown) {
+        into.capMode = detected.capMode;
+        into.fpsCap = detected.fpsCap;
+    }
+}
+
 std::vector<std::string> conditionsIssues(const TestConditions& c) {
     std::vector<std::string> issues;
     if (c.routeId.size() > 256) issues.push_back("route_id: longer than 256 characters");

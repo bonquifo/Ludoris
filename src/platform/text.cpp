@@ -32,4 +32,28 @@ bool fitsAnsiCodePage(std::wstring_view wide) {
     return size > 0 && !lost;
 }
 
+std::string sanitizeName(std::wstring_view wide, std::size_t maxChars) {
+    std::wstring out;
+    std::size_t chars = 0;
+    for (std::size_t i = 0; i < wide.size() && chars < maxChars; ++i) {
+        const wchar_t c = wide[i];
+        const bool control = c < 0x20 || (c >= 0x7F && c <= 0x9F);
+        const bool format = c == 0x061C || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) ||
+                            (c >= 0x2060 && c <= 0x2069) || c == 0xFEFF;
+        if (control || format) continue;
+        if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 < wide.size() && wide[i + 1] >= 0xDC00 && wide[i + 1] <= 0xDFFF) {
+                out += c;
+                out += wide[++i];
+                ++chars;
+            }
+            continue;   // a lone half of a surrogate pair is dropped
+        }
+        if (c >= 0xDC00 && c <= 0xDFFF) continue;
+        out += c;
+        ++chars;
+    }
+    return toUtf8(out);
+}
+
 }  // namespace ludoris

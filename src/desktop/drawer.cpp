@@ -160,6 +160,7 @@ void Drawer::fill() {
     addRow(tr("Settings"), game_.latest && !game_.latest->settings.empty() ? text(game_.latest->settings) : dash);
     addRow(tr("Avg FPS / 1% low"),
            text(application::number(game_.avgFps)) + " / " + text(application::number(game_.onePercentLowFps)));
+    if (game_.shownFps) addRow(tr("Shown on screen"), text(application::number(game_.shownFps)) + tr(" FPS"));
     report_->setVisible(game_.latest.has_value());
     locate_->setVisible(game_.status == application::CardStatus::Missing);
     cover_->update();

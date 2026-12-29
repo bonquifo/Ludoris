@@ -21,6 +21,7 @@ struct ProviderContext {
     const SessionClock* clock = nullptr;
     ICaptureSink* sink = nullptr;
     std::string adapterKey;                         // the selected NVIDIA adapter
+    std::filesystem::path gameExecutable;           // the game's saved program file; empty when unknown
     std::filesystem::path stagingDir;               // where an optional raw file may be written
     bool retainRaw = false;
     int sampleIntervalMs = 1000;

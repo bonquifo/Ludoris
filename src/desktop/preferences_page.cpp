@@ -7,6 +7,7 @@
 #include "widgets.h"
 
 #include <QComboBox>
+#include <QSpinBox>
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -101,9 +102,24 @@ void PreferencesPage::open() {
     connect(corner, &QComboBox::currentIndexChanged, this, [this, corner] {
         controller_.setPreference("overlay.corner", corner->currentData().toString().toStdString());
     });
+    auto* rateShown = new QComboBox;
+    rateShown->setAccessibleName(tr("Readout frame rate"));
+    rateShown->addItem(tr("Frames drawn"), "drawn");
+    rateShown->addItem(tr("Frames shown on screen"), "shown");
+    rateShown->addItem(tr("Both"), "both");
+    rateShown->setCurrentIndex(std::max(0, rateShown->findData(qs(controller_.preference("overlay.rate", "drawn")))));
+    connect(rateShown, &QComboBox::currentIndexChanged, this, [this, rateShown] {
+        controller_.setPreference("overlay.rate", rateShown->currentData().toString().toStdString());
+    });
+    auto* readout = new QWidget;
+    readout->setObjectName("bare");
+    auto* readoutChoices = new QHBoxLayout(readout);
+    readoutChoices->setContentsMargins(0, 0, 0, 0);
+    readoutChoices->addWidget(corner);
+    readoutChoices->addWidget(rateShown);
     bind(row(left, tr("In-game readout"),
              tr("Frame rate and recording time in a corner of the game while recording. Not over exclusive fullscreen."),
-             stored("overlay.enabled"), corner),
+             stored("overlay.enabled"), readout),
          "overlay.enabled");
     bind(row(left, tr("Minimize during capture"), tr("Keep controls in the system tray."), stored("background.minimize_during_capture")),
          "background.minimize_during_capture");
@@ -127,6 +143,27 @@ void PreferencesPage::open() {
              tr("Keep results on this PC. When off, new recordings are deleted when Ludoris closes."),
              stored("privacy.save_summaries")),
          "privacy.save_summaries");
+    bind(row(right, tr("Record thread names and load"),
+             tr("How busy each of a game's threads is, using the lowest query right. Skipped for games with anti-cheat."),
+             stored("capture.sample_threads")),
+         "capture.sample_threads");
+    auto* limit = new QSpinBox;
+    limit->setRange(1, 120);
+    limit->setSuffix(tr(" min"));
+    limit->setAccessibleName(tr("Longest recording"));
+    limit->setValue(std::clamp(controller_.number("capture.record_limit_s", 1800) / 60, 1, 120));
+    connect(limit, &QSpinBox::valueChanged, this,
+            [this](int minutes) { controller_.setNumber("capture.record_limit_s", minutes * 60); });
+    auto* limitLine = new QHBoxLayout;
+    limitLine->setContentsMargins(0, 6, 0, 6);
+    auto* limitWords = new QVBoxLayout;
+    limitWords->setSpacing(3);
+    limitWords->addWidget(makeLabel(tr("Longest recording"), "h3"));
+    limitWords->addWidget(makeLabel(tr("A recording stops by itself at this length, from 1 minute to 2 hours."), "note", true));
+    limitLine->addLayout(limitWords, 1);
+    limitLine->addWidget(limit, 0, Qt::AlignVCenter);
+    right->addLayout(limitLine);
+    right->addWidget(makeRule());
     bind(row(right, tr("Keep raw traces"), tr("Raw data may include paths and process names."), stored("capture.retain_raw")),
          "capture.retain_raw");
     bind(row(right, tr("Include file paths in exports"), tr("Off by default for shared reports."),

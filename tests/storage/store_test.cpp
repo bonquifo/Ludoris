@@ -552,7 +552,7 @@ TEST(PreferenceTest, DefaultsValidationAndPersistence) {
         EXPECT_EQ(all.value().size(), preferenceDefinitions().size());
         for (const auto& e : all.value()) EXPECT_TRUE(e.isDefault) << e.key;
         EXPECT_EQ(prefs.get("capture.record_limit_s").value().value, 1800);
-        EXPECT_EQ(prefs.get("capture.spool_max_bytes").value().value, 256LL * 1024 * 1024);
+        EXPECT_EQ(prefs.get("capture.spool_max_bytes").value().value, 768LL * 1024 * 1024);
         EXPECT_TRUE(prefs.get("hardware.selected_adapter").value().value.is_null());
 
         EXPECT_TRUE(prefs.set("layout.view", "list").ok());

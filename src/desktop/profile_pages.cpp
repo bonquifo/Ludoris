@@ -56,6 +56,7 @@ QWidget* makeScroll(QVBoxLayout** content) {
 struct ProfileLoad {
     Result<application::GameProfileView> view;
     application::DeepAnalysis deep;
+    Result<application::GameSettingsView> settings;
 };
 
 }  // namespace
@@ -161,7 +162,22 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     connect(test, &QPushButton::clicked, this, &ProfilePage::captureRequested);
     gaps->addWidget(test);
     right->addWidget(unknown);
-    right->addStretch();
+    auto* settingsCard = makePanel();
+    auto* chosen = new QVBoxLayout(settingsCard);
+    chosen->setContentsMargins(23, 21, 23, 21);
+    chosen->setSpacing(8);
+    chosen->addWidget(makeLabel(tr("Settings now"), "h3"));
+    chosen->addWidget(makeScroll(&settings_), 1);
+    auto* files = new QHBoxLayout;
+    auto* choose = makeButton(tr("Choose settings file\xE2\x80\xA6"), "link", "file");
+    connect(choose, &QPushButton::clicked, this, [this] { chooseSettingsFile(false); });
+    files->addWidget(choose);
+    forgetFile_ = makeButton(tr("Forget the chosen file"), "link");
+    connect(forgetFile_, &QPushButton::clicked, this, [this] { chooseSettingsFile(true); });
+    files->addWidget(forgetFile_);
+    files->addStretch();
+    chosen->addLayout(files);
+    right->addWidget(settingsCard, 1);
     columns->addLayout(right, 100);
     page->addLayout(columns, 1);
     stack_->addWidget(content_);
@@ -190,7 +206,8 @@ void ProfilePage::reload() {
     controller_.run(
         [controller, id = *game_] {
             ProfileLoad load{application::loadGameProfile(controller->store(), id, application::systemNow()),
-                             {}};
+                             {},
+                             application::gameSettingsNow(controller->store(), id)};
             load.deep = application::deepAnalysisStatus(controller->store(), id);
             return load;
         },
@@ -204,11 +221,64 @@ void ProfilePage::reload() {
                 show(*view_);
                 emit loaded(*view_);
             }
+            showSettings(load.settings);
             const bool available = load.deep.status == MetricStatus::Ok;
             deepReader_ = load.deep.reader;
             deep_->setProperty("available", available);
             deepReason_->setText(available ? QString() : tr("Deeper analysis is unavailable: %1").arg(text(load.deep.reason)));
             updateActions();
+        });
+}
+
+void ProfilePage::showSettings(const Result<application::GameSettingsView>& settings) {
+    clearLayout(settings_);
+    forgetFile_->setVisible(settings && !settings.value().chosenFile.empty());
+    if (!settings) {
+        settings_->addWidget(makeLabel(text(settings.error().userMessage), "secondary", true));
+        settings_->addStretch();
+        return;
+    }
+    const auto& view = settings.value();
+    for (const auto& conflict : view.conflicts) settings_->addWidget(makeLabel(text(conflict), {}, true));
+    if (!view.chosenFile.empty())
+        settings_->addWidget(makeLabel(tr("Also reading %1.").arg(text(view.chosenFile)), "note", true));
+    std::string source;
+    for (const auto& line : view.lines) {
+        if (line.source != source) {
+            source = line.source;
+            settings_->addSpacing(6);
+            settings_->addWidget(makeLabel(text(source), "eyebrow", true));
+        }
+        settings_->addWidget(makeLabel(text(line.name + ": " + line.value), "secondary", true));
+    }
+    if (view.lines.empty())
+        settings_->addWidget(makeLabel(tr("No settings were found for this game. Choose its settings file if you know where it is."),
+                                       "secondary", true));
+    for (const auto& note : view.notes) settings_->addWidget(makeLabel(text(note), "note", true));
+    settings_->addStretch();
+}
+
+void ProfilePage::chooseSettingsFile(bool forget) {
+    if (!game_) return;
+    std::optional<std::filesystem::path> file;
+    if (!forget) {
+        const QString chosen = QFileDialog::getOpenFileName(window(), tr("Choose the game\xE2\x80\x99s settings file"), {},
+                                                            tr("Settings files (*.ini *.cfg *.txt *.json *.xml);;All files (*)"));
+        if (chosen.isEmpty()) return;
+        file = std::filesystem::path(chosen.toStdWString());
+    }
+    AppController* controller = &controller_;
+    controller_.run(
+        [controller, id = *game_, file] {
+            const auto saved = application::chooseSettingsFile(controller->store(), id, file);
+            return saved ? std::string() : saved.error().userMessage;
+        },
+        [this](std::string error) {
+            if (error.empty()) reload();
+            else {
+                status_->setText(text(error));
+                updateActions();
+            }
         });
 }
 

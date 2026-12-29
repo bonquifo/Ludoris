@@ -1,5 +1,7 @@
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/settings_capture.h"
+#include "../../platform/text.h"
 #include "../../storage/profile_service.h"
 
 namespace ludoris::cli {
@@ -110,6 +112,31 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             auto d = svc.get(gid);
             if (!d) return fail(ctx, "games info", d.error());
             ctx.exitCode = emitSuccess("games info", d.value());
+        });
+    }
+    // ---- settings ----
+    {
+        auto* cmd = games->add_subcommand("settings", "Show what the game's, Windows' and the driver's settings say now (read-only).");
+        auto id = std::make_shared<std::string>();
+        auto file = std::make_shared<std::string>();
+        auto forget = std::make_shared<bool>(false);
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("--file", *file, "Also read this settings file of the game, and remember it");
+        cmd->add_flag("--forget-file", *forget, "Stop reading the settings file chosen earlier");
+        cmd->callback([&ctx, id, file, forget] {
+            GameId gid;
+            if (!parseGameId(ctx, "games settings", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games settings", store.error());
+            if (*forget || !file->empty()) {
+                std::optional<std::filesystem::path> chosen;
+                if (!*forget) chosen = std::filesystem::absolute(pathFromUtf8(*file));
+                const auto saved = application::chooseSettingsFile(*store.value(), gid, chosen);
+                if (!saved) return fail(ctx, "games settings", saved.error());
+            }
+            const auto view = application::gameSettingsNow(*store.value(), gid);
+            if (!view) return fail(ctx, "games settings", view.error());
+            ctx.exitCode = emitSuccess("games settings", view.value());
         });
     }
     // ---- rename ----

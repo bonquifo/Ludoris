@@ -215,6 +215,7 @@ void CaptureService::emitStatus(bool force) {
         if (const auto live = liveRate_.read()) {
             copy.liveFps = live->fps;
             copy.liveFrameMs = live->frameMs;
+            copy.liveShownFps = live->shownFps;
         }
     }
     if (fn) fn(copy);
@@ -339,6 +340,7 @@ Result<SessionId> CaptureService::arm(const CaptureRequest& request) {
         running_ = true;
     }
     request_ = request;
+    executable_ = profile.selectedPath ? pathFromUtf8(*profile.selectedPath) : std::filesystem::path();
     adapter_ = adapter;
     snapshotId_ = snapshotId;
     cleanup_ = nlohmann::json::object();
@@ -562,6 +564,7 @@ void CaptureService::recordingPhase(const CaptureRequest& request, const Session
     ctx.sink = meteredSink_.get();
     ctx.adapterKey = request.adapterId;
     ctx.stagingDir = stagingDir;
+    ctx.gameExecutable = executable_;
     ctx.retainRaw = request.retainRaw;
     ctx.sampleIntervalMs = request.sampleIntervalMs;
     ctx.recordLimitSeconds = request.recordLimitSeconds;

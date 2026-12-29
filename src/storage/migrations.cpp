@@ -8,12 +8,14 @@ namespace ludoris::storage {
 namespace migrations_sql {
 extern const char* const kInitial0001;
 extern const char* const kEstimateRoles0002;
+extern const char* const kInsight0003;
 }
 
 const std::vector<Migration>& builtInMigrations() {
     static const std::vector<Migration> list = {
         Migration{1, "initial", migrations_sql::kInitial0001},
         Migration{2, "estimate_roles", migrations_sql::kEstimateRoles0002},
+        Migration{3, "insight", migrations_sql::kInsight0003},
     };
     return list;
 }

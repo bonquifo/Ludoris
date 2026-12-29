@@ -60,6 +60,7 @@ struct RetestView {
     std::string headline, text;
     std::vector<std::string> caveats;
     bool hitches = false;                      // the retest still has stalls
+    std::vector<std::string> settingChanges;   // game, Windows and driver settings that differ between the two
 };
 
 Result<RetestView> loadRetest(storage::Store& store, const SessionId& baseline, const SessionId& candidate);

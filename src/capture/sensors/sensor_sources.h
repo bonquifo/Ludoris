@@ -74,6 +74,33 @@ struct DiskPdhReading {
     Measured<double> avgReadSeconds;                // "Avg. Disk sec/Read"
     Measured<double> queueLength;
 };
+// Process-wide counters from the "Process V2" performance object, found by process id (never by name).
+struct ProcessCounterReading {
+    Measured<double> virtualBytes;
+    Measured<double> threadCount;
+    Measured<double> handleCount;
+};
+struct CoreReading {
+    std::string instance;                           // "<group>,<number>"
+    Measured<double> busyPercent;
+    Measured<double> performancePercent;            // above 100 means boosting over the base clock
+};
+
+// One thread of the game, seen with the lowest query right (THREAD_QUERY_LIMITED_INFORMATION). Nothing is read from the
+// game's memory: the description is what the thread set about itself, and the times are kernel accounting.
+struct ThreadReading {
+    std::uint32_t tid = 0;
+    std::uint64_t creation100ns = 0;                // tells a reused thread id apart
+    std::uint64_t cpu100ns = 0;                     // kernel + user time so far
+    std::string name;                               // sanitized; empty when the thread has none
+};
+struct ThreadsReading {
+    std::vector<ThreadReading> threads;             // threads that could be opened
+    int total = 0;                                  // threads the process has
+    int denied = 0;                                 // threads that could not be opened (counted once each)
+    bool truncated = false;                         // more threads than are followed
+};
+
 struct PdhSnapshot {
     PdhGroup gpuEngine;                             // GPU Engine(pid_<pid>_*)\Utilization Percentage
     PdhGroup gpuProcessDedicated;                   // GPU Process Memory(pid_<pid>_*)\Dedicated Usage
@@ -81,6 +108,8 @@ struct PdhSnapshot {
     PdhGroup gpuAdapterDedicated;                   // GPU Adapter Memory(<selected luid>_*)\Dedicated Usage (device aggregate)
     PdhGroup gpuAdapterShared;
     DiskPdhReading disk;                            // the mapped physical disk
+    std::optional<ProcessCounterReading> process;   // absent when the source does not collect these
+    std::vector<CoreReading> cores;                 // per logical processor; empty when not collected
     int instancesExpanded = 0;                      // number of wildcard expansions performed so far (diagnostics)
 };
 
@@ -103,6 +132,8 @@ public:
     virtual Measured<inventory::NvmlSample> gpuDevice(bool pcieThroughput) = 0;
     // One PDH collection. `reexpandInstances` asks for a fresh wildcard expansion first (instances come and go).
     virtual PdhSnapshot readPdh(bool reexpandInstances) = 0;
+    // The game's threads. nullopt when the source does not collect them.
+    virtual std::optional<Measured<ThreadsReading>> threads() { return std::nullopt; }
     // Versions and settings stored with the session.
     virtual nlohmann::json describe() const { return nlohmann::json::object(); }
 };

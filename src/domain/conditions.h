@@ -79,6 +79,9 @@ struct TestConditions {
 void to_json(nlohmann::json& j, const TestConditions& c);
 void from_json(const nlohmann::json& j, TestConditions& c);
 
+// Takes from `detected` every setting `into` does not have yet. Values already there are never changed.
+void fillUnknown(TestConditions& into, const TestConditions& detected);
+
 // Human-readable list of problems; empty when valid.
 std::vector<std::string> conditionsIssues(const TestConditions& c);
 Status validateConditions(const TestConditions& c);

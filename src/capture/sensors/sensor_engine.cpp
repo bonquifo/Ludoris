@@ -23,6 +23,9 @@ constexpr const char* kSrcPdhEngine = "pdh.gpu_engine";
 constexpr const char* kSrcPdhProcessMemory = "pdh.gpu_process_memory";
 constexpr const char* kSrcPdhAdapterMemory = "pdh.gpu_adapter_memory";
 constexpr const char* kSrcPdhDisk = "pdh.physical_disk";
+constexpr const char* kSrcPdhProcess = "pdh.process_v2";
+constexpr const char* kSrcPdhCores = "pdh.processor_information";
+constexpr const char* kSrcThreads = "win32.GetThreadTimes";
 
 struct NvmlChannel {
     inventory::GpuMetric metric;
@@ -133,6 +136,7 @@ void SensorTickEngine::tick(ElapsedNs now) {
         ++pdhExpansions_;
     }
     tickPdh(reexpand);
+    tickThreads();
 
     prevTick_ = now;
     ++ticks_;
@@ -319,6 +323,95 @@ void SensorTickEngine::tickGpuDevice(bool wantPcie) {
     }
 }
 
+// ---- process counters, cores and threads --------------------------------------------------------------------------------------
+
+void SensorTickEngine::tickProcessCounters(const PdhSnapshot& snap) {
+    if (snap.process) {
+        putMeasured(std::string(sm::kProcessVirtualBytes), MetricScope::Process, pidText_, "bytes", kSrcPdhProcess,
+                    snap.process->virtualBytes, 1.0, "address space reserved or in use, as Windows counts it");
+        putMeasured(std::string(sm::kProcessThreads), MetricScope::Process, pidText_, "count", kSrcPdhProcess, snap.process->threadCount);
+        putMeasured(std::string(sm::kProcessHandles), MetricScope::Process, pidText_, "count", kSrcPdhProcess, snap.process->handleCount);
+    }
+    for (const auto& core : snap.cores) {
+        putMeasured(std::string(sm::kCoreBusy), MetricScope::System, core.instance, "percent", kSrcPdhCores, core.busyPercent);
+        putMeasured(std::string(sm::kCorePerformance), MetricScope::System, core.instance, "percent", kSrcPdhCores, core.performancePercent);
+    }
+}
+
+void SensorTickEngine::fact(const std::string& kind, nlohmann::json value) {
+    if (onFact_) onFact_(kind, tickEnd_, std::move(value));
+}
+
+void SensorTickEngine::tickThreads() {
+    if (!cfg_.sampleThreads || threadLatch_.latched) return;
+    const auto reading = src_.threads();
+    if (!reading) return;
+    if (!reading->hasValue()) {
+        const MetricStatus st = reading->status == MetricStatus::Ok ? MetricStatus::Invalid : reading->status;
+        put(std::string(sm::kBusiestThreadCores), MetricScope::Process, pidText_, "core_equivalents", kSrcThreads, st, std::nullopt, reading->reason);
+        if (st == MetricStatus::Denied || st == MetricStatus::Unsupported) {
+            threadLatch_.latched = true;
+            fact("thread_sampling", {{"status", "unavailable"}, {"reason", reading->reason}});
+        }
+        return;
+    }
+    const ThreadsReading& r = *reading->value;
+    threadsSeen_ = true;
+    threadsDenied_ = std::max(threadsDenied_, r.denied);
+    threadsTotalPeak_ = std::max(threadsTotalPeak_, r.total);
+    threadsTruncated_ = threadsTruncated_ || r.truncated;
+    put(std::string(sm::kProcessThreads) + ".listed", MetricScope::Process, pidText_, "count", kSrcThreads, MetricStatus::Ok,
+        static_cast<double>(r.total));
+
+    std::vector<std::pair<double, std::uint32_t>> shares;   // (cores, thread number)
+    for (const ThreadReading& t : r.threads) {
+        const auto key = std::make_pair(t.tid, t.creation100ns);
+        auto it = threadStates_.find(key);
+        if (it == threadStates_.end()) {
+            ThreadState state;
+            state.number = nextThreadNumber_++;
+            state.tid = t.tid;
+            state.cpu100ns = t.cpu100ns;
+            state.name = t.name;
+            state.firstSeen = state.lastSeen = tickEnd_;
+            fact("thread", {{"n", state.number}, {"tid", t.tid}, {"name", t.name}, {"first_s", static_cast<double>(tickEnd_.value) / 1e9}});
+            threadStates_.emplace(key, std::move(state));
+            continue;   // the first reading only primes the CPU time
+        }
+        ThreadState& state = it->second;
+        if (!t.name.empty() && t.name != state.name) {
+            state.name = t.name;
+            fact("thread_name", {{"n", state.number}, {"name", t.name}});
+        }
+        const std::uint64_t prev = state.cpu100ns;
+        state.cpu100ns = t.cpu100ns;
+        state.lastSeen = tickEnd_;
+        if (dtNs_ <= 0 || t.cpu100ns < prev) continue;
+        const double busyNs = static_cast<double>(t.cpu100ns - prev) * 100.0;
+        const double cores = busyNs / static_cast<double>(dtNs_);
+        state.cpuSeconds += busyNs / 1e9;
+        state.peakCores = std::max(state.peakCores, cores);
+        shares.emplace_back(cores, state.number);
+    }
+    if (shares.empty()) return;
+    std::sort(shares.begin(), shares.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+    put(std::string(sm::kBusiestThreadCores), MetricScope::Process, pidText_, "core_equivalents", kSrcThreads, MetricStatus::Ok, shares.front().first,
+        "the single busiest thread of the game in this second");
+    const std::size_t keep = std::min(shares.size(), static_cast<std::size_t>(std::max(0, cfg_.storedThreads)));
+    for (std::size_t i = 0; i < keep; ++i)
+        put(std::string(sm::kThreadCores), MetricScope::Thread, std::to_string(shares[i].second), "core_equivalents", kSrcThreads,
+            MetricStatus::Ok, shares[i].first);
+}
+
+void SensorTickEngine::finishThreads(ElapsedNs now) {
+    if (!threadsSeen_) return;
+    tickEnd_ = now;
+    for (const auto& [key, state] : threadStates_)
+        fact("thread_end", {{"n", state.number}, {"last_s", static_cast<double>(state.lastSeen.value) / 1e9},
+                            {"cpu_s", state.cpuSeconds}, {"peak_cores", state.peakCores}});
+    fact("thread_sampling", {{"status", "ok"}, {"threads_peak", threadsTotalPeak_}, {"denied", threadsDenied_}, {"truncated", threadsTruncated_}});
+}
+
 // ---- PDH: disk, GPU engines, GPU memory ---------------------------------------------------------------------------------------
 
 void SensorTickEngine::tickPdh(bool reexpand) {
@@ -328,6 +421,7 @@ void SensorTickEngine::tickPdh(bool reexpand) {
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&freq);
     if (pdhReadMs_.size() < 200'000) pdhReadMs_.push_back(static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
+    tickProcessCounters(snap);
     tickDisk(snap);
     tickGpuEngines(snap.gpuEngine);
     tickGpuProcessMemory(snap.gpuProcessDedicated, sm::kGpuProcessMemDedicated, "dedicated");

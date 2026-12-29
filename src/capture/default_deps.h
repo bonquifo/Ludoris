@@ -11,6 +11,8 @@ namespace ludoris::capture {
 struct SystemDepsOptions {
     inventory::EnvironmentConfig environment;
     bool detailedTraceProviders = true;      // attach the detailed trace provider when the request asks for one
+    // Read-only game, Windows and driver settings for the game's program file; recorded with each session.
+    std::function<std::vector<std::pair<std::string, nlohmann::json>>(const std::filesystem::path&)> settingsSnapshot;
 };
 
 // `hardware` must outlive the returned deps. `store` is the data store the capture writes to.

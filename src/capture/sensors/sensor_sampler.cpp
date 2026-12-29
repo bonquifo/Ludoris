@@ -83,11 +83,19 @@ Status SensorSampler::start(const ProviderContext& ctx) {
     cfg.pdhFastExpandNs = static_cast<std::int64_t>(std::max(0, options_.pdhFastExpandSeconds)) * kNanosPerSecond;
     cfg.pdhReexpandNs = static_cast<std::int64_t>(std::max(1, options_.pdhReexpandSeconds)) * kNanosPerSecond;
     cfg.attribution = options_.attribution;
+    cfg.sampleThreads = options_.sampleThreads && options_.threadSkipReason.empty();
     engine_ = std::make_unique<SensorTickEngine>(
         *sources_, std::move(cfg), [this](SensorSample&& s) { deliver(std::move(s)); },
         [this](const std::string& status, const nlohmann::json& evidence) {
             if (ctx_.onAttribution) ctx_.onAttribution(status, evidence);
         });
+    engine_->setFactSink([this](const std::string& kind, ElapsedNs at, nlohmann::json value) {
+        ctx_.sink->onEvent(factEvent(kind, at, std::move(value)));
+    });
+    if (!options_.sampleThreads)
+        ctx_.sink->onEvent(factEvent("thread_sampling", ElapsedNs{0}, {{"status", "skipped"}, {"reason", "turned off in Preferences"}}));
+    else if (!options_.threadSkipReason.empty())
+        ctx_.sink->onEvent(factEvent("thread_sampling", ElapsedNs{0}, {{"status", "skipped"}, {"reason", options_.threadSkipReason}}));
 
     stats_ = Stats{};
     threadCpuSeconds_ = 0;
@@ -201,6 +209,7 @@ ProviderStopReport SensorSampler::stop() {
 
     const ElapsedNs now = ctx_.clock->nowElapsed().valueOr(ElapsedNs{0});
     const AttributionUpdate finalAttribution = engine_->finishAttribution(now);
+    engine_->finishThreads(now);
     // The final evaluation is always delivered, even when the status did not change, so the stored evidence covers the whole run.
     if (ctx_.onAttribution) ctx_.onAttribution(std::string(toString(finalAttribution.status)), finalAttribution.evidence);
 

@@ -25,10 +25,12 @@ struct CaptureLimits {
     int recordLimitSeconds = 1800;
     int detailedLimitSeconds = 120;
     int armTimeoutSeconds = 600;
-    std::int64_t maxSpoolBytes = 256LL * 1024 * 1024;
+    std::int64_t maxSpoolBytes = 768LL * 1024 * 1024;
     bool retainRaw = false;
 };
 CaptureLimits captureLimits(storage::Store& store);   // from preferences, else the defaults
+// Whether any inspection of the game found an anti-cheat component (then its threads are not opened).
+bool hasAntiCheatEvidence(storage::Store& store, const GameId& game);
 
 // The adapter is the player's saved choice, else the only NVIDIA card; fails when that is not decidable.
 Result<CaptureRequest> captureRequest(storage::Store& store, inventory::HardwareService& hardware, const CaptureChoices& choices);

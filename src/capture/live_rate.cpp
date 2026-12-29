@@ -10,7 +10,22 @@ constexpr auto kStale = std::chrono::seconds(3);   // the collector delivers abo
 
 }  // namespace
 
+namespace {
+template <class Frames>
+void keepNewestSecond(Frames& frames) {
+    std::int64_t newest = frames.back().elapsedNs;
+    for (const auto& f : frames) newest = std::max(newest, f.elapsedNs);
+    while (!frames.empty() && frames.front().elapsedNs < newest - kWindowNs) frames.pop_front();
+}
+}  // namespace
+
 void LiveRate::add(const FrameSample& frame, Time arrived) {
+    if (frame.domain == FrameDomain::Displayed) {
+        std::lock_guard lock(m_);
+        shown_.push_back({frame.elapsed.value, frame.duration.value});
+        keepNewestSecond(shown_);
+        return;
+    }
     if (frame.domain != FrameDomain::AppFrame && frame.domain != FrameDomain::AppPresent) return;
     std::lock_guard lock(m_);
     // app_frame replaces app_present as soon as it is seen; after that the other series is ignored.
@@ -21,9 +36,7 @@ void LiveRate::add(const FrameSample& frame, Time arrived) {
     if (frame.domain != *domain_) return;
     lastArrival_ = arrived;
     frames_.push_back({frame.elapsed.value, frame.duration.value});
-    std::int64_t newest = frames_.back().elapsedNs;
-    for (const Frame& f : frames_) newest = std::max(newest, f.elapsedNs);
-    while (!frames_.empty() && frames_.front().elapsedNs < newest - kWindowNs) frames_.pop_front();
+    keepNewestSecond(frames_);
 }
 
 std::optional<LiveRate::Reading> LiveRate::read(Time now) const {
@@ -33,12 +46,17 @@ std::optional<LiveRate::Reading> LiveRate::read(Time now) const {
     for (const Frame& f : frames_) total += f.ms;
     if (!(total > 0)) return std::nullopt;
     const double count = static_cast<double>(frames_.size());
-    return Reading{1000.0 * count / total, total / count};
+    Reading reading{1000.0 * count / total, total / count, std::nullopt};
+    double shownTotal = 0;
+    for (const Frame& f : shown_) shownTotal += f.ms;
+    if (shownTotal > 0) reading.shownFps = 1000.0 * static_cast<double>(shown_.size()) / shownTotal;
+    return reading;
 }
 
 void LiveRate::reset() {
     std::lock_guard lock(m_);
     frames_.clear();
+    shown_.clear();
     domain_.reset();
 }
 

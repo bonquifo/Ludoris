@@ -136,6 +136,9 @@ void CardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, 
             drawText(p, {x, y + 4, half - 20, 20}, cells[i].first, theme::font(14), theme::kSecondary);
             drawText(p, {x, y + 30, half - 20, 28}, text(application::number(cells[i].second)),
                      theme::font(22, QFont::DemiBold, -0.4), theme::kText);
+            if (i == 0 && game->shownFps)
+                drawText(p, {x, y + 56, half - 20, 16}, QObject::tr("%1 shown").arg(text(application::number(game->shownFps))),
+                         theme::font(12), theme::kSecondary);
         }
         p.setPen(QPen(QColor(0x34, 0x3a, 0x40), 1));
         p.drawLine(QPointF(left + half, y), QPointF(left + half, y + 62));
@@ -190,6 +193,9 @@ void RowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, c
             drawText(p, {left, middle - 14, width, 28},
                      text(application::number(index.column() == LibraryModel::AvgFps ? game->avgFps : game->onePercentLowFps)),
                      theme::font(18, QFont::DemiBold), theme::kText);
+            if (index.column() == LibraryModel::AvgFps && game->shownFps)
+                drawText(p, {left, middle + 12, width, 18}, QObject::tr("%1 shown").arg(text(application::number(game->shownFps))),
+                         theme::font(13), theme::kSecondary);
             break;
         case LibraryModel::Status:
             drawStatus(p, {left, middle - 15, width, 30}, game->status);

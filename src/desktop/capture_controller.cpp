@@ -1,6 +1,6 @@
 #include "capture_controller.h"
 
-#include "capture/default_deps.h"
+#include "application/settings_capture.h"
 #include "capture/session_finalizer.h"
 
 #include <QMetaObject>
@@ -62,7 +62,7 @@ void CaptureController::arm(const application::CaptureChoices& chosen, const QSt
                 return out;
             }
             out.recordLimit = request.value().recordLimitSeconds;
-            out.service = std::make_shared<capture::CaptureService>(capture::makeSystemCaptureDeps(c->store(), c->hardware()));
+            out.service = std::make_shared<capture::CaptureService>(application::captureDeps(c->store(), c->hardware()));
             // The service already limits these to four a second.
             out.service->setStatusListener([self](const CaptureStatus& status) {
                 QMetaObject::invokeMethod(self, [self, status] { self->onStatus(status); }, Qt::QueuedConnection);

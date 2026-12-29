@@ -268,7 +268,8 @@ void ReportPage::show(const application::ReportView& view) {
         layout->addLayout(figure(value, unit));
         tileRow->addWidget(box, 1);
     };
-    tile(tr("Average FPS"), dashed(view.avgFps), tr("FPS"));
+    tile(tr("Frames drawn"), dashed(view.avgFps), tr("FPS"));
+    tile(tr("Shown on screen"), dashed(view.shownFps), tr("FPS"));
     tile(tr("1% low"), dashed(view.onePercentLowFps), tr("FPS"));
     tile(tr("99th percentile"), dashed(view.p99Ms), tr("ms"));
     tile(tr("Target"), dashed(view.targetFps, 0), view.targetFps ? tr("FPS") : tr("not set"));
@@ -643,6 +644,11 @@ void RetestPage::show(const application::RetestView& view) {
     top->addWidget(makeTag(qs(view.tag), view.tag == "One setting changed" ? "good" : "warn"));
     layout->addLayout(top);
     layout->addWidget(makeLabel(qs(view.sameText), "secondary", true));
+    if (!view.settingChanges.empty()) {
+        layout->addWidget(makeRule());
+        layout->addWidget(makeLabel(tr("Settings that differ"), "h3"));
+        for (const auto& change : view.settingChanges) layout->addWidget(makeLabel(qs(change), "secondary", true));
+    }
     body()->addWidget(what);
 
     auto* cards = new QHBoxLayout;

@@ -4,6 +4,7 @@
 #include "../analysis/services/diagnostic_service.h"
 #include "../analysis/services/session_service.h"
 #include "format.h"
+#include "settings_capture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -181,6 +182,8 @@ Result<RetestView> loadRetest(storage::Store& store, const SessionId& baseline, 
     view.subtitle = before.gameName + " / " + (was.routeId.empty() ? std::string("Route not named") : was.routeId) + kDot +
                     duration(before.session.activeDurationNs) + " and " + duration(after.session.activeDurationNs) + " runs";
     view.caveats = strings(result, "caveats");
+    LUDORIS_TRY(settingChanges, sessionSettingChanges(store, baseline, candidate));
+    view.settingChanges = std::move(settingChanges.value());
 
     const auto changed = strings(result, "changedConditions");
     if (changed.empty()) {

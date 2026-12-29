@@ -115,11 +115,33 @@ std::string encodeFrame(std::uint32_t stream, const FrameSample& f) {
     if (f.cpuWaitMs) mask |= 2;
     if (f.gpuBusyMs) mask |= 4;
     if (f.gpuWaitMs) mask |= 8;
+    // Bit 16 says an extended mask byte follows the four values above; older frames never set it.
+    std::uint8_t extended = 0;
+    if (f.inPresentApiMs) extended |= 1;
+    if (f.untilDisplayedMs) extended |= 2;
+    if (f.gpuLatencyMs) extended |= 4;
+    if (f.gpuTimeMs) extended |= 8;
+    if (f.animationErrorMs) extended |= 16;
+    if (f.presentation) extended |= 32;
+    if (extended) mask |= 16;
     put<std::uint8_t>(out, mask);
     if (f.cpuBusyMs) put<double>(out, *f.cpuBusyMs);
     if (f.cpuWaitMs) put<double>(out, *f.cpuWaitMs);
     if (f.gpuBusyMs) put<double>(out, *f.gpuBusyMs);
     if (f.gpuWaitMs) put<double>(out, *f.gpuWaitMs);
+    if (extended) {
+        put<std::uint8_t>(out, extended);
+        for (const auto* v : {&f.inPresentApiMs, &f.untilDisplayedMs, &f.gpuLatencyMs, &f.gpuTimeMs, &f.animationErrorMs})
+            if (*v) put<float>(out, static_cast<float>(**v));
+        if (f.presentation) {
+            const PresentInfo& p = *f.presentation;
+            put<std::uint8_t>(out, static_cast<std::uint8_t>(p.mode));
+            put<std::int8_t>(out, static_cast<std::int8_t>(p.syncInterval ? *p.syncInterval : -1));
+            put<std::uint8_t>(out, static_cast<std::uint8_t>(p.allowsTearing ? (*p.allowsTearing ? 1 : 0) : 2));
+            put<std::uint8_t>(out, p.flags ? 1 : 0);
+            if (p.flags) put<std::uint32_t>(out, *p.flags);
+        }
+    }
     return out;
 }
 
@@ -185,6 +207,35 @@ Result<DecodedFrame> decodeFrame(std::string_view body) {
     if (mask & 2) { if (!r.get(v)) return corrupt("frame"); f.cpuWaitMs = v; }
     if (mask & 4) { if (!r.get(v)) return corrupt("frame"); f.gpuBusyMs = v; }
     if (mask & 8) { if (!r.get(v)) return corrupt("frame"); f.gpuWaitMs = v; }
+    if (mask & 16) {
+        std::uint8_t extended = 0;
+        if (!r.get(extended)) return corrupt("frame");
+        std::optional<double>* const fields[] = {&f.inPresentApiMs, &f.untilDisplayedMs, &f.gpuLatencyMs, &f.gpuTimeMs,
+                                                 &f.animationErrorMs};
+        for (int i = 0; i < 5; ++i) {
+            if (!(extended & (1u << i))) continue;
+            float x = 0;
+            if (!r.get(x)) return corrupt("frame");
+            *fields[i] = x;
+        }
+        if (extended & 32) {
+            std::uint8_t mode = 0, tearing = 0, hasFlags = 0;
+            std::int8_t sync = 0;
+            if (!r.get(mode) || !r.get(sync) || !r.get(tearing) || !r.get(hasFlags) ||
+                mode > static_cast<std::uint8_t>(PresentModeKind::Other) || tearing > 2 || hasFlags > 1)
+                return corrupt("frame");
+            PresentInfo p;
+            p.mode = static_cast<PresentModeKind>(mode);
+            if (sync >= 0) p.syncInterval = sync;
+            if (tearing < 2) p.allowsTearing = tearing == 1;
+            if (hasFlags) {
+                std::uint32_t flags = 0;
+                if (!r.get(flags)) return corrupt("frame");
+                p.flags = flags;
+            }
+            f.presentation = p;
+        }
+    }
     if (!r.atEnd()) return corrupt("frame");
     return f;
 }
