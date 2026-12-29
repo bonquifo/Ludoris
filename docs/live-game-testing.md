@@ -6,6 +6,8 @@ Ludoris has only ever recorded its own test renderer. Your games are the first r
 - Ludoris does not inject into games, hook them, read their memory or draw over them. It reads Windows frame-timing
   events through PresentMon and hardware counters from Windows and the NVIDIA driver. It has **not** been tried with any
   anti-cheat system; for online or anti-cheat protected games, decide for yourself, and start with single-player games.
+- The first start of this version upgrades your Ludoris database, and an older version cannot open it afterwards. To be
+  able to go back, quit Ludoris and copy `%LOCALAPPDATA%\Ludoris` first.
 - Check that `ludoris-cli.exe doctor` runs and that the capture screen does not show limited mode.
 
 ## Suggested order

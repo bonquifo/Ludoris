@@ -229,7 +229,8 @@ void registerSessions(CLI::App& app, CliContext& ctx) {
             j["frameRows"] = frames ? nlohmann::json(frames.value()) : nlohmann::json(nullptr);
             j["sensorRows"] = sensors ? nlohmann::json(sensors.value()) : nlohmann::json(nullptr);
             nlohmann::json streams = nlohmann::json::array();
-            if (auto st = g.db().prepare("SELECT swapchain_key, domain, attribution_json, (SELECT COUNT(*) FROM frame_intervals f WHERE f.stream_sid = s.sid) "
+            if (auto st = g.db().prepare("SELECT swapchain_key, domain, attribution_json, (SELECT COUNT(*) FROM frame_intervals f WHERE f.stream_sid = s.sid), "
+                                         "(SELECT COUNT(*) FROM frame_intervals f WHERE f.stream_sid = s.sid AND f.display_result = 'dropped') "
                                          "FROM session_streams s WHERE session_id = ? ORDER BY sid;")) {
                 st.value().bind(1, id->toString());
                 while (true) {
@@ -237,7 +238,11 @@ void registerSessions(CLI::App& app, CliContext& ctx) {
                     if (!step || !step.value()) break;
                     streams.push_back({{"swapchainKey", st.value().text(0)}, {"domain", st.value().text(1)},
                                        {"attribution", nlohmann::json::parse(st.value().text(2), nullptr, false)},
-                                       {"frames", st.value().i64(3)}});
+                                       {"frames", st.value().i64(3)},
+                                       // Drawn but never shown on screen.
+                                       {"neverShownShare", st.value().i64(3) > 0 ? nlohmann::json(static_cast<double>(st.value().i64(4)) /
+                                                                                                  static_cast<double>(st.value().i64(3)))
+                                                                                 : nlohmann::json(nullptr)}});
                 }
             }
             j["streams"] = streams;

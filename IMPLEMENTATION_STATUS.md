@@ -82,22 +82,38 @@ Living record. Updated after every work package with commands run and actual res
 - `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
-## Next work: docs/plan/GAME_INSIGHT_PLAN.md
-Planned 2026-12-28 (Opus); not started. The user asked Ludoris to learn how every game works from the outside, never by
-reading the running game's memory, and answered the plan's four questions (all yes: game settings files, D-11; thread
-names and CPU time with the lowest query right, skipped for anti-cheat games; shader cache evidence for D08, D-12;
-NVIDIA profile read-only through NVAPI after a licence check).
+## Current work: docs/plan/GAME_INSIGHT_PLAN.md
+Planned 2026-12-28, implemented 2026-12-29. The user asked for every feature before any testing: **the code and the new
+tests compile and have not been run**. Ludoris learns from outside and never reads the running game's memory; the user's
+answers were all yes (game settings files, D-11; thread names and CPU time with the lowest query right, skipped for
+anti-cheat games; shader cache evidence for D08, D-12; NVIDIA profile read-only).
 
 | Work package | Status |
 |---|---|
-| WP1 use what PresentMon already reports (frames shown, D13, any-rate cap check, display mode, recording limit) | not started |
-| WP2 threads, extra counters, shader cache growth, D14 | not started |
-| WP3 signature scan, encrypted-code detection | not started |
-| WP4 settings snapshots (game, Windows, NVIDIA) | not started |
-| WP5 detailed recordings (libraries, memory requests, threads, CPU samples, D15) | not started; real validation needs a user-run elevated probe |
-| WP6 estimates and the "How this game works" page | not started |
-| WP7 guided experiments | not started |
-| WP8 documents, package, release check | not started |
+| WP1 frames shown, D13, any-rate cap check, display mode, recording limit | implemented, not tested |
+| WP2 threads, extra counters, shader cache growth, D14 | implemented, not tested; overhead not measured |
+| WP3 signature scan, encrypted-code detection | implemented, not tested |
+| WP4 settings snapshots (game, Windows, NVIDIA) | implemented, not tested |
+| WP5 detailed recordings, D15, function names | implemented, not tested; needs the user's elevated probe run |
+| WP6 estimates and the "How this game works" page | implemented, not tested; no screen looked at |
+| WP7 guided experiments | implemented, not tested |
+| WP8 documents, package, release check | documents done; package, smoke, suites, end-to-end and lifecycle scripts not run |
+
+Commands run (2026-12-29): `tools\build.ps1 -Preset x64-debug` and `-Preset x64-release-desktop` (both "build OK"),
+`tools\check-placeholders.ps1` (OK), `tools\check-publish.ps1` (OK). No test, program or script of the product was run.
+
+Differs from the plan:
+- "Why?" lists what an item rests on as text; it does not jump to the timeline or the inspection row.
+- One new screenshot shot (21-how-it-works); none for a protected-code or a no-recordings profile.
+- Graphics memory paging is reported as unsupported until the DxgKrnl probe has been looked at.
+- Busiest functions are named for Unity IL2CPP only; other games show addresses.
+- Image-load and memory-request trace flags are on whenever the kernel trace runs, with a retry without them.
+- Deeper analysis refuses encrypted code only where Ghidra would be used.
+- NVAPI's headers name no "background maximum frame rate" or "Ultra" low latency; the nearest settings are read.
+- No Steam `shadercache` folder rule in the inspection; recordings do measure that folder.
+- Spool and database growth were not measured, so the spool default is unchanged.
+
+PresentMon (checked 2026-12-29): latest release 2.6.1, issue #758 still open; nothing to adopt.
 
 ## Earlier work: docs/plan/GAME_ANALYSIS_PLAN.md
 | Work package | Status |
