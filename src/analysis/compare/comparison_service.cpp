@@ -158,7 +158,8 @@ Result<nlohmann::json> compareRuns(const RunDescriptor& a, const RunDescriptor& 
     if ((ma.coverage && *ma.coverage < 0.9) || (mb.coverage && *mb.coverage < 0.9))
         caveats.push_back("One of the runs has gaps (coverage below 90 %).");
     if (a.imported || b.imported) caveats.push_back("An imported record is included; it was not measured on this PC and is unverified.");
-    caveats.push_back("Game settings are as entered by the player; Ludoris cannot read them from the game.");
+    caveats.push_back("Game settings are as entered by the player or as read from the game's and driver's settings when the "
+                      "recording began; they were not checked while it ran.");
 
     const bool oneChange = differing.size() == 1 && unknown.empty();
     nlohmann::json retest = nlohmann::json::array();

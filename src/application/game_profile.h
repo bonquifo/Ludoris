@@ -3,6 +3,7 @@
 #include "../storage/store.h"
 #include "library.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,9 @@ struct GameProfileView {
     std::string graphicsTitle;
     std::vector<std::string> graphicsModules;
 };
+
+// The plain name of every inspection rule, by its id.
+std::map<std::string, std::string> ruleLabels();
 
 Result<GameProfileView> loadGameProfile(storage::Store& store, const GameId& game, const Now& now);
 

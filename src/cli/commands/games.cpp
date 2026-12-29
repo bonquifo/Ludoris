@@ -1,6 +1,7 @@
 #include "../commands.h"
 #include "../store_access.h"
 #include "../../application/settings_capture.h"
+#include "../../application/traits_explain.h"
 #include "../../platform/text.h"
 #include "../../storage/profile_service.h"
 
@@ -137,6 +138,30 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             const auto view = application::gameSettingsNow(*store.value(), gid);
             if (!view) return fail(ctx, "games settings", view.error());
             ctx.exitCode = emitSuccess("games settings", view.value());
+        });
+    }
+    // ---- traits ----
+    {
+        auto* cmd = games->add_subcommand("traits", "What inspection and recordings show about how the game works.");
+        auto id = std::make_shared<std::string>();
+        auto build = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("--build", *build, "Use the recordings of this build instead of the newest");
+        cmd->callback([&ctx, id, build] {
+            GameId gid;
+            if (!parseGameId(ctx, "games traits", *id, gid)) return;
+            std::optional<BuildId> wanted;
+            if (!build->empty()) {
+                wanted = BuildId::parse(*build);
+                if (!wanted)
+                    return fail(ctx, "games traits", makeError(ErrorCode::InvalidArgument, Subsystem::Cli,
+                                                               "'" + *build + "' is not a valid build id."));
+            }
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games traits", store.error());
+            const auto view = application::howItWorks(*store.value(), gid, wanted);
+            if (!view) return fail(ctx, "games traits", view.error());
+            ctx.exitCode = emitSuccess("games traits", application::howItWorksJson(view.value()));
         });
     }
     // ---- rename ----

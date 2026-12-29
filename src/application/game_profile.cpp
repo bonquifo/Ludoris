@@ -61,6 +61,8 @@ const std::vector<Area>& areas() {
     return list;
 }
 
+}  // namespace
+
 std::map<std::string, std::string> ruleLabels() {
     std::map<std::string, std::string> labels;
     for (const auto& rule : inspection::embeddedRuleSet().rules) labels[rule.ruleId] = rule.label;
@@ -78,6 +80,8 @@ std::map<std::string, std::string> ruleLabels() {
     labels["files.steam_shader_cache"] = "Steam shader cache";
     return labels;
 }
+
+namespace {
 
 // "VirtualAlloc: 4 functions" from a stored Ghidra row ("4 function(s) reference VirtualAlloc (9 reference(s))...").
 std::string ghidraItem(const InspectionEvidence& e) {

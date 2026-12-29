@@ -4,6 +4,7 @@
 #include "../../application/settings_capture.h"
 #include "../../analysis/services/diagnostic_service.h"
 #include "../../analysis/services/session_service.h"
+#include "../../storage/repositories.h"
 
 namespace ludoris::cli {
 
@@ -60,6 +61,16 @@ void registerAnalysis(CLI::App& app, CliContext& ctx) {
                       [](Store& store, const SessionId& id) -> Result<nlohmann::json> {
                           LUDORIS_TRY(view, application::sessionSettings(store, id));
                           return nlohmann::json(view.value());
+                      });
+    addSessionCommand(ctx, ses, "facts", "Show what a session observed besides frames and sensor values.", OpenMode::ReadOnlyExisting,
+                      [](Store& store, const SessionId& id) -> Result<nlohmann::json> {
+                          auto guard = store.lock();
+                          LUDORIS_TRY(row, storage::sessions::get(guard.db(), id));
+                          (void)row;
+                          LUDORIS_TRY(facts, storage::facts::forSession(guard.db(), id));
+                          nlohmann::json out = nlohmann::json::array();
+                          for (const auto& f : facts.value()) out.push_back({{"kind", f.kind}, {"seq", f.seq}, {"value", f.value}});
+                          return out;
                       });
     {
         auto* cmd = ses->add_subcommand("timeline", "Frame times (min/max/mean buckets) and sensor channels on the session clock.");

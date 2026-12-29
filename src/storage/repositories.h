@@ -230,6 +230,24 @@ Result<std::vector<FactRow>> forSession(Connection& db, const SessionId& session
 Status removeKind(Connection& db, const SessionId& session, const std::string& kind);
 }  // namespace facts
 
+// ---- guided experiments ----
+struct ExperimentRow {
+    std::string id;
+    GameId gameId;
+    std::string question;
+    SessionId baseline;
+    std::optional<SessionId> candidate;
+    nlohmann::json verdict;            // null until both runs were compared
+    UtcMicros createdUtc;
+};
+namespace experiments {
+Status insert(Connection& db, const ExperimentRow& e);
+Status finish(Connection& db, const std::string& id, const SessionId& candidate, const nlohmann::json& verdict);
+Result<std::optional<ExperimentRow>> get(Connection& db, const std::string& id);
+Result<std::vector<ExperimentRow>> forGame(Connection& db, const GameId& game);   // oldest first
+Status remove(Connection& db, const std::string& id);
+}  // namespace experiments
+
 // ---- artifacts ----
 struct ArtifactRow {
     ArtifactId id;

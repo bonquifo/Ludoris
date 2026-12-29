@@ -36,6 +36,17 @@ CREATE TABLE game_settings_files (
   game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
   path TEXT NOT NULL CHECK(length(path) BETWEEN 1 AND 2048)
 );
+
+-- A guided experiment: one recording, one change the player makes, a second recording, and what came of it.
+CREATE TABLE experiments (
+  id TEXT PRIMARY KEY CHECK(length(id) = 36),
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  question TEXT NOT NULL CHECK(length(question) BETWEEN 1 AND 32),
+  baseline_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  candidate_session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+  verdict_json TEXT CHECK(verdict_json IS NULL OR json_valid(verdict_json)),
+  created_utc INTEGER NOT NULL
+);
 )SQL";
 
 }  // namespace ludoris::storage::migrations_sql

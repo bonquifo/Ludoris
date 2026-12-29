@@ -853,6 +853,71 @@ Status removeKind(Connection& db, const SessionId& session, const std::string& k
 
 }  // namespace facts
 
+// ================= guided experiments =================
+namespace experiments {
+
+namespace {
+constexpr const char* kColumns = "SELECT id, game_id, question, baseline_session_id, candidate_session_id, verdict_json, created_utc "
+                                 "FROM experiments ";
+
+Result<ExperimentRow> read(Statement& st) {
+    ExperimentRow e;
+    e.id = st.text(0);
+    const auto game = GameId::parse(st.text(1));
+    const auto baseline = SessionId::parse(st.text(3));
+    if (!game || !baseline) return makeError(ErrorCode::IntegrityError, Subsystem::Storage, "A stored experiment cannot be read.");
+    e.gameId = *game;
+    e.question = st.text(2);
+    e.baseline = *baseline;
+    if (const auto candidate = st.optText(4)) e.candidate = SessionId::parse(*candidate);
+    if (const auto verdict = st.optText(5)) e.verdict = nlohmann::json::parse(*verdict, nullptr, false);
+    e.createdUtc = UtcMicros{st.i64(6)};
+    return e;
+}
+
+Result<std::vector<ExperimentRow>> rows(Connection& db, const std::string& where, const std::string& key) {
+    LUDORIS_TRY(st, db.prepare(std::string(kColumns) + where));
+    st.value().bind(1, key);
+    std::vector<ExperimentRow> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) return out;
+        LUDORIS_TRY(e, read(st.value()));
+        out.push_back(std::move(e.value()));
+    }
+}
+}  // namespace
+
+Status insert(Connection& db, const ExperimentRow& e) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO experiments(id, game_id, question, baseline_session_id, created_utc) VALUES(?,?,?,?,?);"));
+    st.value().bind(1, e.id).bind(2, e.gameId.toString()).bind(3, e.question).bind(4, e.baseline.toString()).bind(5, e.createdUtc.value);
+    return st.value().run();
+}
+
+Status finish(Connection& db, const std::string& id, const SessionId& candidate, const nlohmann::json& verdict) {
+    LUDORIS_TRY(st, db.prepare("UPDATE experiments SET candidate_session_id = ?, verdict_json = ? WHERE id = ?;"));
+    st.value().bind(1, candidate.toString()).bind(2, verdict.dump()).bind(3, id);
+    return st.value().run();
+}
+
+Result<std::optional<ExperimentRow>> get(Connection& db, const std::string& id) {
+    LUDORIS_TRY(found, rows(db, "WHERE id = ?;", id));
+    if (found.value().empty()) return std::optional<ExperimentRow>();
+    return std::optional<ExperimentRow>(std::move(found.value().front()));
+}
+
+Result<std::vector<ExperimentRow>> forGame(Connection& db, const GameId& game) {
+    return rows(db, "WHERE game_id = ? ORDER BY created_utc, id;", game.toString());
+}
+
+Status remove(Connection& db, const std::string& id) {
+    LUDORIS_TRY(st, db.prepare("DELETE FROM experiments WHERE id = ?;"));
+    st.value().bind(1, id);
+    return st.value().run();
+}
+
+}  // namespace experiments
+
 // ================= artifacts =================
 namespace artifacts {
 
