@@ -1,0 +1,106 @@
+// The estimators of "how this game works" over SYNTHETIC inputs: positive, negative, contradiction and missing data.
+#include "analysis/traits/traits.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+
+namespace ludoris::analysis::traits {
+namespace {
+
+Trait of(const Inputs& in, const std::string& id) {
+    for (auto& t : evaluate(in))
+        if (t.id == id) return t;
+    ADD_FAILURE() << "no trait " << id;
+    return {};
+}
+
+Recording recording(double seconds = 600) {
+    Recording r;
+    r.sessionId = "session";
+    r.seconds = seconds;
+    return r;
+}
+
+TEST(Traits, EmptyInputsAreUnknownWithAReason) {
+    for (const auto& t : evaluate(Inputs{})) {
+        EXPECT_EQ(t.level, Level::Unknown) << t.id;
+        EXPECT_TRUE(t.why.has_value()) << t.id;
+        EXPECT_TRUE(t.value.empty()) << t.id;
+    }
+}
+
+TEST(Traits, OneSourceIsPossibleTwoAreLikelyAndDisagreementIsPossible) {
+    Inputs in;
+    auto r = recording();
+    r.observed.presentation = PresentationSummary{PresentModeKind::ComposedFlip, 0.99, 1, false, {}};
+    in.recordings = {r};
+    EXPECT_EQ(of(in, "window_mode").level, Level::Possible);
+    in.settingsNow = {{"window_mode", "FullscreenMode", "1", "game settings"}};
+    EXPECT_EQ(of(in, "window_mode").level, Level::Likely);
+    in.settingsNow = {{"window_mode", "FullscreenMode", "0", "game settings"}};
+    const auto clash = of(in, "window_mode");
+    EXPECT_EQ(clash.level, Level::Possible);
+    EXPECT_FALSE(clash.against.empty());
+}
+
+TEST(Traits, ExperimentRaisesAndLowers) {
+    Inputs in;
+    auto r = recording();
+    r.observed.presentation = PresentationSummary{PresentModeKind::ComposedFlip, 0.99, 1, false, {}};
+    in.recordings = {r};
+    EXPECT_EQ(of(in, "vsync").experiment, "display_cap");
+    in.experiments = {{"display_cap", true, true}};
+    EXPECT_EQ(of(in, "vsync").level, Level::Likely);
+    in.experiments = {{"display_cap", true, false}};
+    EXPECT_EQ(of(in, "vsync").level, Level::Possible);
+}
+
+TEST(Traits, FramesShownIsObserved) {
+    Inputs in;
+    auto r = recording();
+    r.drawnFps = 207;
+    r.shownFps = 60;
+    in.recordings = {r};
+    const auto t = of(in, "frames_shown");
+    EXPECT_EQ(t.level, Level::Observed);
+    EXPECT_EQ(t.value, "fewer_shown");
+}
+
+TEST(Traits, MemoryGrowthPatterns) {
+    Inputs in;
+    auto r = recording();
+    r.privateStart = 2e9;
+    r.privateEarly = 3.8e9;
+    r.privateEnd = 4e9;
+    r.privatePeak = 4e9;
+    in.recordings = {r};
+    EXPECT_EQ(of(in, "memory_growth").value, "while_loading");
+    in.recordings[0].privateEarly = 2.2e9;
+    EXPECT_EQ(of(in, "memory_growth").value, "steady");
+    in.recordings[0].privateEnd = in.recordings[0].privatePeak = 2.05e9;
+    EXPECT_EQ(of(in, "memory_growth").value, "level");
+    in.recordings[0].seconds = 20;
+    EXPECT_EQ(of(in, "memory_growth").level, Level::Unknown);
+}
+
+TEST(Traits, SkippedThreadsSayWhy) {
+    Inputs in;
+    auto r = recording();
+    r.observed.threadSamplingNote = "anti-cheat software";
+    in.recordings = {r};
+    const auto t = of(in, "busy_thread");
+    EXPECT_EQ(t.level, Level::Unknown);
+    EXPECT_EQ(t.why, Why::ThreadsSkipped);
+}
+
+TEST(Traits, ProtectionFromFiles) {
+    Inputs in;
+    in.inspected = true;
+    EXPECT_EQ(of(in, "protection").value, "none_found");
+    in.encryptedCode = true;
+    EXPECT_EQ(of(in, "protection").value, "encrypted_code");
+}
+
+}  // namespace
+}  // namespace ludoris::analysis::traits
