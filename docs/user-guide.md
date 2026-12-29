@@ -93,8 +93,10 @@ graphics, processor and threads, memory, loading, frame pacing and display, libr
 - **Why?** lists what the item rests on. These are estimates from the outside: Ludoris never reads the running game's
   memory, and it says "seems to" where it is estimating.
 - Some items need a **detailed recording**, which needs Ludoris started as administrator: which libraries the game
-  loaded (including overlays), where processor time goes, and how threads hand work to each other. Ludoris never asks
-  for administrator rights itself.
+  loaded (including overlays), where processor time goes, its busiest functions, and how threads hand work to each
+  other. Ludoris never asks for administrator rights itself.
+- For a Unity IL2CPP game, run **Deeper analysis** as well: the busiest functions then have their names instead of
+  addresses. The names are kept in Ludoris's own data folder.
 - Thread names and loads are read from outside with the least access Windows offers. Games with anti-cheat software are
   skipped, and you can turn it off under **Preferences → Record thread names and load**.
 - A session report has a link to what that one recording showed.

@@ -74,6 +74,8 @@ public:
     std::vector<EtwRow> finish(std::int64_t endNs);
     // Call once, after finish().
     DetailFacts facts(std::int64_t endNs, const FunctionRangesSource& functions) const;
+    // The file, in the game's program folder, whose function table those ranges come from; empty before it was seen.
+    std::string codeModuleName() const { return codeModule_ < modules_.size() ? modules_[codeModule_].name : std::string(); }
 
 private:
     struct Module {
@@ -130,6 +132,7 @@ private:
     std::map<std::uint64_t, Range> ranges_;                       // loaded now, by base
     std::vector<std::pair<std::uint64_t, Range>> unloaded_;
     std::size_t gameModule_ = kNone;
+    std::size_t codeModule_ = kNone;   // holds the game's own code: its program, or GameAssembly.dll beside it
 
     std::vector<Thread> threads_;
     std::unordered_map<std::uint32_t, std::size_t> liveThreads_;

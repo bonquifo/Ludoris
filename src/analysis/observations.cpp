@@ -131,6 +131,7 @@ void readDetail(Observations& out) {
             CpuSampleSummary s;
             s.total = number<std::int64_t>(v, "total").value_or(0);
             s.gameShare = real(v, "game_share");
+            s.codeFile = text(v, "code_file");
             for (const auto& r : objects(v, "roles")) s.roles.push_back({text(r, "role"), real(r, "share")});
             for (const auto& m : objects(v, "modules")) s.modules.push_back({text(m, "name"), text(m, "role"), real(m, "share")});
             for (const auto& x : objects(v, "functions"))

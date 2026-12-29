@@ -192,13 +192,20 @@ void DetailCollector::onImage(const EtwEvent& e) {
         m.name = name;
         m.inGameFolder = under(path, gameFolder_) || under(path, engineFolder_);
         const bool own = !exePath_.empty() && path == exePath_;
-        m.role = own ? "game" : roles_.classify(name, m.inGameFolder, startsWith(path, L"\\windows\\"));
+        // A Unity IL2CPP game's own code is in GameAssembly.dll; the program beside it only starts it.
+        const bool compiled = name == "gameassembly.dll" && m.inGameFolder;
+        m.role = own || compiled ? "game" : roles_.classify(name, m.inGameFolder, startsWith(path, L"\\windows\\"));
         m.atSeconds = static_cast<double>(e.timestampNs) / 1e9;
         m.atStart = e.timestampNs < cfg_.originNs + 1'000'000'000;
         modules_.push_back(std::move(m));
         index = modules_.size() - 1;
         moduleByName_.emplace(name, index);
         if (own) gameModule_ = index;
+        if (own && codeModule_ == kNone) codeModule_ = index;
+        if (compiled) {
+            codeModule_ = index;
+            gameRvas_.clear();
+        }
     }
     const std::uint64_t end = e.address + std::max<std::uint64_t>(e.bytes, 1);
     for (auto it = ranges_.lower_bound(e.address); it != ranges_.end() && it->first < end;) it = ranges_.erase(it);
@@ -214,7 +221,7 @@ void DetailCollector::onSample(const EtwEvent& e) {
     }
     if (const Range* r = rangeOf(e.address)) {
         ++moduleSamples_[r->module];
-        if (r->module == gameModule_) {
+        if (r->module == codeModule_) {
             auto it = ranges_.upper_bound(e.address);
             --it;
             const auto rva = static_cast<std::uint32_t>(e.address - it->first);
@@ -418,11 +425,12 @@ DetailFacts DetailCollector::facts(std::int64_t endNs, const FunctionRangesSourc
             }
             for (const auto& [rva, count] : largest(byFunction, 10)) top.push_back({{"rva", rva}, {"share", share(count, samples_)}});
         }
-        const std::uint64_t inGame = gameModule_ != kNone && byModule.count(gameModule_) ? byModule.at(gameModule_) : 0;
+        const std::uint64_t inGame = byRole.count("game") ? byRole.at("game") : 0;
         out.emplace_back("cpu_samples", nlohmann::json{{"total", samples_},
                                                        {"roles", std::move(roles)},
                                                        {"modules", std::move(list)},
                                                        {"functions", std::move(top)},
+                                                       {"functions_in", codeModuleName()},
                                                        {"game_share", share(inGame, samples_)}});
     }
 

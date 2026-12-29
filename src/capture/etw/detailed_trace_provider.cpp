@@ -1,6 +1,7 @@
 #include "detailed_trace_provider.h"
 
 #include "../../inspection/byte_source.h"
+#include "../../inspection/gamecode/symbol_names.h"
 #include "../capture_events.h"
 #include "detail_collector.h"
 #include "etw_decoder.h"
@@ -738,7 +739,14 @@ void DetailedTraceProvider::Impl::teardown(const std::string& why) {
         if (collector) {
             auto more = collector->finish(endNs);
             rows.insert(rows.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
-            learned = collector->facts(endNs, [this] { return functionRangesOf(ctx.gameExecutable); });
+            const auto codeFile = [this] {
+                return collector->codeModuleName() == "gameassembly.dll" ? ctx.gameExecutable.parent_path() / L"GameAssembly.dll"
+                                                                        : ctx.gameExecutable;
+            };
+            learned = collector->facts(endNs, [&codeFile] { return functionRangesOf(codeFile()); });
+            // Which build of that file the offsets belong to, so that names are only given to the same one.
+            for (auto& [kind, value] : learned)
+                if (kind == "cpu_samples") value["code_file"] = inspection::gamecode::codeFileKey(codeFile());
         }
     }
     sendRows(std::move(rows));

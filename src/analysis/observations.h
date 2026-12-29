@@ -68,6 +68,7 @@ struct CpuSampleSummary {
     std::vector<RoleShare> roles;
     std::vector<ModuleShare> modules;
     std::vector<FunctionShare> functions;
+    std::string codeFile;                  // which build of the file those offsets are in (inspection::gamecode::codeFileKey)
 };
 
 struct SizeShare {

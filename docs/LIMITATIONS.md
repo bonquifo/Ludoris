@@ -75,7 +75,10 @@ What this version cannot do, or has not been shown to do.
   algorithms are, how its own memory manager works inside, and what any thread does within a frame.
 - Threads are not opened for games with anti-cheat evidence.
 - The detailed recording names libraries by their file name; one it does not know is shown as a library of the game or
-  as other code. A loaded library was not necessarily used. Processor samples inside the game's own program are not
-  translated into function names. Graphics memory moving between the card and the PC is not recorded.
+  as other code. A loaded library was not necessarily used. Graphics memory moving between the card and the PC is not
+  recorded.
+- Busiest functions have names only for Unity IL2CPP games whose Deeper analysis read the same build of
+  `GameAssembly.dll`; otherwise they are shown as addresses. A function the compiler merged into its caller is counted
+  as the caller.
 - NVIDIA graphics only for capture. Windows 11 x64 only.
 - The package is unsigned.

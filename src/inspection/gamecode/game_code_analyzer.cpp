@@ -6,6 +6,7 @@
 #include "../pe_parser.h"
 #include "code_findings.h"
 #include "il2cpp_calls.h"
+#include "symbol_names.h"
 
 #include <algorithm>
 #include <array>
@@ -39,6 +40,7 @@ struct Job {
     const CodeRules& rules = CodeRules::embedded();
     DeepOutcome outcome;
     nlohmann::json files = nlohmann::json::array();
+    std::optional<fs::path> namesDir;   // Ludoris's cache, for function names
 
     std::chrono::milliseconds timeFor() const {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
@@ -148,6 +150,15 @@ struct Job {
             outcome.notes.push_back("The calls between functions could not be read: the report about them is too large.");
         }
 
+        // Names by address, for the processor samples of a later detailed recording.
+        if (namesDir) {
+            std::map<std::uint32_t, std::string> names;
+            for (const auto& m : program.methods)
+                if (m.rva && m.type < program.types.size())
+                    names.emplace(*m.rva, safeName(program.types[m.type].name) + "." + safeName(m.name));
+            writeFunctionNames(*namesDir, codeFileKey(layout.binary), names);
+        }
+
         const CodeGraph graph = buildIl2cppGraph(program, rules, calls);
         if (namesOnly || read.value().incomplete) outcome.analysisIncomplete = true;
         if (namesOnly) {
@@ -202,6 +213,7 @@ Result<DeepOutcome> GameCodeAnalyzer::analyze(const fs::path& executable, const 
     }
 
     Job job{options_, *runner, executable.parent_path(), stop, Clock::now() + options_.budget};
+    job.namesDir = root_.dir(storage::Dir::Cache);
     job.outcome.details = {{"kind", codeKindName(layout.kind)}, {"reader", reader}, {"rulesVersion", job.rules.version()}};
     job.outcome.notes = layout.notes;
     if (layout.kind == CodeKind::UnityIl2cpp) {

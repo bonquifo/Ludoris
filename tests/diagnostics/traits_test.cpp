@@ -102,5 +102,34 @@ TEST(Traits, ProtectionFromFiles) {
     EXPECT_EQ(of(in, "protection").value, "encrypted_code");
 }
 
+TEST(Traits, BusiestFunctionsAreNamedOnlyWhereKnown) {
+    Inputs in;
+    auto r = recording();
+    CpuSampleSummary samples;
+    samples.total = 1000;
+    samples.functions = {{0x1000, 0.20}, {0x2000, 0.10}};
+    r.observed.cpuSamples = samples;
+    in.recordings = {r};
+    EXPECT_EQ(of(in, "hot_code").value, "unnamed");
+    in.recordings.front().functionNames = {{0x1000, "Enemy.Update"}};
+    const auto t = of(in, "hot_code");
+    EXPECT_EQ(t.value, "named");
+    ASSERT_EQ(t.names.size(), 2u);
+    EXPECT_EQ(t.names[0], "Enemy.Update");
+    EXPECT_EQ(t.names[1], "function at 0x2000");
+}
+
+TEST(Traits, ThePresentingRuntimeSupportsOrContradictsTheFiles) {
+    Inputs in;
+    in.inspected = true;
+    in.files = {{"graphics_api", "gfx.d3d11", "Direct3D 11", "pe_import", "d3d11.dll"}};
+    auto r = recording();
+    r.observed.facts = {{"present_runtime", 0, {{"runtime", "DXGI"}}}};
+    in.recordings = {r};
+    EXPECT_EQ(of(in, "graphics_api").level, Level::Likely);
+    in.recordings.front().observed.facts = {{"present_runtime", 0, {{"runtime", "D3D9"}}}};
+    EXPECT_FALSE(of(in, "graphics_api").against.empty());
+}
+
 }  // namespace
 }  // namespace ludoris::analysis::traits

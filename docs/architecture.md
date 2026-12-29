@@ -51,6 +51,9 @@ profile, all read-only and only for recognized keys. `application\settings_captu
 
 Observations other than frames and sensor values (threads, screen mode, shader cache growth, settings, what a detailed
 recording saw) are **facts**: capture events `fact:<kind>` that the finalizer stores in `session_facts`.
+Deeper analysis of a Unity IL2CPP game also writes its function names by address to `cache\il2cpp\`, keyed by the size
+and change time of `GameAssembly.dll`; a detailed recording stores the same key with its busiest sampled offsets.
+
 `analysis\traits` is a pure function from inspection evidence, facts, metrics and finished experiments to a fixed list of
 items, each with a confidence and what it rests on. `application\traits_explain` gathers its inputs, and
 `application\experiments` refuses a comparison in which more than the named setting changed.

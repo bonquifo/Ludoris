@@ -89,6 +89,7 @@ private:
         using DupKey = std::tuple<std::uint64_t, std::int64_t, bool, double, std::string, std::string>;
         std::deque<DupKey> dupOrder;
         std::set<DupKey> dups;
+        bool runtimeNoted = false;
         explicit StreamState(std::int64_t tolerance) : monitor(tolerance) {}
     };
     void emitEvent(const char* kind, std::int64_t qpc, nlohmann::json detail);

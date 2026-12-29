@@ -2,6 +2,7 @@
 
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/sensors/sensor_series.h"
+#include "../inspection/gamecode/symbol_names.h"
 #include "../inspection/inspection_service.h"
 #include "../inspection/settings/nvidia_profile.h"
 #include "../platform/text.h"
@@ -293,7 +294,7 @@ std::string titleOf(const std::string& id) {
         {"frame_generation", "Frame generation"}, {"gpu_work", "Work on the graphics card"}, {"busy_thread", "Busiest thread"},
         {"worker_threads", "Threads at work"}, {"thread_roles", "Thread names"}, {"wake_pairs", "Threads waking each other"},
         {"core_movement", "Movement between cores"}, {"processor_time", "Where processor time goes"},
-        {"busy_code", "Busiest files of code"}, {"memory_reserve", "Memory reserved ahead"}, {"memory_growth", "Memory over time"},
+        {"busy_code", "Busiest files of code"}, {"hot_code", "Busiest functions"}, {"memory_reserve", "Memory reserved ahead"}, {"memory_growth", "Memory over time"},
         {"memory_reuse", "Memory across repeats"}, {"allocation_churn", "Memory requests"}, {"paging", "Paging"},
         {"gpu_memory", "Graphics memory"}, {"streaming", "Loading during play"}, {"loading_technology", "Loading technology"},
         {"shader_compilation", "Shader compilation"}, {"frames_shown", "Frames drawn and shown"},
@@ -416,6 +417,14 @@ std::string textOf(const Trait& t) {
             parts.push_back((id == "processor_time" ? roleWords(name) : name) + " " + percent(get(t, name.c_str())));
         return "Processor samples in the game: " + join(parts) + ".";
     }
+    if (id == "hot_code") {
+        std::vector<std::string> parts;
+        for (const auto& name : t.names) parts.push_back(name + " " + percent(get(t, name.c_str())));
+        std::string out = "Of all processor samples in the game, the most in its own code were in " + join(parts) + ".";
+        if (v == "unnamed")
+            out += " For a Unity IL2CPP game, running Deeper analysis before recording puts names to these.";
+        return out;
+    }
     if (id == "memory_reserve")
         return v == "yes" ? "The game " + shows + "reserve a large block of memory and use it gradually (" +
                                 size(get(t, "reserved_bytes")) + " reserved, " + size(get(t, "used_bytes")) + " in use)."
@@ -522,6 +531,19 @@ std::string groupTitle(traits::Group group) {
     return {};
 }
 
+namespace {
+
+// Puts names to the sampled offsets when deeper analysis of that very build of the file wrote them.
+void nameFunctions(storage::Store& store, traits::Recording& recording) {
+    const auto& samples = recording.observed.cpuSamples;
+    if (!samples || samples->functions.empty()) return;
+    std::vector<std::uint32_t> addresses;
+    for (const auto& f : samples->functions) addresses.push_back(f.rva);
+    recording.functionNames = inspection::gamecode::readFunctionNames(store.root().dir(storage::Dir::Cache), samples->codeFile, addresses);
+}
+
+}  // namespace
+
 Result<traits::Inputs> traitInputs(storage::Store& store, const GameId& game, const std::optional<BuildId>& build, int* otherBuilds) {
     std::vector<storage::SessionRow> sessions;
     std::optional<BuildId> wanted = build;
@@ -560,6 +582,7 @@ Result<traits::Inputs> traitInputs(storage::Store& store, const GameId& game, co
         if (!store.readOnly()) (void)analysis::ensureAnalyzed(store, s.id);
         auto guard = store.lock();
         LUDORIS_TRY(recording, readRecording(guard.db(), s));
+        nameFunctions(store, recording.value());
         in.recordings.push_back(std::move(recording.value()));
     }
     {
@@ -617,6 +640,7 @@ Result<std::vector<TraitItem>> sessionTraits(storage::Store& store, const Sessio
         auto guard = store.lock();
         LUDORIS_TRY(row, storage::sessions::get(guard.db(), session));
         LUDORIS_TRY(recording, readRecording(guard.db(), row.value()));
+        nameFunctions(store, recording.value());
         in.recordings.push_back(std::move(recording.value()));
     }
     std::vector<TraitItem> out;

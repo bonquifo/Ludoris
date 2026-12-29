@@ -168,6 +168,29 @@ Trait graphicsApi(const Inputs& in) {
             addOnce(t.names, f.label);
             t.sources.push_back({'F', f.module.empty() ? f.source : f.module, {}, f.ruleId});
         }
+    // How the frames were handed to Windows narrows it down: a weak second source, or a disagreement to show.
+    if (const auto* r = latestWithFact(in, "present_runtime")) {
+        const std::string runtime = factOf(*r, "present_runtime")->value("runtime", std::string());
+        const auto fits = [&](const std::string& name) {
+            const bool d3d9 = contains(name, "Direct3D 9"), other = contains(name, "Vulkan") || contains(name, "OpenGL");
+            if (runtime == "D3D9") return d3d9;
+            if (runtime == "DXGI") return !d3d9 && !other;
+            return other;
+        };
+        if (runtime == "DXGI" || runtime == "D3D9" || runtime == "Other") {
+            const Source source{'P', "frames presented through " + runtime, r->sessionId, {}};
+            const auto match = std::find_if(t.names.begin(), t.names.end(), fits);
+            if (match != t.names.end()) {
+                std::rotate(t.names.begin(), match, match + 1);
+                t.sources.push_back(source);
+            } else if (!t.names.empty()) {
+                t.against.push_back(source);
+            } else {
+                t.names.push_back(runtime == "DXGI" ? "Direct3D 10, 11 or 12" : runtime == "D3D9" ? "Direct3D 9" : "Vulkan or OpenGL");
+                t.sources.push_back(source);
+            }
+        }
+    }
     if (t.names.empty())
         return unknown(std::move(t), !in.inspected ? Why::NotInspected : in.encryptedCode ? Why::EncryptedCode : Why::NotReported);
     t.value = t.names.front();
@@ -501,6 +524,34 @@ Trait sampleShares(const Inputs& in, const char* id, const char* list, const cha
 
 // ---- memory ----
 
+// The busiest functions of the game's own code. Names exist only where deeper analysis of the same file found them.
+Trait hotCode(const Inputs& in) {
+    auto t = make("hot_code", Group::Processor);
+    const auto* r = latestWith(in, [](const Recording& x) { return x.observed.cpuSamples && !x.observed.cpuSamples->functions.empty(); });
+    if (auto m = missingDetail(in, t, r)) return *m;
+    bool named = false;
+    for (const auto& f : r->observed.cpuSamples->functions) {
+        if (t.names.size() == 5) break;
+        const auto known = r->functionNames.find(f.rva);
+        std::string name;
+        if (known != r->functionNames.end()) {
+            name = known->second;
+            named = true;
+        } else {
+            char buffer[32];
+            std::snprintf(buffer, sizeof(buffer), "function at 0x%X", static_cast<unsigned>(f.rva));
+            name = buffer;
+        }
+        if (t.numbers.count(name)) continue;
+        t.names.push_back(name);
+        t.numbers[name] = f.share;
+    }
+    t.value = named ? "named" : "unnamed";
+    t.sources.push_back({'K', "processor samples in the game\xE2\x80\x99s code", r->sessionId, {}});
+    t.level = Level::Observed;
+    return t;
+}
+
 Trait reserveUpFront(const Inputs& in) {
     auto t = make("memory_reserve", Group::Memory);
     const auto* r = latestWith(in, [](const Recording& x) { return x.virtualPeak && x.privatePeak; });
@@ -825,6 +876,7 @@ std::vector<Trait> evaluate(const Inputs& in) {
             coreMovement(in),
             sampleShares(in, "processor_time", "roles", "role"),
             sampleShares(in, "busy_code", "modules", "name"),
+            hotCode(in),
             reserveUpFront(in),
             growthPattern(in),
             reuse(in),

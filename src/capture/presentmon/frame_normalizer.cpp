@@ -238,7 +238,13 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
     if (newPresent) {
         ++stats_.presentsSeen;
         if (dropped) ++stats_.droppedPresents;
-        registry_.observePresent(pid, swapChain, map_.presentRuntime == kNoColumn ? std::string() : trimCell(cell(map_.presentRuntime)), *qpc, dropped);
+        const std::string runtime = map_.presentRuntime == kNoColumn ? std::string() : std::string(trimCell(cell(map_.presentRuntime)));
+        registry_.observePresent(pid, swapChain, runtime, *qpc, dropped);
+        // Which runtime presented says something about the graphics library; noted once for each stream.
+        if (!state->runtimeNoted && config_.sink && (runtime == "DXGI" || runtime == "D3D9" || runtime == "Other")) {
+            state->runtimeNoted = true;
+            config_.sink->onEvent(factEvent("present_runtime", elapsed.value(), {{"runtime", runtime}, {"stream", streamKey}}));
+        }
 
         // PresentMon writes 0 for CPU/GPU values it could not compute, so a 0 means "not available" whenever the frame has no
         // start-to-start time (MsBetweenAppStart is 0 or NA). Every missing value stays nullopt, never 0.

@@ -87,6 +87,7 @@ struct Recording {
     std::string route;                        // the player's route name; runs of the same route are comparable
     double seconds = 0;
     bool detailed = false;                    // made with the kernel trace
+    std::map<std::uint32_t, std::string> functionNames;   // of the sampled offsets, when deeper analysis named them
     Observations observed;
     std::vector<SettingValue> settings;
     std::vector<FindingFact> findings;        // triggered ones
