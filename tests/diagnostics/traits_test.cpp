@@ -122,7 +122,7 @@ TEST(Traits, BusiestFunctionsAreNamedOnlyWhereKnown) {
 TEST(Traits, ThePresentingRuntimeSupportsOrContradictsTheFiles) {
     Inputs in;
     in.inspected = true;
-    in.files = {{"graphics_api", "gfx.d3d11", "Direct3D 11", "pe_import", "d3d11.dll"}};
+    in.files = {{"gfx.d3d11", "graphics_api", "pe_import", "d3d11.dll", "Direct3D 11"}};
     auto r = recording();
     r.observed.facts = {{"present_runtime", 0, {{"runtime", "DXGI"}}}};
     in.recordings = {r};
