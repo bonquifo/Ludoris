@@ -5,6 +5,7 @@
 #include "../platform/qpc.h"
 #include "../platform/text.h"
 #include "format.h"
+#include "game_analysis.h"
 
 #include <cmath>
 #include <windows.h>
@@ -105,9 +106,17 @@ Result<GameCard> makeCard(storage::Connection& db, const storage::DataRoot& root
     }
     if (item.profile.selectedPath)
         card.executable = toUtf8(std::filesystem::path(fromUtf8(*item.profile.selectedPath)).filename().native());
+    // The same numbers as the game page: over every recording of the current setup.
+    std::optional<double> shown = item.shownFps;
     card.avgFps = item.avgFps;
     card.onePercentLowFps = item.onePctLowFps;
-    if (item.avgFps && item.shownFps && std::abs(*item.shownFps - *item.avgFps) > 0.10 * *item.avgFps) card.shownFps = item.shownFps;
+    LUDORIS_TRY(numbers, currentSetupNumbers(db, item.profile.id));
+    if (const auto& current = numbers.value(); current && current->avgFps) {
+        card.avgFps = current->avgFps;
+        card.onePercentLowFps = current->onePercentLowFps;
+        shown = current->shownFps;
+    }
+    if (card.avgFps && shown && std::abs(*shown - *card.avgFps) > 0.10 * *card.avgFps) card.shownFps = shown;
     card.reportCount = item.reportCount;
 
     if (item.reportCount > 0) {

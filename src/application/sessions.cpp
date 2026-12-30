@@ -5,6 +5,7 @@
 #include "format.h"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <cstdio>
 
@@ -110,8 +111,11 @@ Result<HistoryView> loadHistory(storage::Store& store, const GameId& game, const
     view.game = game;
 
     std::vector<storage::SessionRow> rows;
+    std::set<std::string> leftOut;
     {
         auto guard = store.lock();
+        LUDORIS_TRY(excluded, storage::sessions::excludedForGame(guard.db(), game));
+        leftOut.insert(excluded.value().begin(), excluded.value().end());
         LUDORIS_TRY(profileResult, storage::games::get(guard.db(), game));
         auto& profile = profileResult.value();
         view.gameName = profile.profile.displayName;
@@ -156,6 +160,8 @@ Result<HistoryView> loadHistory(storage::Store& store, const GameId& game, const
         e.route = conditions.routeId;
         e.start = s.startUtc ? s.startUtc->value : 0;
         e.row.id = s.id;
+        e.row.completed = s.state == CaptureState::Completed;
+        e.row.included = !leftOut.count(s.id.toString());
         e.row.title = runTitle(conditions, s.label);
         e.row.duration = duration(s.activeDurationNs);
         if (run != runs.runs.end()) {

@@ -283,6 +283,49 @@ Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& g
     return view;
 }
 
+Result<std::optional<game_analysis::Numbers>> currentSetupNumbers(storage::Connection& db, const GameId& game) {
+    LUDORIS_TRY(sessions, storage::sessions::forGame(db, game));
+    LUDORIS_TRY(excluded, storage::sessions::excludedForGame(db, game));
+    const std::set<std::string> leftOut(excluded.value().begin(), excluded.value().end());
+    std::vector<game_analysis::RecordingFacts> facts;
+    for (const auto& s : sessions.value()) {
+        if (s.state != CaptureState::Completed || s.origin != SessionOrigin::Local || leftOut.count(s.id.toString())) continue;
+        game_analysis::RecordingFacts one;
+        one.sessionId = s.id.toString();
+        one.startUtc = s.startUtc ? s.startUtc->value : 0;
+        one.detailed = s.kind == SessionKind::Detailed;
+        LUDORIS_TRY(summaries, summariesOf(db, s.id));
+        const Summary* primary = nullptr;
+        for (const char* domain : {"app_frame", "app_present", "displayed"})
+            if (const auto found = summaries.value().find(domain); found != summaries.value().end()) {
+                primary = &found->second;
+                break;
+            }
+        if (!primary) continue;
+        auto run = analysis::loadRunDescriptor(db, s.id);
+        if (!run) {
+            if (run.error().code != ErrorCode::InvalidState) return run.error();
+            continue;
+        }
+        one.fields = run.value().fields;
+        one.frames = primary->frames;
+        one.activeSeconds = primary->seconds;
+        const auto histogram = primary->full.value("histogram", nlohmann::json::object());
+        if (histogram.contains("counts")) one.histogram = histogram.at("counts").get<std::vector<std::int64_t>>();
+        one.overflowCount = histogram.value("overflow_count", std::int64_t{0});
+        one.overflowDurationMs = histogram.value("overflow_duration_ms", 0.0);
+        if (const auto shown = summaries.value().find("displayed"); shown != summaries.value().end() && primary != &shown->second) {
+            one.shownFrames = shown->second.frames;
+            one.shownSeconds = shown->second.seconds;
+        }
+        facts.push_back(std::move(one));
+    }
+    if (facts.empty()) return std::optional<game_analysis::Numbers>{};
+    const auto result = game_analysis::analyzeGame(std::move(facts));
+    if (result.numbers.recordings == 0) return std::optional<game_analysis::Numbers>{};
+    return std::optional<game_analysis::Numbers>(result.numbers);
+}
+
 Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const Now& now, const game_analysis::SetupChoice& choice) {
     LUDORIS_TRY(view, loadGameAnalysis(store, game, now, choice));
     const auto& result = view.value().result;

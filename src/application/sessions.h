@@ -31,6 +31,8 @@ struct RunRow {
     std::optional<double> avgFps;
     std::optional<double> onePercentLowFps;
     std::optional<SessionId> compareWith; // the recording a retest changed one setting from
+    bool completed = false;               // only a finished recording is part of the game analysis
+    bool included = true;                 // false when the player left it out of the game analysis
 };
 
 struct RunGroup {

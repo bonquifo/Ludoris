@@ -37,6 +37,10 @@ using AnalysisProgress = std::function<void(int done, int total)>;
 Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& game, const Now& now,
                                           const analysis::game::SetupChoice& choice = {}, const AnalysisProgress& progress = {});
 
+// The numbers a game card shows: the current setup of the game analysis, from stored summaries only (nothing is analysed
+// here, so it is quick). Empty when no recording has been analysed yet.
+Result<std::optional<analysis::game::Numbers>> currentSetupNumbers(storage::Connection& db, const GameId& game);
+
 // The flow of work through the PC over every recording of the chosen setup, marked with what recurs.
 Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const Now& now, const analysis::game::SetupChoice& choice = {});
 
