@@ -109,6 +109,7 @@ struct DxgiAdapterInfo {
     std::optional<PciAddress> pci;            // from D3DKMTQueryAdapterInfo(KMTQAITYPE_ADAPTERADDRESS)
     Measured<std::string> pciLocation;        // status for the lookup above
     Measured<std::string> hags;               // hardware-accelerated GPU scheduling for this adapter (WDDM 2.7 caps)
+    Measured<bool> integrated;                // DXCore IsIntegrated
     bool isSoftware() const { return softwareFlag || basicRenderDriver; }
 };
 class IDxgiAdapterProvider {
@@ -147,6 +148,7 @@ struct NvmlDeviceInfo {
     Measured<int> pcieWidthMax;
     Measured<int> pcieGenerationCurrent;
     Measured<int> pcieWidthCurrent;
+    Measured<int> fanCount;
 };
 
 // Every gpu.* channel of metric_registry.cpp, in a fixed order.

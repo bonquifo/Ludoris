@@ -105,4 +105,20 @@ MemoryInfo buildMemoryInfo(const Result<MemoryCounters>& counters, const Result<
     return info;
 }
 
+PlatformInfo buildPlatformInfo(const Result<std::vector<std::uint8_t>>& smbiosRaw) {
+    PlatformInfo out;
+    const auto unread = [&](const std::string& why) {
+        out.boardManufacturer = Measured<std::string>::missing(MetricStatus::NotCollected, why, SourceRef{"smbios", "", "system"});
+        out.boardProduct = out.boardManufacturer;
+        return out;
+    };
+    if (!smbiosRaw) return unread("SMBIOS unavailable: " + smbiosRaw.error().userMessage);
+    const auto parsed = parseSmbiosRawFirmwareTable(smbiosRaw.value());
+    if (!parsed) return unread("SMBIOS unparseable: " + parsed.error().userMessage);
+    out.boardManufacturer = parsed.value().boardManufacturer;
+    out.boardProduct = parsed.value().boardProduct;
+    for (const auto& d : parsed.value().devices) out.memorySlots.push_back({d.locator, d.populated, d.sizeBytes});
+    return out;
+}
+
 }  // namespace ludoris::inventory

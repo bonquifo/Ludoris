@@ -111,6 +111,8 @@ struct PdhSnapshot {
     DiskPdhReading disk;                            // the mapped physical disk
     std::optional<ProcessCounterReading> process;   // absent when the source does not collect these
     std::vector<CoreReading> cores;                 // per logical processor; empty when not collected
+    // Processor package power from Windows' "Energy Meter" counters (no admin); absent when this PC has none.
+    std::optional<Measured<double>> cpuPackagePowerWatts;
     int instancesExpanded = 0;                      // number of wildcard expansions performed so far (diagnostics)
 };
 

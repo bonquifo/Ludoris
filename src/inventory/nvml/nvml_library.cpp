@@ -61,6 +61,7 @@ NvmlApi resolveApi(HMODULE m) {
     resolve(m, "nvmlDeviceGetMaxClockInfo", api.getMaxClockInfo);
     resolve(m, "nvmlDeviceGetPowerUsage", api.getPowerUsage);
     resolve(m, "nvmlDeviceGetEnforcedPowerLimit", api.getEnforcedPowerLimit);
+    resolve(m, "nvmlDeviceGetNumFans", api.getNumFans);
     resolve(m, "nvmlDeviceGetCurrentClocksEventReasons", api.getClocksEventReasons);
     resolve(m, "nvmlDeviceGetCurrentClocksThrottleReasons", api.getClocksThrottleReasons);
     resolve(m, "nvmlDeviceGetCurrPcieLinkGeneration", api.getCurrPcieGen);
@@ -210,6 +211,7 @@ NvmlDeviceInfo NvmlDevice::queryInfo() const {
     info.pcieWidthMax = uintCall(api.getMaxPcieWidth, "nvmlDeviceGetMaxPcieLinkWidth");
     info.pcieGenerationCurrent = uintCall(api.getCurrPcieGen, "nvmlDeviceGetCurrPcieLinkGeneration");
     info.pcieWidthCurrent = uintCall(api.getCurrPcieWidth, "nvmlDeviceGetCurrPcieLinkWidth");
+    info.fanCount = uintCall(api.getNumFans, "nvmlDeviceGetNumFans");
     return info;
 }
 

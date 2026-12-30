@@ -315,7 +315,12 @@ SmbiosMemoryData parseSmbiosStructureTable(std::span<const std::uint8_t> table, 
             break;
         }
         const Reader formatted{table.subspan(off, length)};
-        if (type == 3) {
+        if (type == 2) {
+            if (length >= 0x06 && !out.boardProduct.hasValue()) {
+                out.boardManufacturer = stringField(formatted, 0x04, strings, "board manufacturer");
+                out.boardProduct = stringField(formatted, 0x05, strings, "board product");
+            }
+        } else if (type == 3) {
             if (length >= 0x06 && !out.chassisType) out.chassisType = static_cast<std::uint8_t>(formatted.u8(0x05) & 0x7F);
         } else if (type == 16) {
             if (length >= 0x0F) parseMemoryArray(formatted, out);

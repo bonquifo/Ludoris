@@ -12,6 +12,7 @@ namespace ludoris::capture::sensor_metrics {
 inline constexpr std::string_view kCpuProcessCores = "cpu.process.cores";                         // unit core_equivalents
 inline constexpr std::string_view kCpuProcessPercent = "cpu.process.percent_of_system";           // unit percent
 inline constexpr std::string_view kCpuSystemPercent = "cpu.system.percent";
+inline constexpr std::string_view kCpuPackagePower = "cpu.package_power_w";                       // unit watts
 inline constexpr std::string_view kMemProcessWorkingSet = "memory.process.working_set_bytes";
 inline constexpr std::string_view kMemProcessPrivate = "memory.process.private_bytes";
 inline constexpr std::string_view kMemProcessPageFaults = "memory.process.page_faults_per_s";

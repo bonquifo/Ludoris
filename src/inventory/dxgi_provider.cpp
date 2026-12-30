@@ -7,11 +7,15 @@
 #include <winternl.h>
 #include <dxgi1_6.h>
 #include <d3dkmthk.h>
+#include <initguid.h>   // the DXCore adapter attribute GUIDs are defined here, once
+#include <dxcore.h>
 
 #include <cstdio>
+#include <map>
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "dxcore.lib")
 
 namespace ludoris::inventory {
 
@@ -46,6 +50,27 @@ struct KmtAdapter {
     }
 };
 
+// Whether each adapter is part of the processor, by LUID, as DXCore reports it. Empty when DXCore cannot say.
+std::map<std::string, bool> integratedByLuid() {
+    std::map<std::string, bool> out;
+    ComPtr<IDXCoreAdapterFactory> factory;
+    if (FAILED(DXCoreCreateAdapterFactory(__uuidof(IDXCoreAdapterFactory), factory.putVoid()))) return out;
+    const GUID attributes[] = {DXCORE_ADAPTER_ATTRIBUTE_D3D11_GRAPHICS};
+    ComPtr<IDXCoreAdapterList> list;
+    if (FAILED(factory->CreateAdapterList(1, attributes, __uuidof(IDXCoreAdapterList), list.putVoid()))) return out;
+    for (std::uint32_t i = 0; i < list->GetAdapterCount(); ++i) {
+        ComPtr<IDXCoreAdapter> adapter;
+        if (FAILED(list->GetAdapter(i, __uuidof(IDXCoreAdapter), adapter.putVoid()))) continue;
+        LUID luid{};
+        bool integrated = false;
+        if (FAILED(adapter->GetProperty(DXCoreAdapterProperty::InstanceLuid, sizeof(luid), &luid))) continue;
+        if (!adapter->IsPropertySupported(DXCoreAdapterProperty::IsIntegrated)) continue;
+        if (FAILED(adapter->GetProperty(DXCoreAdapterProperty::IsIntegrated, sizeof(integrated), &integrated))) continue;
+        out[formatLuid(static_cast<std::uint32_t>(luid.HighPart), luid.LowPart)] = integrated;
+    }
+    return out;
+}
+
 }  // namespace
 
 Result<std::vector<DxgiAdapterInfo>> DxgiAdapterProvider::enumerate() {
@@ -59,6 +84,7 @@ Result<std::vector<DxgiAdapterInfo>> DxgiAdapterProvider::enumerate() {
                              return std::string(b);
                          }());
 
+    const auto integrated = integratedByLuid();
     std::vector<DxgiAdapterInfo> adapters;
     for (UINT i = 0;; ++i) {
         ComPtr<IDXGIAdapter1> adapter;
@@ -133,6 +159,11 @@ Result<std::vector<DxgiAdapterInfo>> DxgiAdapterProvider::enumerate() {
                 a.hags = Measured<std::string>::ok(caps.HwSchEnabled ? "enabled" : "disabled", hagsSrc);
             }
         }
+        const SourceRef coreSrc{"dxcore.IsIntegrated", "", "device"};
+        if (const auto found = integrated.find(a.luid); found != integrated.end())
+            a.integrated = Measured<bool>::ok(found->second, coreSrc);
+        else
+            a.integrated = Measured<bool>::missing(MetricStatus::NotCollected, "Windows does not say whether this adapter is part of the processor", coreSrc);
         adapters.push_back(std::move(a));
     }
     if (adapters.empty())

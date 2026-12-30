@@ -32,6 +32,11 @@ struct HardwareView {
     std::string otherAdapters;                  // graphics adapters Ludoris does not record from; empty when none
 };
 
+// One cache size as "2 x 32 MB" when there are several; video memory with "usable" when rounding would hide the
+// difference from the figure on the box. A dash when not reported.
+std::string cacheText(const Measured<std::int64_t>& size);
+std::string videoMemoryText(const Measured<std::int64_t>& size);
+
 // `preferredAdapter` is the player's stored choice. `forGame` says the snapshot mapped only that game's volume.
 HardwareView buildHardwareView(const HardwareSnapshot& snapshot, const std::optional<std::string>& preferredAdapter,
                                bool forGame);

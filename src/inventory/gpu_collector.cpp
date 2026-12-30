@@ -33,6 +33,7 @@ GpuInfo buildGpu(const DxgiAdapterInfo& a, const AdapterMapping& m, const NvmlRu
     g.mappingNote = m.note;
     g.nvmlIndex = m.nvmlIndex;
     g.selectedForCapture = selectedKey && *selectedKey == g.adapterKey;
+    g.integrated = a.integrated;
 
     // Driver version: the NVIDIA driver release number (what nvidia-smi shows) when NVML is mapped, the DXGI
     // user-mode driver version otherwise.
@@ -46,6 +47,10 @@ GpuInfo buildGpu(const DxgiAdapterInfo& a, const AdapterMapping& m, const NvmlRu
         g.pcieMaximum = pcieText(device->pcieGenerationMax, device->pcieWidthMax);
         if (device->uuid.hasValue()) g.nvmlUuid = *device->uuid.value;
         if (!g.dedicatedVramBytes.hasValue() && device->totalMemoryBytes.hasValue()) g.dedicatedVramBytes = device->totalMemoryBytes;
+        g.powerLimitWatts = device->powerLimitMilliwatts.hasValue()
+                                ? Measured<double>::ok(static_cast<double>(*device->powerLimitMilliwatts.value) / 1000.0, device->powerLimitMilliwatts.source)
+                                : Measured<double>::missing(device->powerLimitMilliwatts.status, device->powerLimitMilliwatts.reason, device->powerLimitMilliwatts.source);
+        g.fanCount = device->fanCount;
     } else {
         MetricStatus st = MetricStatus::Unsupported;
         std::string why;
@@ -66,6 +71,8 @@ GpuInfo buildGpu(const DxgiAdapterInfo& a, const AdapterMapping& m, const NvmlRu
                 break;
         }
         g.pcieCurrent = Measured<std::string>::missing(st, why, SourceRef{"nvml", "", "device"});
+        g.powerLimitWatts = Measured<double>::missing(st, why, SourceRef{"nvml", "", "device"});
+        g.fanCount = Measured<int>::missing(st, why, SourceRef{"nvml", "", "device"});
         g.pcieMaximum = Measured<std::string>::missing(st, why, SourceRef{"nvml", "", "device"});
     }
     return g;

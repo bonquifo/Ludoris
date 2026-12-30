@@ -25,6 +25,7 @@ constexpr const char* kSrcPdhAdapterMemory = "pdh.gpu_adapter_memory";
 constexpr const char* kSrcPdhDisk = "pdh.physical_disk";
 constexpr const char* kSrcPdhProcess = "pdh.process_v2";
 constexpr const char* kSrcPdhCores = "pdh.processor_information";
+constexpr const char* kSrcPdhEnergy = "pdh.energy_meter";
 constexpr const char* kSrcThreads = "win32.GetThreadTimes";
 
 struct NvmlChannel {
@@ -333,6 +334,8 @@ void SensorTickEngine::tickProcessCounters(const PdhSnapshot& snap) {
         putMeasured(std::string(sm::kProcessThreads), MetricScope::Process, pidText_, "count", kSrcPdhProcess, snap.process->threadCount);
         putMeasured(std::string(sm::kProcessHandles), MetricScope::Process, pidText_, "count", kSrcPdhProcess, snap.process->handleCount);
     }
+    if (snap.cpuPackagePowerWatts)
+        putMeasured(std::string(sm::kCpuPackagePower), MetricScope::System, "", "watts", kSrcPdhEnergy, *snap.cpuPackagePowerWatts);
     for (const auto& core : snap.cores) {
         putMeasured(std::string(sm::kCoreBusy), MetricScope::System, core.instance, "percent", kSrcPdhCores, core.busyPercent);
         putMeasured(std::string(sm::kCorePerformance), MetricScope::System, core.instance, "percent", kSrcPdhCores, core.performancePercent);

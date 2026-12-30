@@ -510,6 +510,24 @@ TEST(SnapshotTest, ImmutableAndRoundTrips) {
     EXPECT_EQ(page.value().items.size(), 1u);
 }
 
+TEST(SnapshotTest, ASnapshotFromBeforeTheMainboardWasReadSaysSo) {
+    TempDir dir("snapold");
+    auto store = openStore(dir);
+    auto g = store->lock();
+    ASSERT_TRUE(g.db().exec("INSERT INTO hardware_snapshots(id, captured_utc, os_build, cpu_json, ram_json, storage_json, "
+                            "display_json, gpu_list_json, driver_versions_json, sources_json, capabilities_json) VALUES("
+                            "'01890000-0000-7000-8000-000000000001', 5, '10.0', '{}', '{}', '[]', '[{}]', '[{}]', '{}', '{}', '{}');"));
+    const auto back = snapshots::get(g.db(), *SnapshotId::parse("01890000-0000-7000-8000-000000000001"));
+    ASSERT_TRUE(back.ok()) << back.error().technicalDetail;
+    const std::string why = "recorded before Ludoris read this";
+    EXPECT_EQ(back.value().platform.boardProduct.reason, why);
+    EXPECT_EQ(back.value().platform.boardProduct.status, MetricStatus::NotCollected);
+    ASSERT_EQ(back.value().gpus.size(), 1u);
+    EXPECT_EQ(back.value().gpus[0].fanCount.reason, why);
+    ASSERT_EQ(back.value().displays.size(), 1u);
+    EXPECT_EQ(back.value().displays[0].connection.reason, why);
+}
+
 TEST(SnapshotTest, UnavailableByteCountsAreStoredAsNullNotZero) {
     TempDir dir("snapnull");
     auto store = openStore(dir);

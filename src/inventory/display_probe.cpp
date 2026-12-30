@@ -1,6 +1,7 @@
 #include "display_probe.h"
 
 #include "../platform/com_ptr.h"
+#include "../platform/text.h"
 #include "text_util.h"
 
 #include <windows.h>
@@ -55,6 +56,23 @@ std::map<std::wstring, DxgiOutputFacts> collectDxgiOutputs() {
     return out;
 }
 
+const char* connectionName(DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY technology) {
+    switch (technology) {
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HD15: return "VGA";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DVI: return "DVI";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI: return "HDMI";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS:
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED:
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED:
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL: return "internal";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL: return "DisplayPort";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_MIRACAST: return "wireless";
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED:
+        case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL: return "virtual";
+        default: return nullptr;
+    }
+}
+
 }  // namespace
 
 Result<std::vector<DisplayInfo>> DisplayProbe::query() {
@@ -92,6 +110,22 @@ Result<std::vector<DisplayInfo>> DisplayProbe::query() {
         std::wstring gdiName;
         if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS) gdiName = name.viewGdiDeviceName;
         d.deviceName = wideToUtf8(gdiName);
+
+        const SourceRef pathSource{"win32.QueryDisplayConfig", "", "device"};
+        if (const char* connection = connectionName(path.targetInfo.outputTechnology))
+            d.connection = Measured<std::string>::ok(connection, pathSource);
+        else
+            d.connection = Measured<std::string>::missing(MetricStatus::NotCollected, "Windows does not name this kind of connection", pathSource);
+        DISPLAYCONFIG_TARGET_DEVICE_NAME target{};
+        target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+        target.header.size = sizeof(target);
+        target.header.adapterId = path.targetInfo.adapterId;
+        target.header.id = path.targetInfo.id;
+        const SourceRef targetSource{"win32.DisplayConfigGetDeviceInfo", "", "device"};
+        std::string monitor;
+        if (DisplayConfigGetDeviceInfo(&target.header) == ERROR_SUCCESS) monitor = sanitizeName(target.monitorFriendlyDeviceName, 64);
+        d.monitorName = monitor.empty() ? Measured<std::string>::missing(MetricStatus::NotCollected, "the monitor reports no name", targetSource)
+                                        : Measured<std::string>::ok(monitor, targetSource);
 
         const SourceRef hdrSource{"dxgi.IDXGIOutput6.GetDesc1", "", "device"};
         const auto it = gdiName.empty() ? outputs.end() : outputs.find(gdiName);

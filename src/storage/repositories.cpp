@@ -404,7 +404,7 @@ namespace snapshots {
 
 namespace {
 const char* const kKnownKeys[] = {"id",      "collectedUtc",   "osBuild",            "cpu",           "memory",       "storage",
-                                  "displays", "gpus",          "driverVersions",     "capabilityStatuses", "freshnessNote"};
+                                  "displays", "gpus",          "driverVersions",     "capabilityStatuses", "freshnessNote", "platform"};
 bool isKnownKey(const std::string& k) {
     for (const char* n : kKnownKeys)
         if (k == n) return true;
@@ -433,7 +433,26 @@ void nullUnavailableCounts(nlohmann::json& j, bool store) {
 }
 constexpr const char* kSnapCols =
     "id, captured_utc, os_build, cpu_json, ram_json, storage_json, display_json, gpu_list_json, driver_versions_json, "
-    "sources_json, capabilities_json";
+    "sources_json, capabilities_json, platform_json";
+
+// A snapshot taken before Ludoris read the mainboard, the connections and the fans says so.
+void markUnread(HardwareSnapshot& snap) {
+    const std::string why = "recorded before Ludoris read this";
+    const auto mark = [&](auto& value) {
+        if (!value.hasValue() && value.reason.empty()) value.reason = why;
+    };
+    mark(snap.platform.boardManufacturer);
+    mark(snap.platform.boardProduct);
+    for (auto& g : snap.gpus) {
+        mark(g.integrated);
+        mark(g.powerLimitWatts);
+        mark(g.fanCount);
+    }
+    for (auto& d : snap.displays) {
+        mark(d.connection);
+        mark(d.monitorName);
+    }
+}
 
 Result<HardwareSnapshot> readSnapshot(const Statement& s) {
     nlohmann::json j = nlohmann::json::object();
@@ -452,8 +471,13 @@ Result<HardwareSnapshot> readSnapshot(const Statement& s) {
     if (src.value().contains("extra"))
         for (auto it = src.value()["extra"].begin(); it != src.value()["extra"].end(); ++it) j[it.key()] = it.value();
     try {
+        LUDORIS_TRY(platform, parseJsonColumn(s.text(11), "platform_json"));
+        const bool platformRead = platform.value().is_object() && platform.value().contains("platform");
+        if (platformRead) j["platform"] = platform.value()["platform"];
         nullUnavailableCounts(j, false);
-        return j.get<HardwareSnapshot>();
+        HardwareSnapshot snap = j.get<HardwareSnapshot>();
+        if (!platformRead) markUnread(snap);
+        return snap;
     } catch (const std::exception& e) {
         return makeError(ErrorCode::IntegrityError, Subsystem::Storage, "A stored hardware snapshot could not be read.", e.what());
     }
@@ -474,8 +498,9 @@ Status insert(Connection& db, const HardwareSnapshot& snap) {
     const nlohmann::json sources = {{"freshnessNote", j.value("freshnessNote", "")}, {"extra", extra}};
 
     LUDORIS_TRY(st, db.prepare("INSERT INTO hardware_snapshots(id, captured_utc, os_build, cpu_json, ram_json, storage_json, "
-                               "display_json, gpu_list_json, driver_versions_json, sources_json, capabilities_json) "
-                               "VALUES(?,?,?,?,?,?,?,?,?,?,?);"));
+                               "display_json, gpu_list_json, driver_versions_json, sources_json, capabilities_json, platform_json, "
+                               "schema_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,2);"));
+    const nlohmann::json platform = {{"platform", j["platform"]}};
     st.value()
         .bind(1, snap.id.toString())
         .bind(2, snap.collectedUtc.value)
@@ -487,7 +512,8 @@ Status insert(Connection& db, const HardwareSnapshot& snap) {
         .bind(8, j["gpus"].dump())
         .bind(9, j["driverVersions"].dump())
         .bind(10, sources.dump())
-        .bind(11, j["capabilityStatuses"].dump());
+        .bind(11, j["capabilityStatuses"].dump())
+        .bind(12, platform.dump());
     return st.value().run();
 }
 

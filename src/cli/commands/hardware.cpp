@@ -1,5 +1,6 @@
 #include "../commands.h"
 
+#include "../../application/pc_model.h"
 #include "../../inventory/hardware_service.h"
 #include "../../inventory/snapshot_json.h"
 #include "../../inventory/text_util.h"
@@ -42,6 +43,22 @@ void registerHardware(CLI::App& app, CliContext& ctx) {
             return;
         }
         ctx.exitCode = emitSuccess("hardware snapshot", inventory::snapshotToJson(snap.value()));
+    });
+
+    auto* diagram = hw->add_subcommand("diagram", "Print the parts of this PC and their connections, as the drawing shows them.");
+    diagram->add_option("--game-path", args->gamePath, "Mark the drive holding this program.");
+    diagram->callback([&ctx, args] {
+        auto service = inventory::HardwareService::createDefault();
+        // All fixed drives are listed; the game path only marks one of them.
+        inventory::SnapshotOptions options = toOptions(*args);
+        options.gameExecutablePath.reset();
+        auto snap = service.snapshot(options);
+        if (!snap) {
+            ctx.exitCode = emitError("hardware diagram", snap.error(), ctx.verbose);
+            return;
+        }
+        const std::optional<std::string> game = args->gamePath.empty() ? std::nullopt : std::optional<std::string>(args->gamePath);
+        ctx.exitCode = emitSuccess("hardware diagram", nlohmann::json(application::buildPcModel(snap.value(), game)));
     });
 
     auto* adapters = hw->add_subcommand("adapters", "List graphics adapters with their stable keys and NVML mapping quality.");

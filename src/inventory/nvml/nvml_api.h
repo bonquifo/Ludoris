@@ -172,6 +172,7 @@ using PFN_nvmlDeviceGetClockInfo = nvmlReturn_t (*)(nvmlDevice_t device, nvmlClo
 using PFN_nvmlDeviceGetMaxClockInfo = nvmlReturn_t (*)(nvmlDevice_t device, nvmlClockType_t type, unsigned int* clockMhz);
 using PFN_nvmlDeviceGetPowerUsage = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* milliwatts);
 using PFN_nvmlDeviceGetEnforcedPowerLimit = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* limitMilliwatts);
+using PFN_nvmlDeviceGetNumFans = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* numFans);
 using PFN_nvmlDeviceGetCurrentClocksEventReasons = nvmlReturn_t (*)(nvmlDevice_t device, unsigned long long* reasons);
 using PFN_nvmlDeviceGetCurrentClocksThrottleReasons = nvmlReturn_t (*)(nvmlDevice_t device, unsigned long long* reasons);
 using PFN_nvmlDeviceGetCurrPcieLinkGeneration = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* gen);

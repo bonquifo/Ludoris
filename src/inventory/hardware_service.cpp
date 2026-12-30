@@ -112,6 +112,7 @@ Result<HardwareSnapshot> HardwareService::snapshot(const SnapshotOptions& option
         const auto raw = providers_.smbios->readRawTable();
         std::string smbiosNote;
         s.memory = buildMemoryInfo(counters, raw, smbiosNote);
+        s.platform = buildPlatformInfo(raw);
         addNote(note, "Memory: GlobalMemoryStatusEx/GetPerformanceInfo at snapshot time (volatile); " + smbiosNote + "; channel mode is not verifiable");
     }
 

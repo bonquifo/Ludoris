@@ -87,8 +87,11 @@ struct DisplayInfo {
     Measured<double> refreshHz;
     Measured<bool> hdrEnabled;
     std::string adapterLuid;                      // owning adapter at snapshot time (hex)
+    Measured<std::string> connection;             // DisplayPort | HDMI | DVI | VGA | internal | ...
+    Measured<std::string> monitorName;            // the monitor's own name, sanitized and cut at 64 characters
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DisplayInfo, deviceName, width, height, refreshHz, hdrEnabled, adapterLuid)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DisplayInfo, deviceName, width, height, refreshHz, hdrEnabled, adapterLuid,
+                                                connection, monitorName)
 
 enum class AdapterMappingQuality { ExactPci, VendorDeviceUnique, Ambiguous, NvmlUnavailable, NotNvidia };
 LUDORIS_ENUM(AdapterMappingQuality, {AdapterMappingQuality::ExactPci, "exact_pci"},
@@ -118,11 +121,30 @@ struct GpuInfo {
     // Additive (inventory H1).
     std::optional<unsigned> nvmlIndex;            // session-local NVML device index when mapped
     std::string mappingNote;                      // why the mapping quality is what it is
+    Measured<bool> integrated;                    // built into the processor (DXCore)
+    Measured<double> powerLimitWatts;             // the limit in force (NVML)
+    Measured<int> fanCount;                       // NVML
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GpuInfo, adapterKey, luid, name, vendorId, deviceId, subsystemId,
                                                 revision, isNvidia, isSoftware, dedicatedVramBytes, pciLocation,
                                                 driverVersion, pcieCurrent, pcieMaximum, nvmlUuid, mappingQuality,
-                                                selectedForCapture, nvmlIndex, mappingNote)
+                                                selectedForCapture, nvmlIndex, mappingNote, integrated, powerLimitWatts,
+                                                fanCount)
+
+// The mainboard and its memory slots, empty ones included. Never a serial number or asset tag.
+struct MemorySlot {
+    std::string locator;
+    bool populated = false;
+    Measured<std::int64_t> sizeBytes;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MemorySlot, locator, populated, sizeBytes)
+
+struct PlatformInfo {
+    Measured<std::string> boardManufacturer;
+    Measured<std::string> boardProduct;
+    std::vector<MemorySlot> memorySlots;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PlatformInfo, boardManufacturer, boardProduct, memorySlots)
 
 // Immutable once stored: editing a game profile must never alter a snapshot.
 struct HardwareSnapshot {
@@ -138,9 +160,10 @@ struct HardwareSnapshot {
     std::map<std::string, MetricStatus> capabilityStatuses;
     std::string freshnessNote;                    // sources and freshness of the collected fields
     Measured<std::string> formFactor;             // desktop | laptop (SMBIOS chassis type and battery)
+    PlatformInfo platform;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HardwareSnapshot, id, collectedUtc, osBuild, cpu, memory, storage,
                                                 displays, gpus, driverVersions, capabilityStatuses, freshnessNote,
-                                                formFactor)
+                                                formFactor, platform)
 
 }  // namespace ludoris

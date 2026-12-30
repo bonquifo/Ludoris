@@ -81,6 +81,19 @@ TEST(SensorEngineTest, FirstTickPrimesDeltaMetricsAndEmitsGauges) {
     expectValueIffOk(f.out);
 }
 
+TEST(SensorEngineTest, ProcessorPowerIsRecordedOnlyWhereWindowsMeasuresIt) {
+    Fixture f;
+    f.start();
+    EXPECT_EQ(find(f.tick(0.0), "cpu.package_power_w"), nullptr) << "no counter on this PC: nothing is recorded";
+    f.src.pdh.cpuPackagePowerWatts = Measured<double>::ok(101.5);
+    const auto samples = f.tick(1.0);
+    const auto* power = find(samples, "cpu.package_power_w");
+    ASSERT_NE(power, nullptr);
+    EXPECT_EQ(power->status, MetricStatus::Ok);
+    EXPECT_DOUBLE_EQ(*power->value, 101.5);
+    EXPECT_EQ(power->unit, "watts");
+}
+
 TEST(SensorEngineTest, ProcessCpuIsReportedAsCoresAndPercentOfLogicalCapacity) {
     Fixture f;
     f.src.logical = 8;

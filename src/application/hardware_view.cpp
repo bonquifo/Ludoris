@@ -26,28 +26,6 @@ std::string link(const Measured<std::string>& value) {
     return text;
 }
 
-// The collector reports the size of one cache and, in the reason, how many there are.
-std::string cacheSize(const Measured<std::int64_t>& value) {
-    if (!value.hasValue()) return kDash;
-    static constexpr std::string_view kPrefix = "per instance; ";
-    int count = 1;
-    if (value.reason.starts_with(kPrefix)) {
-        const char* first = value.reason.data() + kPrefix.size();
-        (void)std::from_chars(first, value.reason.data() + value.reason.size(), count);
-    }
-    const std::string one = bytes(*value.value);
-    return count > 1 ? std::to_string(count) + kTimes + one : one;
-}
-
-// Windows reports the memory a program can use, which is a little under the figure on the box. When rounding would hide
-// that, the figure is shown as it is and called usable.
-std::string videoMemory(const Measured<std::int64_t>& value) {
-    if (!value.hasValue()) return kDash;
-    const double gib = static_cast<double>(*value.value) / (1024.0 * 1024.0 * 1024.0);
-    if (gib >= 10 && std::fabs(gib - std::round(gib)) > 0.25) return number(gib, 1) + " GB usable";
-    return bytes(*value.value);
-}
-
 HardwareCard graphicsCard(const HardwareSnapshot& snapshot, const std::optional<std::string>& preferred, HardwareView& view) {
     std::vector<const GpuInfo*> nvidia;
     for (const auto& gpu : snapshot.gpus) {
@@ -74,7 +52,7 @@ HardwareCard graphicsCard(const HardwareSnapshot& snapshot, const std::optional<
     card.title = chosen->name;
     card.tag = "Selected";
     card.highlight = true;
-    card.rows = {{"Video memory", videoMemory(chosen->dedicatedVramBytes)},
+    card.rows = {{"Video memory", videoMemoryText(chosen->dedicatedVramBytes)},
                  {"Interface capability", link(chosen->pcieMaximum)},
                  {"Driver", textOf(chosen->driverVersion)},
                  {"Selected for capture", chosen->nvmlIndex ? "GPU " + std::to_string(*chosen->nvmlIndex) : std::string(kDash)}};
@@ -91,7 +69,7 @@ HardwareCard processorCard(const HardwareSnapshot& snapshot) {
             false,
             {{"Cores / threads",
               counted ? std::to_string(cpu.physicalCores) + " / " + std::to_string(cpu.logicalProcessors) : std::string(kDash)},
-             {"L3 cache", cacheSize(cpu.l3Bytes)},
+             {"L3 cache", cacheText(cpu.l3Bytes)},
              {"Architecture", textOf(cpu.microarchitecture)}}};
 }
 
@@ -165,6 +143,28 @@ std::string windowsName(const std::string& build) {
 }
 
 }  // namespace
+
+// The collector reports the size of one cache and, in the reason, how many there are.
+std::string cacheText(const Measured<std::int64_t>& value) {
+    if (!value.hasValue()) return kDash;
+    static constexpr std::string_view kPrefix = "per instance; ";
+    int count = 1;
+    if (value.reason.starts_with(kPrefix)) {
+        const char* first = value.reason.data() + kPrefix.size();
+        (void)std::from_chars(first, value.reason.data() + value.reason.size(), count);
+    }
+    const std::string one = bytes(*value.value);
+    return count > 1 ? std::to_string(count) + kTimes + one : one;
+}
+
+// Windows reports the memory a program can use, which is a little under the figure on the box. When rounding would hide
+// that, the figure is shown as it is and called usable.
+std::string videoMemoryText(const Measured<std::int64_t>& value) {
+    if (!value.hasValue()) return kDash;
+    const double gib = static_cast<double>(*value.value) / (1024.0 * 1024.0 * 1024.0);
+    if (gib >= 10 && std::fabs(gib - std::round(gib)) > 0.25) return number(gib, 1) + " GB usable";
+    return bytes(*value.value);
+}
 
 HardwareView buildHardwareView(const HardwareSnapshot& snapshot, const std::optional<std::string>& preferredAdapter,
                                bool forGame) {

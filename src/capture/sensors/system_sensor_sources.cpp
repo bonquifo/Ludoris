@@ -351,6 +351,7 @@ public:
         expansions_ = 0;
         coreBusy_ = CounterGroup{L"Processor Information", L"% Processor Time", L"*"};
         corePerformance_ = CounterGroup{L"Processor Information", L"% Processor Performance", L"*"};
+        energy_ = CounterGroup{L"Energy Meter", L"Power", L"*"};
         threads_.clear();
         deniedThreads_.clear();
         threadsListed_.reset();
@@ -390,6 +391,7 @@ public:
         processThreads_ = TrackedCounter{};
         coreBusy_.counters.clear();
         corePerformance_.counters.clear();
+        energy_.counters.clear();
         threads_.clear();
         diskReady_ = false;
     }
@@ -494,6 +496,7 @@ public:
             }
             pdh_->reconcile(coreBusy_);
             pdh_->reconcile(corePerformance_);
+            pdh_->reconcile(energy_);
             if (!selectedLuid_.empty()) {
                 pdh_->reconcile(adapterDedicated_);
                 pdh_->reconcile(adapterShared_);
@@ -504,7 +507,8 @@ public:
         const bool noData = st == static_cast<PDH_STATUS>(PDH_NO_DATA);   // a query without counters
         const bool collected = st == ERROR_SUCCESS;
         if (collected) {
-            for (auto* g : {&engine_, &procDedicated_, &procShared_, &adapterDedicated_, &adapterShared_, &coreBusy_, &corePerformance_})
+            for (auto* g : {&engine_, &procDedicated_, &procShared_, &adapterDedicated_, &adapterShared_, &coreBusy_, &corePerformance_,
+                            &energy_})
                 for (auto& [path, t] : g->counters) ++t.collections;
             if (diskReady_)
                 for (auto& d : disk_) ++d.collections;
@@ -616,7 +620,7 @@ public:
         j["logical_processors"] = logical_;
         j["process_memory_counters"] = "PROCESS_MEMORY_COUNTERS_EX2 with PROCESS_MEMORY_COUNTERS_EX fallback";
         j["pdh_counter_sets"] = {"GPU Engine", "GPU Process Memory", "GPU Adapter Memory", "PhysicalDisk", "Process V2",
-                                 "Processor Information"};
+                                 "Processor Information", "Energy Meter"};
         j["pdh_expansions"] = expansions_;
         j["nvml_device_index"] = nvmlIndex_ ? nlohmann::json(*nvmlIndex_) : nlohmann::json(nullptr);
         j["disk_number"] = info_.diskNumber.hasValue() ? nlohmann::json(*info_.diskNumber.value) : nlohmann::json(nullptr);
@@ -683,8 +687,28 @@ private:
             processCountersFailure_ = failure;
     }
 
+    // The processor packages' power, in watts (the counter is in milliwatts). Instances are named RAPL_Package<n>_PKG.
+    void readPackagePower(PdhSnapshot& snap) {
+        double milliwatts = 0;
+        int packages = 0;
+        std::optional<Measured<double>> missing;
+        for (auto& [path, t] : energy_.counters) {
+            if (!t.instance.ends_with("_PKG")) continue;
+            const Measured<double> value = readCounter(t);
+            if (value.hasValue()) {
+                milliwatts += *value.value;
+                ++packages;
+            } else {
+                missing = value;
+            }
+        }
+        if (missing) snap.cpuPackagePowerWatts = missing;
+        else if (packages > 0) snap.cpuPackagePowerWatts = Measured<double>::ok(milliwatts / 1000.0);
+    }
+
     void readProcessAndCores(PdhSnapshot& snap, bool collected, const std::optional<std::string>& gone) {
         readProcessCounters(snap, gone);
+        if (collected && energy_.status == MetricStatus::Ok) readPackagePower(snap);
         if (!collected || coreBusy_.status != MetricStatus::Ok) return;
         std::map<std::string, CoreReading> cores;
         for (auto& [path, t] : coreBusy_.counters) {
@@ -795,7 +819,7 @@ private:
 
     std::unique_ptr<PdhSession> pdh_;
     CounterGroup engine_, procDedicated_, procShared_, adapterDedicated_, adapterShared_;
-    CounterGroup coreBusy_, corePerformance_;
+    CounterGroup coreBusy_, corePerformance_, energy_;
     std::unique_ptr<PdhSession> processQuery_;
     TrackedCounter processVirtual_, processThreads_;
     std::optional<std::chrono::steady_clock::time_point> processCountersAt_;

@@ -320,3 +320,25 @@ TEST(SmbiosParser, FailedCountersAreMarkedNotZeroFilledAsOk) {
     EXPECT_NE(info.countersStatus, MetricStatus::Ok);
     EXPECT_FALSE(info.countersReason.empty());
 }
+
+TEST(SmbiosParser, TheMainboardMakerAndProductAreReadButNeverItsSerialNumber) {
+    // Type 2: header, manufacturer, product, version, serial, asset tag.
+    std::vector<std::uint8_t> board = {2, 9, 0x00, 0x02, 1, 2, 3, 4, 5};
+    appendStrings(board, {"Fixture Boards", "FB-900 Pro", "1.0", "SERIAL-SECRET", "TAG-SECRET"});
+    const auto table = concat({board, endOfTable()});
+    const auto data = parseSmbiosStructureTable(table, 3, 7);
+    ASSERT_TRUE(data.boardProduct.hasValue());
+    EXPECT_EQ(*data.boardManufacturer.value, "Fixture Boards");
+    EXPECT_EQ(*data.boardProduct.value, "FB-900 Pro");
+    const auto platform = buildPlatformInfo(rawWrap(table));
+    EXPECT_EQ(nlohmann::json(platform).dump().find("SECRET"), std::string::npos);
+}
+
+TEST(SmbiosParser, EverySlotIsListedEmptyOnesIncluded) {
+    const auto platform = buildPlatformInfo(rawWrap(twoDimmTable(true)));
+    ASSERT_EQ(platform.memorySlots.size(), 3u);
+    EXPECT_TRUE(platform.memorySlots[0].populated);
+    EXPECT_FALSE(platform.memorySlots[2].populated);
+    EXPECT_FALSE(platform.memorySlots[2].sizeBytes.hasValue());
+    EXPECT_FALSE(platform.boardProduct.hasValue()) << "no type 2 structure";
+}
