@@ -83,7 +83,7 @@ TEST(CaptureLimits, ComeFromThePreferences) {
     OneGame world;
     const CaptureLimits defaults = captureLimits(*world.store);
     EXPECT_EQ(defaults.sampleIntervalMs, 1000);
-    EXPECT_EQ(defaults.recordLimitSeconds, 1800);
+    EXPECT_EQ(defaults.recordLimitSeconds, 0) << "until the game closes";
     EXPECT_FALSE(defaults.retainRaw);
 
     PreferenceService preferences(*world.store);

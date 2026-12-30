@@ -24,7 +24,7 @@ inline constexpr const char* kManifestName = "manifest.json";
 inline constexpr const char* kRawCsvName = "presentmon.raw.csv";
 
 struct SpoolOptions {
-    std::int64_t maxBytes = 768LL * 1024 * 1024;
+    std::int64_t maxBytes = 2048LL * 1024 * 1024;
     std::size_t frameQueueCapacity = 65536;
     std::size_t sensorQueueCapacity = 4096;
     std::size_t eventQueueCapacity = 4096;

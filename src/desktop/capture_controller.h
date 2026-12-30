@@ -58,7 +58,7 @@ private:
     CaptureStatus status_;
     GameId game_;
     QString gameName_;
-    int recordLimit_ = 1800;
+    int recordLimit_ = 0;
     bool stopsOnExit_ = true;
     bool overlay_ = false;
     bool stopRequested_ = false;

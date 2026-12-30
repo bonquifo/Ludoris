@@ -4,6 +4,7 @@
 #include "../store_access.h"
 #include "../../capture/capture_service.h"
 #include "../../analysis/crosscheck/crosscheck.h"
+#include "../../application/capture_setup.h"
 #include "../../application/settings_capture.h"
 #include "../../platform/qpc.h"
 #include "../../storage/preferences.h"
@@ -30,7 +31,7 @@ bool parseId(CliContext& ctx, const std::string& command, const std::string& tex
 struct CaptureArgs {
     std::string game, adapter, route, routeNotes, conditionsJson;
     int attachPid = 0;
-    int armTimeout = 600, limitSeconds = 1800, spoolMaxMb = 256, intervalMs = 1000;
+    int armTimeout = 600, limitSeconds = 0, spoolMaxMb = 2048, intervalMs = 1000;
     bool retainRaw = false, detailed = false, acceptTrace = false;
 };
 
@@ -42,7 +43,7 @@ void addCaptureOptions(CLI::App* cmd, const std::shared_ptr<CaptureArgs>& a) {
     cmd->add_option("--route-notes", a->routeNotes, "Free-text notes about the route");
     cmd->add_option("--conditions", a->conditionsJson, "Test conditions as JSON text, or @file.json");
     cmd->add_option("--arm-timeout", a->armTimeout, "Seconds to wait for the game to start (5-3600)");
-    cmd->add_option("--limit-seconds", a->limitSeconds, "Recording limit in seconds (5-7200)");
+    cmd->add_option("--limit-seconds", a->limitSeconds, "Recording limit in seconds (5-7200); 0, the default, records until the game closes");
     cmd->add_option("--spool-max-mb", a->spoolMaxMb, "Capture storage cap in MiB (8-4096)");
     cmd->add_option("--interval-ms", a->intervalMs, "Sensor interval in milliseconds (250-10000)");
     cmd->add_flag("--retain-raw", a->retainRaw, "Keep the raw PresentMon CSV as an artifact");
@@ -66,7 +67,8 @@ Result<CaptureRequest> buildRequest(CliContext& ctx, storage::Store& store, inve
     r.adapterId = adapter.value().adapterKey;
     if (a.attachPid > 0) r.attachPid = static_cast<std::uint32_t>(a.attachPid);
     r.armTimeoutSeconds = a.armTimeout;
-    r.recordLimitSeconds = a.limitSeconds;
+    // A detailed trace grows very fast, so without an explicit limit it keeps its own short one.
+    r.recordLimitSeconds = a.detailed && a.limitSeconds == 0 ? application::CaptureLimits{}.detailedLimitSeconds : a.limitSeconds;
     r.maxSpoolBytes = static_cast<std::int64_t>(a.spoolMaxMb) * 1024 * 1024;
     r.sampleIntervalMs = a.intervalMs;
     r.retainRaw = a.retainRaw;

@@ -318,6 +318,20 @@ TEST(CaptureServiceTest, TargetExitStopsTheCaptureAndSavesIt) {
     EXPECT_GT(out.value().finalize->frames, 0);
 }
 
+TEST(CaptureServiceTest, WithNoLimitTheRecordingRunsUntilTheTargetExits) {
+    Env env;
+    CaptureService svc(env.deps());
+    auto request = env.request();
+    request.recordLimitSeconds = 0;
+    ASSERT_TRUE(svc.arm(request));
+    HelperProcess helper;
+    ASSERT_TRUE(helper.start(1500));
+    auto out = svc.wait();
+    ASSERT_TRUE(out);
+    EXPECT_EQ(out.value().stopReason, StopReason::TargetExit);
+    EXPECT_GT(out.value().finalize->frames, 0);
+}
+
 // The power notification posts exactly this stop; a real system suspend is not triggered by a test.
 TEST(CaptureServiceTest, ASuspendStopEndsTheRecordingAndKeepsTheData) {
     Env env;

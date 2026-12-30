@@ -56,13 +56,17 @@ void to_json(nlohmann::json& j, const PresentMonStats& s) {
 
 std::string presentMonSessionName(const SessionId& id) { return "Ludoris-PM-" + id.toString(); }
 
+namespace {
+constexpr int kUntilClosedSafetySeconds = 24 * 3600;
+}
+
 std::vector<std::wstring> buildPresentMonArguments(std::uint32_t pid, const std::string& sessionName, int recordLimitSeconds) {
     return {L"--process_id",         std::to_wstring(pid),
             L"--output_stdout",      L"--qpc_time",
             L"--no_track_input",     L"--no_console_stats",
             L"--write_display_metadata",
             L"--session_name",       fromUtf8(sessionName),
-            L"--timed",              std::to_wstring(std::max(recordLimitSeconds, 1) + 60),
+            L"--timed",              std::to_wstring(recordLimitSeconds > 0 ? recordLimitSeconds + 60 : kUntilClosedSafetySeconds),
             L"--terminate_after_timed"};
 }
 

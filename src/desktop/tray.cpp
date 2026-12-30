@@ -138,8 +138,10 @@ QFrame* Tray::makePanel() {
         }
         const int limit = capture_.recordLimitSeconds();
         const QString length = limit % 60 == 0 ? tr("%1 minutes").arg(limit / 60) : tr("%1 seconds").arg(limit);
-        layout->addWidget(makeLabel(capture_.stopsOnExit() ? tr("Stops on game exit or at %1").arg(length)
-                                                           : tr("Stops at %1").arg(length), "note"));
+        const QString until = limit <= 0 ? (capture_.stopsOnExit() ? tr("Stops on game exit") : tr("Records until you stop it"))
+                              : capture_.stopsOnExit() ? tr("Stops on game exit or at %1").arg(length)
+                                                       : tr("Stops at %1").arg(length);
+        layout->addWidget(makeLabel(until, "note"));
         layout->addWidget(makeRule());
     } else {
         layout->addWidget(makeLabel(watching_ ? tr("Recording starts when a game in your library runs.")

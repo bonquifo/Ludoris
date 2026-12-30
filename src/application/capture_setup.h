@@ -22,10 +22,10 @@ struct CaptureChoices {
 
 struct CaptureLimits {
     int sampleIntervalMs = 1000;
-    int recordLimitSeconds = 1800;
+    int recordLimitSeconds = 0;   // 0 = until the game closes
     int detailedLimitSeconds = 120;
     int armTimeoutSeconds = 600;
-    std::int64_t maxSpoolBytes = 768LL * 1024 * 1024;
+    std::int64_t maxSpoolBytes = 2048LL * 1024 * 1024;
     bool retainRaw = false;
 };
 CaptureLimits captureLimits(storage::Store& store);   // from preferences, else the defaults

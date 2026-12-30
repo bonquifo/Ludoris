@@ -28,8 +28,11 @@ Removing a game from the library never touches the game's files.
    detected; what you state yourself is never replaced. Anything neither stated nor read stays unknown.
 3. Choose **Arm capture**. Ludoris moves to the tray.
 4. Start the game the way you normally do and play.
-5. Quit the game, or click the tray icon and choose **Stop & review**. A recording also stops at its time limit
-   (30 minutes; **Preferences → Longest recording** allows 1 to 120).
+5. Quit the game, or click the tray icon and choose **Stop & review**. A recording runs from launch until the game
+   closes. If you want a limit, set **Preferences → Longest recording** (1 to 120 minutes; "No limit" by default). A long
+   recording also ends if its temporary space reaches 2 GB (many hours), or if the PC sleeps. A detailed recording keeps
+   its own short limit. Long recordings make the database large:
+   hundreds of megabytes an hour at high frame rates.
 
 ### Record automatically
 Turn on **Preferences → Watch for game launches** (off by default) and games in your library are recorded as they start,
@@ -37,8 +40,8 @@ with nothing to arm. Turn on **Start with Windows** too if it should work from s
 
 - Ludoris stays in the system tray, also after you close its window. **Quit** from the tray icon ends it.
 - It checks the running programs every 2 seconds. Recording begins a few seconds after the game, so the very start of a
-  launch is missed. It records each launch once, ends when the game exits or at the time limit (30 minutes), and does
-  not restart if you stop it.
+  launch is missed. It records each launch once, ends when the game exits (or at your time limit, if you set one), and
+  does not restart if you stop it.
 - No window appears, and nothing is drawn over the game unless you turn on the in-game readout.
 - Only games whose program path was saved are watched. Choose the game's own program, not its launcher.
 - A game that was updated is inspected again as it starts, which reads its files once.

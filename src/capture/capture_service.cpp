@@ -165,7 +165,8 @@ PreflightReport CaptureService::preflight(const CaptureRequest& req) {
     }
     std::string limitProblem;
     if (req.armTimeoutSeconds < 5 || req.armTimeoutSeconds > 3600) limitProblem = "Waiting time must be 5 s to 60 min.";
-    else if (req.recordLimitSeconds < 5 || req.recordLimitSeconds > 7200) limitProblem = "Recording limit must be 5 s to 2 h.";
+    else if (req.recordLimitSeconds != 0 && (req.recordLimitSeconds < 5 || req.recordLimitSeconds > 7200))
+        limitProblem = "Recording limit must be 5 s to 2 h, or 0 for none.";
     else if (req.maxSpoolBytes < 8LL * 1024 * 1024 || req.maxSpoolBytes > 4LL * 1024 * 1024 * 1024) limitProblem = "Spool size must be 8 MiB to 4 GiB.";
     else if (req.sampleIntervalMs < 250 || req.sampleIntervalMs > 10000) limitProblem = "Sensor interval must be 250 ms to 10 s.";
     else if (!req.scopes.frameTiming) limitProblem = "Frame timing is required for a baseline capture.";
@@ -618,7 +619,7 @@ void CaptureService::recordingPhase(const CaptureRequest& request, const Session
         }
         if (done) break;
         if (w == WAIT_OBJECT_0 + 1 && request.scopes.stopOnTargetExit) { reason = StopReason::TargetExit; break; }
-        if (auto e = clock_->nowElapsed(); e && e.value().value >= limitNs) { reason = StopReason::RecordLimit; break; }
+        if (auto e = clock_->nowElapsed(); e && limitNs > 0 && e.value().value >= limitNs) { reason = StopReason::RecordLimit; break; }
         emitStatus(false);
     }
     if (powerHandle) PowerUnregisterSuspendResumeNotification(powerHandle);

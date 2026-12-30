@@ -25,7 +25,7 @@ struct ProviderContext {
     std::filesystem::path stagingDir;               // where an optional raw file may be written
     bool retainRaw = false;
     int sampleIntervalMs = 1000;
-    int recordLimitSeconds = 1800;
+    int recordLimitSeconds = 0;
     // A provider reports an unrecoverable failure here (pipe break, helper exit, schema mismatch, rights).
     std::function<void(StopReason, const Error&)> onFailure;
     // The attribution provider reports verified | mismatch | not_nvidia | ambiguous with its evidence.

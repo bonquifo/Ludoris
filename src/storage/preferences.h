@@ -19,6 +19,7 @@ struct PrefDef {
     std::optional<std::int64_t> min;
     std::optional<std::int64_t> max;          // Int range, or String max length
     std::vector<std::string> allowed;         // Enum values
+    bool zeroMeansNone = false;               // Int: 0 is also allowed, below min, and means "no limit"
     std::string description;
 };
 

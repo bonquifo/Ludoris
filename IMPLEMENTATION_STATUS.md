@@ -29,6 +29,10 @@ Living record. Updated after every work package with commands run and actual res
   `test.ps1 -Preset x64-release -Suite all` 1046, 0 failures, 6 skipped; `x64-asan -Suite all` 1045, 0 failures, 7
   skipped; `package.ps1`, `smoke.ps1`, `check-placeholders.ps1`, `check-publish.ps1` passed. D10 now compares busy
   stretches only and reports a power limit alone as information; impossible GPU engine readings are stored as invalid.
+- 2026-12-30: the user decided a recording lasts from game launch to game close. `capture.record_limit_s` defaults to 0
+  (no limit; 1 to 120 minutes can still be chosen) and the spool cap to 2 GiB. Detailed traces keep their own limit.
+  `test.ps1 -Preset x64-release -Suite all` 1048, 0 failures, 6 skipped; `e2e.ps1`, `ui-lifecycle.ps1` (three modes),
+  `package.ps1`, `smoke.ps1` and both source checks passed. The sanitizer suite was not rerun for this change.
 
 ## Phases
 | Phase | Status |

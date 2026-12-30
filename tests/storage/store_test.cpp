@@ -551,8 +551,8 @@ TEST(PreferenceTest, DefaultsValidationAndPersistence) {
         ASSERT_TRUE(all.ok());
         EXPECT_EQ(all.value().size(), preferenceDefinitions().size());
         for (const auto& e : all.value()) EXPECT_TRUE(e.isDefault) << e.key;
-        EXPECT_EQ(prefs.get("capture.record_limit_s").value().value, 1800);
-        EXPECT_EQ(prefs.get("capture.spool_max_bytes").value().value, 768LL * 1024 * 1024);
+        EXPECT_EQ(prefs.get("capture.record_limit_s").value().value, 0);
+        EXPECT_EQ(prefs.get("capture.spool_max_bytes").value().value, 2048LL * 1024 * 1024);
         EXPECT_TRUE(prefs.get("hardware.selected_adapter").value().value.is_null());
 
         EXPECT_TRUE(prefs.set("layout.view", "list").ok());
@@ -569,6 +569,7 @@ TEST(PreferenceTest, DefaultsValidationAndPersistence) {
         EXPECT_EQ(prefs.set("capture.record_limit_s", 59).error().code, ErrorCode::ValidationFailed);
         EXPECT_EQ(prefs.set("capture.record_limit_s", 7201).error().code, ErrorCode::ValidationFailed);
         EXPECT_TRUE(prefs.set("capture.record_limit_s", 60).ok());
+        EXPECT_TRUE(prefs.set("capture.record_limit_s", 0).ok()) << "no limit";
         EXPECT_TRUE(prefs.set("capture.record_limit_s", 7200).ok());
         EXPECT_EQ(prefs.set("capture.sample_interval_ms", 249).error().code, ErrorCode::ValidationFailed);
         EXPECT_EQ(prefs.set("capture.spool_max_bytes", 1024).error().code, ErrorCode::ValidationFailed);

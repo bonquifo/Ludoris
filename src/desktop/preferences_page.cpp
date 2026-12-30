@@ -148,10 +148,11 @@ void PreferencesPage::open() {
              stored("capture.sample_threads")),
          "capture.sample_threads");
     auto* limit = new QSpinBox;
-    limit->setRange(1, 120);
+    limit->setRange(0, 120);
     limit->setSuffix(tr(" min"));
+    limit->setSpecialValueText(tr("No limit"));
     limit->setAccessibleName(tr("Longest recording"));
-    limit->setValue(std::clamp(controller_.number("capture.record_limit_s", 1800) / 60, 1, 120));
+    limit->setValue(std::clamp(controller_.number("capture.record_limit_s", 0) / 60, 0, 120));
     connect(limit, &QSpinBox::valueChanged, this,
             [this](int minutes) { controller_.setNumber("capture.record_limit_s", minutes * 60); });
     auto* limitLine = new QHBoxLayout;
@@ -159,7 +160,7 @@ void PreferencesPage::open() {
     auto* limitWords = new QVBoxLayout;
     limitWords->setSpacing(3);
     limitWords->addWidget(makeLabel(tr("Longest recording"), "h3"));
-    limitWords->addWidget(makeLabel(tr("A recording stops by itself at this length, from 1 minute to 2 hours."), "note", true));
+    limitWords->addWidget(makeLabel(tr("No limit records from launch until the game closes. A limit can be 1 minute to 2 hours."), "note", true));
     limitLine->addLayout(limitWords, 1);
     limitLine->addWidget(limit, 0, Qt::AlignVCenter);
     right->addLayout(limitLine);

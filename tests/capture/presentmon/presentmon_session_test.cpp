@@ -69,6 +69,13 @@ TEST(PresentMonArgumentsTest, ExactVectorFromThePlan) {
         EXPECT_EQ(std::find(args.begin(), args.end(), fromUtf8(banned)), args.end()) << banned;
 }
 
+TEST(PresentMonArgumentsTest, WithoutALimitTheSafetyNetIsADay) {
+    const auto args = buildPresentMonArguments(1234, "Ludoris-PM-abc", 0);
+    const auto timed = std::find(args.begin(), args.end(), std::wstring(L"--timed"));
+    ASSERT_NE(timed, args.end());
+    EXPECT_EQ(*(timed + 1), L"86400");
+}
+
 TEST(PresentMonArgumentsTest, SessionNameIsTheSessionId) {
     const auto id = newId<SessionTag>();
     EXPECT_EQ(presentMonSessionName(id), "Ludoris-PM-" + id.toString());

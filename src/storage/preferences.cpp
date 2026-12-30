@@ -112,9 +112,10 @@ const std::vector<PrefDef>& preferenceDefinitions() {
                              enumNames({"all", "with_reports", "inspected", "added_only", "missing"}), "Game library filter"));
         v.push_back(stringPref("layout.search", "layout", 256, "Game library search text"));
         v.push_back(intPref("capture.sample_interval_ms", "capture", 1000, 250, 5000, "Hardware sensor sampling interval (ms)"));
-        v.push_back(intPref("capture.record_limit_s", "capture", 1800, 60, 7200, "Maximum recording length (seconds)"));
+        v.push_back(intPref("capture.record_limit_s", "capture", 0, 60, 7200, "Maximum recording length (seconds; 0 = until the game closes)"));
+        v.back().zeroMeansNone = true;
         v.push_back(intPref("capture.arm_timeout_s", "capture", 600, 60, 3600, "How long an armed capture waits for the game (seconds)"));
-        v.push_back(intPref("capture.spool_max_bytes", "capture", 768 * kMiB, 32 * kMiB, 4096 * kMiB, "Capture spool size limit (bytes)"));
+        v.push_back(intPref("capture.spool_max_bytes", "capture", 2048 * kMiB, 32 * kMiB, 4096 * kMiB, "Capture spool size limit (bytes)"));
         v.push_back(boolPref("capture.sample_threads", "capture", true, "Record the game's thread names and processor use"));
         v.push_back(intPref("capture.detailed_limit_s", "capture", 120, 30, 600, "Maximum detailed-trace length (seconds)"));
         v.push_back(boolPref("capture.retain_raw", "capture", false, "Keep raw trace/CSV files after analysis"));
@@ -155,6 +156,7 @@ Result<nlohmann::json> PreferenceService::validate(const PrefDef& def, const nlo
         case PrefType::Int: {
             if (!value.is_number_integer()) return invalid(def, "expected a whole number");
             const std::int64_t v = value.get<std::int64_t>();
+            if (v == 0 && def.zeroMeansNone) return value;
             if (def.min && v < *def.min) return invalid(def, "minimum is " + std::to_string(*def.min));
             if (def.max && v > *def.max) return invalid(def, "maximum is " + std::to_string(*def.max));
             return value;

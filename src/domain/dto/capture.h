@@ -57,8 +57,8 @@ struct CaptureRequest {
     SessionKind kind = SessionKind::Baseline;
     int sampleIntervalMs = 1000;
     int armTimeoutSeconds = 600;
-    int recordLimitSeconds = 1800;
-    std::int64_t maxSpoolBytes = 768LL * 1024 * 1024;
+    int recordLimitSeconds = 0;   // 0 = until the game closes
+    std::int64_t maxSpoolBytes = 2048LL * 1024 * 1024;
     bool retainRaw = false;
     CaptureScopes scopes;
     std::optional<std::uint32_t> attachPid;   // explicit existing process; identity is still verified

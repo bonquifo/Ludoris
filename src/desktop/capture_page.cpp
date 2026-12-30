@@ -43,6 +43,7 @@ QHBoxLayout* fact(const QString& name, const QString& value) {
     return line;
 }
 
+// Only for a recording that has a limit; 0 means none and is worded where it is shown.
 QString lengthText(int seconds) {
     return seconds % 60 == 0 ? QObject::tr("%1 min").arg(seconds / 60) : QObject::tr("%1 s").arg(seconds);
 }
@@ -263,8 +264,8 @@ void CapturePage::renderSetup() {
     facts->addWidget(makeRule());
     facts->addLayout(fact(tr("Global hotkeys"), tr("Off")));
     facts->addWidget(makeRule());
-    facts->addLayout(fact(tr("Safety stop"),
-                          lengthText(s.choices.detailedTrace ? s.limits.detailedLimitSeconds : s.limits.recordLimitSeconds)));
+    const int safety = s.choices.detailedTrace ? s.limits.detailedLimitSeconds : s.limits.recordLimitSeconds;
+    facts->addLayout(fact(tr("Safety stop"), safety > 0 ? lengthText(safety) : tr("When the game closes")));
     facts->addWidget(makeRule());
     auto* change = makeButton(tr("Change test conditions"), "link");
     change->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
@@ -329,10 +330,11 @@ void CapturePage::renderLive() {
         layout->addWidget(elapsed_);
         frames_ = makeLabel(tr("%1 frames received").arg(capture_.status().framesReceived), "note");
         layout->addWidget(frames_);
-        layout->addWidget(makeLabel(capture_.stopsOnExit()
-                                        ? tr("Stops when the game exits or after %1.").arg(lengthText(capture_.recordLimitSeconds()))
-                                        : tr("Stops after %1.").arg(lengthText(capture_.recordLimitSeconds())),
-                                    "secondary", true));
+        const int limit = capture_.recordLimitSeconds();
+        const QString until = limit <= 0 ? (capture_.stopsOnExit() ? tr("Stops when the game exits.") : tr("Records until you stop it."))
+                              : capture_.stopsOnExit() ? tr("Stops when the game exits or after %1.").arg(lengthText(limit))
+                                                       : tr("Stops after %1.").arg(lengthText(limit));
+        layout->addWidget(makeLabel(until, "secondary", true));
     } else if (phase == CaptureController::Phase::Armed) {
         layout->addWidget(makeLabel(tr("Start the game the way you normally do. Ludoris does not start it and shows nothing over "
                                        "it."), "secondary", true));
