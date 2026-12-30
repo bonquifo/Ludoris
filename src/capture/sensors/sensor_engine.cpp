@@ -456,6 +456,10 @@ void SensorTickEngine::tickDisk(const PdhSnapshot& snap) {
     }
 }
 
+namespace {
+constexpr double kMaxEnginePercent = 1000.0;
+}
+
 void SensorTickEngine::tickGpuEngines(const PdhGroup& g) {
     const std::string idState(sm::kGpuProcessEngine);
     if (g.status != MetricStatus::Ok) {
@@ -475,8 +479,15 @@ void SensorTickEngine::tickGpuEngines(const PdhGroup& g) {
         if (!parsed || parsed->pid != cfg_.pid) continue;
         Group& grp = groups[{parsed->luid, normalizeEngineType(parsed->engineType)}];
         ++grp.instances;
-        if (item.value.hasValue()) {
+        // A counter that went backwards comes out as an enormous number. Drivers do report somewhat above 100 % per engine,
+        // so only values no engine could reach are refused.
+        const bool impossible = item.value.hasValue() && !(*item.value.value >= 0 && *item.value.value <= kMaxEnginePercent);
+        if (item.value.hasValue() && !impossible) {
             grp.sum += *item.value.value;
+        } else if (impossible && grp.allOk) {
+            grp.allOk = false;
+            grp.badStatus = MetricStatus::Invalid;
+            grp.badReason = "Windows reported an impossible utilization for this engine, so there is no value for this interval";
         } else if (grp.allOk) {
             grp.allOk = false;
             grp.badStatus = item.value.status == MetricStatus::Ok ? MetricStatus::Invalid : item.value.status;

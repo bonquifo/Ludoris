@@ -145,6 +145,17 @@ void fillRenderScale(TestConditions& c, const std::vector<const GameSettingsFile
     if (*v >= 0.1 && *v <= 4.0) detected(c.renderScale, *v, kFromGameSettings);
 }
 
+// The mode a quality name stands for, for games that keep the technology and its quality apart.
+std::optional<UpscalerMode> dlssMode(const std::string& value) {
+    if (value.find("dlaa") != std::string::npos) return UpscalerMode::DlssDlaa;
+    if (value.find("ultra") != std::string::npos && value.find("perf") != std::string::npos)
+        return UpscalerMode::DlssUltraPerformance;
+    if (value.find("quality") != std::string::npos && value.find("ultra") == std::string::npos) return UpscalerMode::DlssQuality;
+    if (value.find("balance") != std::string::npos) return UpscalerMode::DlssBalanced;
+    if (value.find("perf") != std::string::npos) return UpscalerMode::DlssPerformance;
+    return std::nullopt;   // "ultra quality" has no DLSS mode of its own, so it is not guessed
+}
+
 void fillUpscaler(TestConditions& c, const std::vector<const GameSettingsFile*>& files) {
     const auto* item = firstItem(files, SettingMeaning::Upscaler);
     if (!item) return;
@@ -154,13 +165,9 @@ void fillUpscaler(TestConditions& c, const std::vector<const GameSettingsFile*>&
     const bool dlss = key.find("dlss") != std::string::npos || value.find("dlss") != std::string::npos;
     std::optional<UpscalerMode> mode;
     if (dlss) {
-        if (value.find("dlaa") != std::string::npos) mode = UpscalerMode::DlssDlaa;
-        else if (value.find("ultra") != std::string::npos && value.find("perf") != std::string::npos)
-            mode = UpscalerMode::DlssUltraPerformance;
-        else if (value.find("quality") != std::string::npos && value.find("ultra") == std::string::npos)
-            mode = UpscalerMode::DlssQuality;
-        else if (value.find("balance") != std::string::npos) mode = UpscalerMode::DlssBalanced;
-        else if (value.find("perf") != std::string::npos) mode = UpscalerMode::DlssPerformance;
+        mode = dlssMode(value);
+        if (!mode)
+            if (const auto* quality = firstItem(files, SettingMeaning::UpscalerQuality)) mode = dlssMode(lower(quality->value));
     } else if (key == "fsrmode" || value.find("fsr") != std::string::npos) {
         if (!off) mode = UpscalerMode::Fsr;
     } else if (key == "xessmode" || value.find("xess") != std::string::npos) {

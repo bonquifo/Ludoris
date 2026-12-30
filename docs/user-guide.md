@@ -80,7 +80,11 @@ The game profile shows **Settings now**: the frame limit, VSync, window mode and
 settings file, a few Windows graphics settings, and the NVIDIA driver profile for the game. Ludoris only reads them; it
 never writes a setting, and it keeps only the keys it recognizes, never the file.
 
-- Unreal and Unity games are found in their usual places. For other games, choose **Choose settings file…** once.
+- Unreal and Unity games are found in their usual places. For other games, Ludoris looks the first time the game is
+  launched (or its profile is opened) in folders named after the game under Documents, Saved Games and AppData, takes the
+  file with the most graphics settings it recognizes, and remembers it.
+- If it picked the wrong file, use **Choose settings file…**. **Stop reading the found file** makes it leave that game's
+  file alone. If nothing was found, it looks again at the next launch.
 - Where two sources disagree (the game says one frame limit, the driver another), both are shown.
 - Each recording stores what was read when it started, and **Retest comparison** lists what differs between the two.
 

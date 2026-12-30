@@ -315,12 +315,41 @@ TEST(Rules, D10NeedsReasonsLowerClocksAndSlowerFrames) {
         f.windows[static_cast<std::size_t>(i)].throttleShare = 1.0;
         f.windows[static_cast<std::size_t>(i)].graphicsClockMhz = 2000;
         f.windows[static_cast<std::size_t>(i)].medianMs = 24;
+        f.windows[static_cast<std::size_t>(i)].hotShare = 1.0;
     }
     EXPECT_EQ(f.run("D10").confidence, Confidence::Likely);
     for (int i = 5; i < 10; ++i) f.windows[static_cast<std::size_t>(i)].medianMs = 16.7;
     EXPECT_EQ(f.run("D10").state, RuleState::NotTriggered) << "reasons without slower frames";
     f.each([](WindowFeatures& w) { w.throttleShare.reset(); });
     EXPECT_EQ(f.run("D10").state, RuleState::NotEvaluable);
+}
+
+TEST(Rules, D10APowerLimitAloneIsNotAWarningAndMenusAreNotTheComparison) {
+    Fixture f;
+    // Gameplay at the card's power limit throughout; the only windows without a reason are an idle, faster menu.
+    f.each([](WindowFeatures& w) { w.throttleShare = 1.0; w.hotShare = 0.0; w.graphicsClockMhz = 2600; w.gpuUtilPercent = 95; w.medianMs = 7; });
+    for (int i = 0; i < 5; ++i) {
+        auto& menu = f.windows[static_cast<std::size_t>(i)];
+        menu.throttleShare = 0.0;
+        menu.graphicsClockMhz = 2900;
+        menu.gpuUtilPercent = 20;
+        menu.medianMs = 4;
+    }
+    const auto quiet = f.run("D10");
+    EXPECT_EQ(quiet.state, RuleState::NotTriggered);
+    EXPECT_NE(quiet.reason.find("power limit"), std::string::npos);
+
+    // Some busy windows without the limit, faster and at a higher clock: told, but as information about a heavy scene.
+    for (int i = 0; i < 5; ++i) {
+        auto& light = f.windows[static_cast<std::size_t>(i)];
+        light.gpuUtilPercent = 95;
+        light.graphicsClockMhz = 2850;
+        light.medianMs = 6;
+    }
+    const auto r = f.run("D10");
+    EXPECT_EQ(r.classification, "power_limit");
+    EXPECT_EQ(r.severity, Severity::Info);
+    EXPECT_EQ(r.mitigation.find("airflow"), std::string::npos);
 }
 
 // A constant processor workload paces frames as evenly as a limiter: at an unusual rate a full core explains it.

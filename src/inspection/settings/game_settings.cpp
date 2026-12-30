@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <set>
 
 namespace ludoris::inspection {
 
@@ -245,6 +246,100 @@ std::vector<GameSettingsFile> readFromTable(const fs::path& exe, const SettingsR
     return out;
 }
 
+// ---- finding the file of a game nothing above knows --------------------------------------------------------------------
+
+bool oneOf(std::initializer_list<std::string_view> list, const std::string& value) {
+    return std::ranges::find(list, std::string_view(value)) != list.end();
+}
+
+// Names a game's settings folder may carry: the folders the program sits in, nearest first, then the program's own name.
+std::vector<std::string> gameFolderNames(const fs::path& exe) {
+    std::vector<std::string> out;
+    // Folders that hold many games or a person's files: nothing at or above them names this game.
+    const auto boundary = [](const std::string& l) {
+        return oneOf({"common", "steamapps", "steamlibrary", "program files", "program files (x86)", "programs", "epic games",
+                      "xboxgames", "gog games", "games", "users", "downloads", "documents", "desktop", "appdata", "local",
+                      "locallow", "roaming", "temp"},
+                     l);
+    };
+    const auto add = [&](const std::string& name) {
+        const std::string l = lower(name);
+        if (name.size() < 3 || !safeComponent(name) || boundary(l)) return;
+        if (oneOf({"bin", "bin32", "bin64", "x86", "x64", "x86_64", "win32", "win64", "wingdk", "binaries", "retail", "_retail_",
+                   "_classic_", "game", "launcher", "client", "engine", "content", "system", "shipping", "release", "app",
+                   "application", "build", "dist"},
+                  l))
+            return;
+        if (std::ranges::none_of(out, [&](const std::string& n) { return lower(n) == l; })) out.push_back(name);
+    };
+    fs::path dir = exe.parent_path();
+    for (int level = 0; level < 4 && dir.has_relative_path(); ++level, dir = dir.parent_path()) {
+        const std::string name = pathToUtf8(dir.filename());
+        if (boundary(lower(name))) break;
+        add(name);
+    }
+    add(pathToUtf8(exe.stem()));
+    return out;
+}
+
+// How much a file looks like the player's graphics settings: the number of different things it sets; 0 = not one.
+std::size_t settingsScore(const std::vector<SettingItem>& items) {
+    std::set<SettingMeaning> meanings;
+    for (const auto& item : items) meanings.insert(item.meaning);
+    const bool graphics = meanings.contains(SettingMeaning::Width) || meanings.contains(SettingMeaning::VSync) ||
+                          meanings.contains(SettingMeaning::FrameCap) || meanings.contains(SettingMeaning::WindowMode);
+    return graphics && meanings.size() >= 3 ? meanings.size() : 0;
+}
+
+struct Located {
+    std::optional<fs::path> path;
+    std::size_t score = 0;
+    fs::file_time_type written{};
+};
+
+constexpr int kMaxEntriesPerFolder = 300;
+
+void searchFolder(const fs::path& folder, Located& best) {
+    std::error_code ec;
+    if (!fs::is_directory(folder, ec) || fs::is_symlink(folder, ec)) return;
+    int visited = 0;
+    for (auto it = fs::recursive_directory_iterator(folder, fs::directory_options::skip_permission_denied, ec);
+         !ec && it != fs::recursive_directory_iterator() && visited < kMaxEntriesPerFolder; it.increment(ec), ++visited) {
+        if (it.depth() >= 1) it.disable_recursion_pending();   // the folder itself and one level below it
+        std::error_code entry;
+        if (!it->is_regular_file(entry) || it->is_symlink(entry)) continue;
+        const std::string name = lower(pathToUtf8(it->path().filename()));
+        const std::string extension = lower(pathToUtf8(it->path().extension()));
+        if (!oneOf({".ini", ".cfg", ".json", ".xml", ".txt"}, extension)) continue;
+        if (name.find("default") != std::string::npos || name.find("backup") != std::string::npos) continue;
+        if (it->file_size(entry) > kMaxSettingsBytes || entry) continue;
+        const auto bytes = readBounded(it->path());
+        if (!bytes) continue;
+        const std::string text = decodeText(bytes.value().bytes);
+        const std::size_t score = settingsScore(recognizedItems(parseSettings(text, formatFor(it->path(), text))));
+        if (score == 0) continue;
+        const auto written = it->last_write_time(entry);
+        if (score > best.score || (score == best.score && written > best.written)) best = {it->path(), score, written};
+    }
+}
+
+bool isUnder(const fs::path& file, const fs::path& base) {
+    if (base.empty()) return false;
+    const std::string f = lower(pathToUtf8(file.lexically_normal()));
+    std::string b = lower(pathToUtf8(base.lexically_normal()));
+    if (!b.ends_with('\\')) b += '\\';
+    return f.starts_with(b);
+}
+
+SettingsLocation locationOf(const fs::path& file, const SettingsRoots& roots) {
+    if (isUnder(file, roots.documents)) return SettingsLocation::Documents;
+    if (isUnder(file, roots.savedGames)) return SettingsLocation::SavedGames;
+    if (isUnder(file, roots.localAppData)) return SettingsLocation::LocalAppData;
+    if (isUnder(file, roots.roamingAppData)) return SettingsLocation::RoamingAppData;
+    if (isUnder(file, roots.localAppDataLow)) return SettingsLocation::LocalAppDataLow;
+    return SettingsLocation::PlayerChosen;
+}
+
 std::optional<std::filesystem::path> knownFolder(const KNOWNFOLDERID& id) {
     PWSTR raw = nullptr;
     const HRESULT hr = SHGetKnownFolderPath(id, KF_FLAG_DONT_VERIFY, nullptr, &raw);
@@ -261,6 +356,8 @@ SettingsRoots currentUserRoots() {
     roots.documents = knownFolder(FOLDERID_Documents).value_or(std::filesystem::path{});
     roots.savedGames = knownFolder(FOLDERID_SavedGames).value_or(std::filesystem::path{});
     roots.localAppData = knownFolder(FOLDERID_LocalAppData).value_or(std::filesystem::path{});
+    roots.roamingAppData = knownFolder(FOLDERID_RoamingAppData).value_or(std::filesystem::path{});
+    roots.localAppDataLow = knownFolder(FOLDERID_LocalAppDataLow).value_or(std::filesystem::path{});
     roots.powerPlanId = []() -> std::optional<std::string> {
         GUID* active = nullptr;
         if (PowerGetActiveScheme(nullptr, &active) != ERROR_SUCCESS || !active) return std::nullopt;
@@ -367,11 +464,26 @@ std::optional<std::pair<std::string, std::string>> unityCompanyProduct(const std
     return std::make_pair(company, product);
 }
 
+std::optional<std::filesystem::path> locateSettingsFile(const std::filesystem::path& executable, const SettingsRoots& roots) {
+    Located best;
+    const fs::path myGames = roots.documents.empty() ? fs::path{} : roots.documents / "My Games";
+    for (const auto& name : gameFolderNames(executable)) {
+        for (const fs::path* root : std::initializer_list<const fs::path*>{&myGames, &roots.documents, &roots.savedGames,
+                                                                           &roots.localAppData, &roots.roamingAppData,
+                                                                           &roots.localAppDataLow}) {
+            if (!root->empty()) searchFolder(*root / pathFromUtf8(name), best);
+        }
+    }
+    return best.path;
+}
+
 std::vector<GameSettingsFile> readGameSettings(const GameSettingsRequest& request, const SettingsRoots& roots) {
     std::vector<GameSettingsFile> out;
     if (auto unreal = readUnreal(request.executable, roots)) out.push_back(std::move(*unreal));
     if (auto unity = readUnity(request.executable, roots)) out.push_back(std::move(*unity));
     for (auto& file : readFromTable(request.executable, roots)) out.push_back(std::move(file));
+    if (request.foundFile)
+        out.push_back(readFile(*request.foundFile, "found", locationOf(*request.foundFile, roots), std::nullopt));
     if (request.chosenFile) out.push_back(readFile(*request.chosenFile, "player", SettingsLocation::PlayerChosen, std::nullopt));
     return out;
 }

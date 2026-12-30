@@ -70,9 +70,10 @@ What this version cannot do, or has not been shown to do.
   with the readout shown; other games, graphics cards and displays may differ. It has not been tried with a real game or
   with anti-cheat software.
 - Estimates come only from measured or imported runs. There is no specification-based frame rate for unseen hardware.
-- Game settings are read, never written, and only where Ludoris knows the file: Unreal and Unity locations, a short table
-  of known games, or a file you choose. A setting it does not recognize is not shown, and a settings file says what the
-  game was asked to do, not what it did.
+- Game settings are read, never written: Unreal and Unity locations, a short table of known games, a file found in a
+  folder named after the game, or a file you choose. A game that keeps its settings under another name, in its install
+  folder, in the registry (other than Unity) or in a binary or encrypted file is not found. A setting Ludoris does not
+  recognize is not shown, and a settings file says what the game was asked to do, not what it did.
 - "How this game works" is an estimate from outside. Ludoris does not read the running game's memory, so these stay
   unknown: what the game's own functions are called (except Unity and .NET code), what its data structures and
   algorithms are, how its own memory manager works inside, and what any thread does within a frame.

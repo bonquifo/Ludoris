@@ -15,6 +15,8 @@ constexpr std::array<double, 12> kCommonRates = {30, 60, 72, 75, 90, 100, 120, 1
 // Clock event reason bits that mean a power, thermal or hardware slowdown (NVML nvmlClocksEventReason*):
 // SwPowerCap 0x4, HwSlowdown 0x8, SwThermal 0x20, HwThermal 0x40, HwPowerBrake 0x80.
 constexpr std::uint64_t kThrottleMask = 0x4 | 0x8 | 0x20 | 0x40 | 0x80;
+// The same without SwPowerCap, which a card at full load reports all the time.
+constexpr std::uint64_t kHotMask = kThrottleMask & ~std::uint64_t{0x4};
 constexpr std::int64_t kHitchNeighbourhoodNs = 100'000'000;
 
 std::optional<double> median(std::vector<double>& v) {
@@ -108,14 +110,19 @@ void attachSensors(WindowFeatures& w, const Channels& c, const WindowInputs& in)
     w.deviceVramBytes = p50(c.gpuMemUsed, a, b);
     w.graphicsClockMhz = p50(c.gpuClock, a, b);
     if (c.gpuReasons) {
-        std::int64_t n = 0, throttled = 0;
+        std::int64_t n = 0, throttled = 0, hot = 0;
         for (const auto& p : c.gpuReasons->points) {
             const std::int64_t mid = p.startNs + (p.endNs - p.startNs) / 2;
             if (!p.value || mid < a || mid >= b) continue;
             ++n;
-            if ((static_cast<std::uint64_t>(*p.value) & kThrottleMask) != 0) ++throttled;
+            const auto reasons = static_cast<std::uint64_t>(*p.value);
+            if ((reasons & kThrottleMask) != 0) ++throttled;
+            if ((reasons & kHotMask) != 0) ++hot;
         }
-        if (n > 0) w.throttleShare = static_cast<double>(throttled) / static_cast<double>(n);
+        if (n > 0) {
+            w.throttleShare = static_cast<double>(throttled) / static_cast<double>(n);
+            w.hotShare = static_cast<double>(hot) / static_cast<double>(n);
+        }
     }
     for (const auto* d : c.diskLatency)
         if (const auto s = channelStats(*d, a, b).mean) w.diskLatencyMs = std::max(w.diskLatencyMs.value_or(0.0), *s);

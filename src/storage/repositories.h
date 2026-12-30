@@ -83,11 +83,18 @@ Status setArtwork(Connection& db, const GameId& id, const std::optional<std::str
 Status touchActivity(Connection& db, const GameId& id, UtcMicros when);
 Status archive(Connection& db, const GameId& id, UtcMicros now);   // clears path, keeps reports
 Status remove(Connection& db, const GameId& id);
-// The settings file the player chose for this game; nullopt when none. Setting nullopt forgets it.
-Result<std::optional<std::string>> settingsFile(Connection& db, const GameId& id);
+// The settings file remembered for a game, and where it came from: "player", "found" or "declined".
+struct SettingsFileRow {
+    std::string path;
+    std::string source;
+};
+Result<std::optional<SettingsFileRow>> settingsFile(Connection& db, const GameId& id);
+// The player's choice. nullopt forgets it: a chosen file is removed; a found one is marked "declined".
 Status setSettingsFile(Connection& db, const GameId& id, const std::optional<std::string>& path);
-// The same, looked up by the program a recording watches.
-Result<std::optional<std::string>> settingsFileForProgram(Connection& db, const std::string& programPath);
+// Remembers a file Ludoris located. Never replaces the player's choice or an earlier refusal.
+Status rememberFoundSettingsFile(Connection& db, const GameId& id, const std::string& path);
+// The library game a recorded program belongs to.
+Result<std::optional<GameId>> gameForProgram(Connection& db, const std::string& programPath);
 Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q);
 Result<std::vector<GameRow>> all(Connection& db);
 }  // namespace games

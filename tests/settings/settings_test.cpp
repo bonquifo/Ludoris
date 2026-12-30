@@ -47,6 +47,8 @@ SettingsRoots testRoots(const TempDir& dir, const TestRegistry& registry) {
     roots.documents = dir.path() / "Documents";
     roots.savedGames = dir.path() / "Saved Games";
     roots.localAppData = dir.path() / "AppData";
+    roots.roamingAppData = dir.path() / "Roaming";
+    roots.localAppDataLow = dir.path() / "LocalLow";
     roots.userPrefix = registry.prefix;
     roots.machineRoot = HKEY_CURRENT_USER;
     roots.machinePrefix = registry.prefix + L"\\Machine";
@@ -193,6 +195,61 @@ TEST(GameSettings, TheTableAndAChosenFileAreReadAndALargeFileIsRefused) {
     EXPECT_EQ(files[1].reader, "player");
     EXPECT_EQ(files[1].status, MetricStatus::Invalid);
     EXPECT_TRUE(files[1].items.empty());
+}
+
+// Key names as one engine writes them; the values are made up.
+constexpr const char* kSplitKeys =
+    "[DISPLAY]\nresolution_width=2560\nresolution_height=1440\nfullscreen=true\nvsync=Off\nframerate_limit_enabled=false\n"
+    "framerate_limit=175\nbackground_framerate_limit_enabled=true\nbackground_framerate_limit=45\nupscale=DLSS\n"
+    "upscale_quality=Balanced\n[LOGIN]\naccount_name=someone\n";
+
+TEST(SettingsParse, ALimitSwitchedOffByItsOwnKeyIsNoLimit) {
+    const auto items = itemsOf(kSplitKeys, TextFormat::Ini);
+    EXPECT_EQ(valueOf(items, "framerate_limit"), "0");
+    EXPECT_EQ(valueOf(items, "background_framerate_limit"), "45");
+    EXPECT_EQ(valueOf(items, "resolution_width"), "2560");
+    EXPECT_EQ(valueOf(items, "account_name"), "<absent>");
+
+    SettingsSnapshot snapshot;
+    GameSettingsFile file;
+    file.reader = "found";
+    file.items = items;
+    snapshot.games.push_back(file);
+    TestConditions conditions;
+    (void)fillDetectedConditions(conditions, snapshot);
+    EXPECT_EQ(conditions.capMode, CapMode::Uncapped);
+    EXPECT_EQ(conditions.width.value, 2560);
+    EXPECT_EQ(conditions.upscaler.value, UpscalerMode::DlssBalanced);
+}
+
+TEST(GameSettings, AnUnknownGamesFileIsFoundInAFolderNamedAfterTheGame) {
+    TempDir dir("locate");
+    TestRegistry registry;
+    const fs::path exe = dir.path() / "steamapps" / "common" / "Made Up Quest 2" / "bin" / "quest.exe";
+    testing::writeFakeExe(exe);
+    const SettingsRoots roots = testRoots(dir, registry);
+    EXPECT_FALSE(locateSettingsFile(exe, roots).has_value()) << "nothing there yet";
+
+    const fs::path folder = dir.path() / "Documents" / "My Games" / "Made Up Quest 2";
+    writeText(folder / "keybinds.ini", "[KEYS]\njump=space\n");
+    writeText(folder / "audio.ini", "[SOUND]\nvolume=5\n");
+    writeText(folder / "DefaultConfig.ini", kSplitKeys);
+    EXPECT_FALSE(locateSettingsFile(exe, roots).has_value()) << "no file of the player's with graphics settings";
+
+    writeText(folder / "quest_config.ini", kSplitKeys);
+    // Another game's folder is not searched.
+    writeText(dir.path() / "Documents" / "My Games" / "Made Up Quest" / "config.ini", kSplitKeys);
+    const auto before = fingerprintTree(dir.path());
+    const auto found = locateSettingsFile(exe, roots);
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->filename(), "quest_config.ini");
+    EXPECT_EQ(found->parent_path().filename(), "Made Up Quest 2");
+
+    const auto files = readGameSettings({exe, std::nullopt, found}, roots);
+    ASSERT_EQ(files.size(), 1u);
+    EXPECT_EQ(files[0].reader, "found");
+    EXPECT_EQ(files[0].location, SettingsLocation::Documents);
+    EXPECT_EQ(fingerprintTree(dir.path()), before) << "nothing is written";
 }
 
 TEST(WindowsSettings, ReadsTheKeysUnderTheGivenRoots) {

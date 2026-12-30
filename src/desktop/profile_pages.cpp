@@ -236,7 +236,9 @@ void ProfilePage::reload() {
 
 void ProfilePage::showSettings(const Result<application::GameSettingsView>& settings) {
     clearLayout(settings_);
-    forgetFile_->setVisible(settings && !settings.value().chosenFile.empty());
+    const bool found = settings && !settings.value().foundFile.empty();
+    forgetFile_->setVisible(found || (settings && !settings.value().chosenFile.empty()));
+    forgetFile_->setText(found ? tr("Stop reading the found file") : tr("Forget the chosen file"));
     if (!settings) {
         settings_->addWidget(makeLabel(text(settings.error().userMessage), "secondary", true));
         settings_->addStretch();
@@ -246,6 +248,8 @@ void ProfilePage::showSettings(const Result<application::GameSettingsView>& sett
     for (const auto& conflict : view.conflicts) settings_->addWidget(makeLabel(text(conflict), {}, true));
     if (!view.chosenFile.empty())
         settings_->addWidget(makeLabel(tr("Also reading %1.").arg(text(view.chosenFile)), "note", true));
+    if (!view.foundFile.empty())
+        settings_->addWidget(makeLabel(tr("Found %1 in the game\xE2\x80\x99s settings folder.").arg(text(view.foundFile)), "note", true));
     std::string source;
     for (const auto& line : view.lines) {
         if (line.source != source) {

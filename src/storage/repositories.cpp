@@ -777,33 +777,42 @@ Result<std::int64_t> sensorCount(Connection& db, const SessionId& session) {
 // ================= facts =================
 namespace games {
 
-Result<std::optional<std::string>> settingsFile(Connection& db, const GameId& id) {
-    LUDORIS_TRY(st, db.prepare("SELECT path FROM game_settings_files WHERE game_id = ?;"));
+Result<std::optional<SettingsFileRow>> settingsFile(Connection& db, const GameId& id) {
+    LUDORIS_TRY(st, db.prepare("SELECT path, source FROM game_settings_files WHERE game_id = ?;"));
     st.value().bind(1, id.toString());
     LUDORIS_TRY(row, st.value().step());
-    if (!row.value()) return std::optional<std::string>();
-    return std::optional<std::string>(st.value().text(0));
+    if (!row.value()) return std::optional<SettingsFileRow>();
+    return std::optional<SettingsFileRow>(SettingsFileRow{st.value().text(0), st.value().text(1)});
 }
 
 Status setSettingsFile(Connection& db, const GameId& id, const std::optional<std::string>& path) {
     if (!path) {
-        LUDORIS_TRY(st, db.prepare("DELETE FROM game_settings_files WHERE game_id = ?;"));
-        st.value().bind(1, id.toString());
-        return st.value().run();
+        LUDORIS_TRY(chosen, db.prepare("DELETE FROM game_settings_files WHERE game_id = ? AND source = 'player';"));
+        chosen.value().bind(1, id.toString());
+        LUDORIS_CHECK(chosen.value().run());
+        LUDORIS_TRY(found, db.prepare("UPDATE game_settings_files SET source = 'declined' WHERE game_id = ? AND source = 'found';"));
+        found.value().bind(1, id.toString());
+        return found.value().run();
     }
-    LUDORIS_TRY(st, db.prepare("INSERT INTO game_settings_files(game_id, path) VALUES(?, ?) "
-                               "ON CONFLICT(game_id) DO UPDATE SET path = excluded.path;"));
+    LUDORIS_TRY(st, db.prepare("INSERT INTO game_settings_files(game_id, path, source) VALUES(?, ?, 'player') "
+                               "ON CONFLICT(game_id) DO UPDATE SET path = excluded.path, source = 'player';"));
     st.value().bind(1, id.toString()).bind(2, *path);
     return st.value().run();
 }
 
-Result<std::optional<std::string>> settingsFileForProgram(Connection& db, const std::string& programPath) {
-    LUDORIS_TRY(st, db.prepare("SELECT f.path FROM game_settings_files f JOIN games g ON g.id = f.game_id "
-                               "WHERE g.selected_path = ? COLLATE NOCASE LIMIT 1;"));
+Status rememberFoundSettingsFile(Connection& db, const GameId& id, const std::string& path) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO game_settings_files(game_id, path, source) VALUES(?, ?, 'found') "
+                               "ON CONFLICT(game_id) DO UPDATE SET path = excluded.path WHERE source = 'found';"));
+    st.value().bind(1, id.toString()).bind(2, path);
+    return st.value().run();
+}
+
+Result<std::optional<GameId>> gameForProgram(Connection& db, const std::string& programPath) {
+    LUDORIS_TRY(st, db.prepare("SELECT id FROM games WHERE selected_path = ? COLLATE NOCASE LIMIT 1;"));
     st.value().bind(1, programPath);
     LUDORIS_TRY(row, st.value().step());
-    if (!row.value()) return std::optional<std::string>();
-    return std::optional<std::string>(st.value().text(0));
+    if (!row.value()) return std::optional<GameId>();
+    return std::optional<GameId>(GameId::parse(st.value().text(0)));
 }
 
 }  // namespace games

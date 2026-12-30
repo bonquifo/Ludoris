@@ -234,6 +234,7 @@ constexpr KeyRule kKeys[] = {
     {"maxfpsbk", SettingMeaning::BackgroundCap},     {"maxbgfps", SettingMeaning::BackgroundCap},
     {"backgroundfps", SettingMeaning::BackgroundCap}, {"bgfpslimit", SettingMeaning::BackgroundCap},
     {"backgroundframeratelimit", SettingMeaning::BackgroundCap},
+    {"background_framerate_limit", SettingMeaning::BackgroundCap},
     {"vsync", SettingMeaning::VSync},                {"busevsync", SettingMeaning::VSync},
     {"verticalsync", SettingMeaning::VSync},         {"vertical_sync", SettingMeaning::VSync},
     {"r.vsync", SettingMeaning::VSync},              {"enablevsync", SettingMeaning::VSync},
@@ -245,6 +246,10 @@ constexpr KeyRule kKeys[] = {
     {"displaymode", SettingMeaning::WindowMode},     {"bfull screen", SettingMeaning::WindowMode},
     {"bborderless", SettingMeaning::WindowMode},
     {"screenmanager fullscreen mode", SettingMeaning::WindowMode},
+    {"borderless_windowed_fullscreen", SettingMeaning::WindowMode},
+    {"resolution_width", SettingMeaning::Width},     {"resolution_height", SettingMeaning::Height},
+    {"upscale", SettingMeaning::Upscaler},           {"upscale_quality", SettingMeaning::UpscalerQuality},
+    {"use_dynamic_resolution", SettingMeaning::DynamicResolution},
     {"resolutionsizex", SettingMeaning::Width},      {"reswidth", SettingMeaning::Width},
     {"resolutionwidth", SettingMeaning::Width},      {"screenwidth", SettingMeaning::Width},
     {"isize w", SettingMeaning::Width},              {"screenmanager resolution width", SettingMeaning::Width},
@@ -357,6 +362,22 @@ std::optional<SettingMeaning> meaningOf(std::string_view key, std::string_view s
     return std::nullopt;
 }
 
+namespace {
+
+// Some games keep a limit's number and its switch apart ("framerate_limit=240", "framerate_limit_enabled=false").
+bool switchedOff(const std::vector<KeyValue>& pairs, const KeyValue& limit) {
+    const std::string wanted = lower(trim(limit.key)) + "_enabled";
+    bool off = false;
+    for (const auto& pair : pairs) {
+        if (pair.section != limit.section || lower(trim(pair.key)) != wanted) continue;
+        const std::string v = lower(trim(pair.value));
+        off = v == "false" || v == "off" || v == "no" || v == "0";
+    }
+    return off;
+}
+
+}  // namespace
+
 std::vector<SettingItem> recognizedItems(const std::vector<KeyValue>& pairs) {
     std::vector<SettingItem> out;
     for (const auto& pair : pairs) {
@@ -364,6 +385,8 @@ std::vector<SettingItem> recognizedItems(const std::vector<KeyValue>& pairs) {
         if (!meaning) continue;
         SettingItem item{sanitizeText(pair.key), sanitizeText(pair.value), *meaning};
         if (item.key.empty() || item.value.empty()) continue;
+        if ((*meaning == SettingMeaning::FrameCap || *meaning == SettingMeaning::BackgroundCap) && switchedOff(pairs, pair))
+            item.value = "0";
         const std::string k = lower(item.key);
         const auto same = std::ranges::find_if(out, [&](const SettingItem& i) { return lower(i.key) == k; });
         if (same != out.end()) *same = std::move(item);

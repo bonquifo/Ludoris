@@ -64,14 +64,43 @@ void to_json(nlohmann::json& j, const GameSettingsView& v) {
     nlohmann::json lines = nlohmann::json::array();
     for (const auto& l : v.lines) lines.push_back({{"name", l.name}, {"value", l.value}, {"source", l.source}});
     j = nlohmann::json{{"settings", std::move(lines)}, {"conflicts", v.conflicts}, {"notes", v.notes},
-                       {"chosenFile", v.chosenFile.empty() ? nlohmann::json(nullptr) : nlohmann::json(v.chosenFile)}};
+                       {"chosenFile", v.chosenFile.empty() ? nlohmann::json(nullptr) : nlohmann::json(v.chosenFile)},
+                       {"foundFile", v.foundFile.empty() ? nlohmann::json(nullptr) : nlohmann::json(v.foundFile)}};
 }
 
-st::SettingsSnapshot takeSettingsNow(const std::filesystem::path& executable,
-                                     const std::optional<std::filesystem::path>& chosenFile) {
+st::GameSettingsRequest settingsRequest(storage::Store& store, const std::optional<GameId>& game,
+                                        const std::filesystem::path& executable, const st::SettingsRoots& roots) {
+    st::GameSettingsRequest request;
+    request.executable = executable;
+    std::optional<storage::games::SettingsFileRow> row;
+    if (game) {
+        auto guard = store.lock();
+        if (auto stored = storage::games::settingsFile(guard.db(), *game)) row = std::move(stored.value());
+    }
+    if (row && row->source == "player") {
+        request.chosenFile = pathFromUtf8(row->path);
+        return request;
+    }
+    if (row && row->source == "declined") return request;
+    std::error_code ec;
+    if (row && std::filesystem::is_regular_file(pathFromUtf8(row->path), ec)) {
+        request.foundFile = pathFromUtf8(row->path);
+        return request;
+    }
+    // Nothing remembered. A game one of the readers already knows needs no search.
+    if (!st::readGameSettings(request, roots).empty()) return request;
+    request.foundFile = st::locateSettingsFile(executable, roots);
+    if (request.foundFile && game) {
+        auto guard = store.lock();
+        // Best effort: not remembering only means looking again next time.
+        (void)storage::games::rememberFoundSettingsFile(guard.db(), *game, pathToUtf8(*request.foundFile));
+    }
+    return request;
+}
+
+st::SettingsSnapshot takeSettingsNow(const st::GameSettingsRequest& request) {
     const auto driver = st::makeSystemNvidiaDrs();
-    return st::takeSettingsSnapshot(st::GameSettingsRequest{executable, chosenFile}, st::currentUserRoots(), driver.get(),
-                                    nowMicros());
+    return st::takeSettingsSnapshot(request, st::currentUserRoots(), driver.get(), nowMicros());
 }
 
 std::vector<std::pair<std::string, nlohmann::json>> settingsFacts(const st::SettingsSnapshot& snapshot) {
@@ -132,34 +161,31 @@ std::optional<st::SettingsSnapshot> snapshotFromFacts(const std::vector<storage:
 capture::CaptureDeps captureDeps(storage::Store& store, std::shared_ptr<inventory::HardwareService> hardware) {
     capture::SystemDepsOptions options;
     options.settingsSnapshot = [&store](const std::filesystem::path& executable) {
-        std::optional<std::filesystem::path> chosen;
+        std::optional<GameId> game;
         {
             auto guard = store.lock();
-            const auto row = storage::games::settingsFileForProgram(guard.db(), pathToUtf8(executable));
-            if (row && row.value()) chosen = pathFromUtf8(*row.value());
+            if (const auto found = storage::games::gameForProgram(guard.db(), pathToUtf8(executable))) game = found.value();
         }
-        return settingsFacts(takeSettingsNow(executable, chosen));
+        return settingsFacts(takeSettingsNow(settingsRequest(store, game, executable, st::currentUserRoots())));
     };
     return capture::makeSystemCaptureDeps(store, std::move(hardware), options);
 }
 
 Result<GameSettingsView> gameSettingsNow(storage::Store& store, const GameId& game) {
-    std::optional<std::string> program, chosen;
+    std::optional<std::string> program;
     {
         auto guard = store.lock();
         LUDORIS_TRY(row, storage::games::get(guard.db(), game));
         program = row.value().profile.selectedPath;
-        LUDORIS_TRY(file, storage::games::settingsFile(guard.db(), game));
-        chosen = file.value();
     }
     if (!program)
         return makeError(ErrorCode::InvalidState, Subsystem::Application,
                          "The program's location was not kept for this game, so its settings cannot be found.");
-    std::optional<std::filesystem::path> chosenPath;
-    if (chosen) chosenPath = pathFromUtf8(*chosen);
-    const auto snapshot = takeSettingsNow(pathFromUtf8(*program), chosenPath);
+    const auto request = settingsRequest(store, game, pathFromUtf8(*program), st::currentUserRoots());
+    const auto snapshot = takeSettingsNow(request);
     GameSettingsView view;
-    if (chosenPath) view.chosenFile = pathToUtf8(chosenPath->filename());
+    if (request.chosenFile) view.chosenFile = pathToUtf8(request.chosenFile->filename());
+    if (request.foundFile) view.foundFile = pathToUtf8(request.foundFile->filename());
     addLines(view, snapshot);
     addConflicts(view, TestConditions{}, snapshot);
     return view;

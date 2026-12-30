@@ -35,8 +35,8 @@ first that the game's rules allow third-party windows on top, especially with an
 ## Settings and "How this game works"
 These are new and have not been run at all, so expect problems.
 
-- On the game profile, do **Settings now** lines match the game's options screen? If the game is not found, choose its
-  settings file yourself.
+- On the game profile, do **Settings now** lines match the game's options screen? Ludoris looks for the file in folders
+  named after the game; check the name it says it found, and choose the file yourself if it is wrong or missing.
 - Record a session, then open **How this game works**. Which items are wrong, and which "Why?" lines do not support
   their item?
 - Is the frame rate the readout and report show as "reaching the screen" close to the NVIDIA overlay, with frame

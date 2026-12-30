@@ -381,6 +381,22 @@ TEST(SensorEngineTest, GpuEngineGroupWithAPrimingInstanceIsNotCollected) {
     EXPECT_FALSE(s->value.has_value());
 }
 
+TEST(SensorEngineTest, AnImpossibleEngineReadingIsInvalidNotAValue) {
+    Fixture f;
+    f.start();
+    f.src.pdh.gpuEngine.items = {
+        {engineInstance(kPid, kRtx, 0, "3D"), okD(1.0e14)},   // what a counter that went backwards looks like
+        {engineInstance(kPid, kRtx, 12, "Copy"), okD(125)},        // drivers do report above 100 % per engine
+    };
+    const auto t = f.tick(0.0);
+    const std::string rtx = formatCanonicalLuid(kRtx);
+    const auto* d3 = find(t, "gpu.process.engine." + rtx + ".3d.percent");
+    ASSERT_NE(d3, nullptr);
+    EXPECT_EQ(d3->status, MetricStatus::Invalid);
+    EXPECT_FALSE(d3->value.has_value());
+    EXPECT_EQ(*find(t, "gpu.process.engine." + rtx + ".copy.percent")->value, 125.0);
+}
+
 TEST(SensorEngineTest, NoEngineInstancesYetIsAnExplicitNotCollectedSample) {
     Fixture f;
     f.start();

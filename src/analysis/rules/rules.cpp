@@ -490,17 +490,28 @@ RuleOutcome d10(const RuleInputs& in) {
     const auto& c = in.config;
     double maxClock = 0;
     std::vector<double> freeMs;
-    const auto has = [](const WindowFeatures& w) { return w.throttleShare && w.graphicsClockMhz; };
+    // Peak clock and the comparison come from busy stretches only: an idle card in a menu or a loading screen reports no
+    // limit, boosts differently and draws faster, which is not gameplay to compare against.
+    const auto has = [&](const WindowFeatures& w) {
+        return w.throttleShare && w.graphicsClockMhz && (!w.gpuUtilPercent || *w.gpuUtilPercent >= c.throttleBusyUtilPercent);
+    };
     for (const auto& w : in.windows) {
         if (!w.evaluable || !has(w)) continue;
         maxClock = std::max(maxClock, *w.graphicsClockMhz);
         if (*w.throttleShare <= 0.0) freeMs.push_back(w.medianMs);
     }
+    const auto hot = [](const WindowFeatures& w) { return w.hotShare.value_or(0.0) >= 0.5; };
     const auto reasoned = match(in, has, [](const WindowFeatures& w) { return *w.throttleShare >= 0.5; });
-    if (reasoned.evaluable.empty()) return notEvaluable(std::move(r), "No window had both clock event reasons and clock readings.");
+    if (reasoned.evaluable.empty()) return notEvaluable(std::move(r), "No busy window had both clock event reasons and clock readings.");
     if (static_cast<std::int64_t>(reasoned.hits.size()) < c.minRuleWindows)
         return notTriggered(std::move(r), "No sustained thermal, power or hardware slowdown reason was reported.");
-    if (freeMs.empty()) return notEvaluable(std::move(r), "A slowdown reason was reported throughout, so there are no unthrottled windows to compare against.");
+    const bool anyHot = std::ranges::count_if(reasoned.hits, [&](const WindowFeatures* w) { return hot(*w); }) >= c.minRuleWindows;
+    const std::string atLimit =
+        "The graphics card was at its own power limit, which is normal under full load. No thermal or hardware slowdown was reported";
+    if (freeMs.empty()) {
+        if (!anyHot) return notTriggered(std::move(r), atLimit + ".");
+        return notEvaluable(std::move(r), "A slowdown reason was reported throughout, so there are no unthrottled windows to compare against.");
+    }
     const double freeMedian = medianOf(std::move(freeMs));
     Match m;
     m.evaluable = reasoned.evaluable;
@@ -508,18 +519,29 @@ RuleOutcome d10(const RuleInputs& in) {
         if (*w->graphicsClockMhz <= c.clockDropRatio * maxClock && w->medianMs >= c.throttleSlowdown * freeMedian) m.hits.push_back(w);
     if (static_cast<std::int64_t>(m.hits.size()) < c.minRuleWindows)
         return notTriggered(std::move(r), "Slowdown reasons were reported, but without both lower clocks and slower frames.");
+    std::vector<const WindowFeatures*> overheated;
+    for (const auto* w : m.hits)
+        if (hot(*w)) overheated.push_back(w);
+    const bool warn = static_cast<std::int64_t>(overheated.size()) >= c.minRuleWindows;
+    if (warn) m.hits = std::move(overheated);
     m.fill(r);
-    r.classification = "thermal_or_power_limit";
-    r.severity = Severity::Warning;
-    r.confidence = Confidence::Likely;
+    r.classification = warn ? "thermal_or_power_limit" : "power_limit";
+    r.severity = warn ? Severity::Warning : Severity::Info;
+    r.confidence = warn ? Confidence::Likely : Confidence::Possible;
     addMedian(r, m.hits, [](const WindowFeatures& w) { return w.throttleShare; }, "samples_with_slowdown_reason", "ratio", "nvml", "device");
     addMedian(r, m.hits, [](const WindowFeatures& w) { return w.graphicsClockMhz; }, "graphics_clock", "mhz", "nvml", "device");
     addMedian(r, m.hits, [](const WindowFeatures& w) { return std::optional<double>(w.medianMs); }, "frame_time", "ms", "presentmon", "process");
     r.alternatives = {"Normal boost behavior in a different part of the game."};
     r.limitations = {"CPU thermal limits are not read."};
-    r.retest = "Check cooling and power limits, then record the same scene again after the system has cooled.";
-    r.mitigation = "Improve airflow or check the card's power setup. Ludoris never changes clocks or limits.";
-    r.plain = "The graphics card reported a thermal or power slowdown while its clocks were lower and frames were slower.";
+    if (warn) {
+        r.retest = "Check cooling and power limits, then record the same scene again after the system has cooled.";
+        r.mitigation = "Improve airflow or check the card's power setup. Ludoris never changes clocks or limits.";
+        r.plain = "The graphics card reported a thermal or power slowdown while its clocks were lower and frames were slower.";
+    } else {
+        r.retest = "Record the same scene again to see whether these stretches repeat.";
+        r.mitigation = "Nothing is wrong with cooling. Lower graphics settings if those stretches feel slow.";
+        r.plain = "In some stretches the graphics card was held at its power limit and drew frames more slowly. That is normal when a scene is heavy; it is not a cooling problem.";
+    }
     r.technical = "Clock event reasons, clock drop and slower frames coincided in " + std::to_string(m.hits.size()) + " windows.";
     return r;
 }

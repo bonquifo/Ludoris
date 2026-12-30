@@ -557,14 +557,12 @@ void nameFunctions(storage::Store& store, traits::Recording& recording) {
 Result<traits::Inputs> traitInputs(storage::Store& store, const GameId& game, const std::optional<BuildId>& build, int* otherBuilds) {
     std::vector<storage::SessionRow> sessions;
     std::optional<BuildId> wanted = build;
-    std::optional<std::string> program, chosen;
+    std::optional<std::string> program;
     {
         auto guard = store.lock();
         Connection& db = guard.db();
         LUDORIS_TRY(row, storage::games::get(db, game));
         program = row.value().profile.selectedPath;
-        LUDORIS_TRY(file, storage::games::settingsFile(db, game));
-        chosen = file.value();
         if (!wanted) {
             LUDORIS_TRY(latest, storage::builds::latestForGame(db, game));
             if (latest.value()) wanted = latest.value()->id;
@@ -578,9 +576,8 @@ Result<traits::Inputs> traitInputs(storage::Store& store, const GameId& game, co
     traits::Inputs in;
     LUDORIS_CHECK(readFiles(store, game, in));
     if (program) {
-        std::optional<std::filesystem::path> chosenPath;
-        if (chosen) chosenPath = pathFromUtf8(*chosen);
-        in.settingsNow = settingValues(takeSettingsNow(pathFromUtf8(*program), chosenPath));
+        const auto request = settingsRequest(store, game, pathFromUtf8(*program), st::currentUserRoots());
+        in.settingsNow = settingValues(takeSettingsNow(request));
     }
     for (const auto& s : sessions) {
         if (s.state != CaptureState::Completed || s.origin != SessionOrigin::Local) continue;

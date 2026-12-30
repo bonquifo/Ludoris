@@ -15,7 +15,7 @@ namespace ludoris {
 
 // What a recognized key means. The key dictionary is in settings_parse.cpp.
 enum class SettingMeaning { FrameCap, BackgroundCap, VSync, RefreshRate, WindowMode, Width, Height, RenderScale,
-                            Upscaler, FrameGeneration, RayTracing, QualityPreset, QualityGroup, DynamicResolution };
+                            Upscaler, FrameGeneration, RayTracing, QualityPreset, QualityGroup, DynamicResolution, UpscalerQuality };
 LUDORIS_ENUM(SettingMeaning, {SettingMeaning::FrameCap, "frame_cap"}, {SettingMeaning::BackgroundCap, "background_cap"},
              {SettingMeaning::VSync, "vsync"}, {SettingMeaning::RefreshRate, "refresh_rate"},
              {SettingMeaning::WindowMode, "window_mode"}, {SettingMeaning::Width, "width"},
@@ -23,12 +23,14 @@ LUDORIS_ENUM(SettingMeaning, {SettingMeaning::FrameCap, "frame_cap"}, {SettingMe
              {SettingMeaning::Upscaler, "upscaler"}, {SettingMeaning::FrameGeneration, "frame_generation"},
              {SettingMeaning::RayTracing, "ray_tracing"}, {SettingMeaning::QualityPreset, "quality_preset"},
              {SettingMeaning::QualityGroup, "quality_group"},
-             {SettingMeaning::DynamicResolution, "dynamic_resolution"})
+             {SettingMeaning::DynamicResolution, "dynamic_resolution"},
+             {SettingMeaning::UpscalerQuality, "upscaler_quality"})
 
-enum class SettingsLocation { LocalAppData, Registry, Documents, SavedGames, PlayerChosen };
+enum class SettingsLocation { LocalAppData, Registry, Documents, SavedGames, PlayerChosen, RoamingAppData, LocalAppDataLow };
 LUDORIS_ENUM(SettingsLocation, {SettingsLocation::LocalAppData, "local_app_data"},
              {SettingsLocation::Registry, "registry"}, {SettingsLocation::Documents, "documents"},
-             {SettingsLocation::SavedGames, "saved_games"}, {SettingsLocation::PlayerChosen, "player_chosen"})
+             {SettingsLocation::SavedGames, "saved_games"}, {SettingsLocation::PlayerChosen, "player_chosen"},
+             {SettingsLocation::RoamingAppData, "roaming_app_data"}, {SettingsLocation::LocalAppDataLow, "local_app_data_low"})
 
 }  // namespace ludoris
 
@@ -39,14 +41,14 @@ inline constexpr std::size_t kMaxValueChars = 64;
 
 struct SettingItem {
     std::string key;     // as written in the file, cut at 64 characters
-    std::string value;   // as written, cut at 64 characters
+    std::string value;   // as written, cut at 64 characters; a limit switched off by its own "_enabled" key reads "0"
     SettingMeaning meaning = SettingMeaning::QualityPreset;
     bool operator==(const SettingItem&) const = default;
 };
 
 // One settings file (or a Unity game's PlayerPrefs) that was found. status != Ok means it was found but not read.
 struct GameSettingsFile {
-    std::string reader;                               // "unreal", "unity", "table", "player"
+    std::string reader;                               // "unreal", "unity", "table", "found", "player"
     std::string fileName;                             // the name only; "PlayerPrefs" for the registry
     SettingsLocation location = SettingsLocation::PlayerChosen;
     std::optional<std::int64_t> modifiedUtcMicros;    // absent for the registry

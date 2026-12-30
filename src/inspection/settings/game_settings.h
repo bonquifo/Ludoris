@@ -19,6 +19,8 @@ struct SettingsRoots {
     std::filesystem::path documents;
     std::filesystem::path savedGames;
     std::filesystem::path localAppData;
+    std::filesystem::path roamingAppData;
+    std::filesystem::path localAppDataLow;
     HKEY userRoot = HKEY_CURRENT_USER;
     std::wstring userPrefix;       // put before "Software\..."; empty for the real registry
     HKEY machineRoot = HKEY_LOCAL_MACHINE;
@@ -31,6 +33,7 @@ SettingsRoots currentUserRoots();
 struct GameSettingsRequest {
     std::filesystem::path executable;
     std::optional<std::filesystem::path> chosenFile;   // the player's "Choose settings file"
+    std::optional<std::filesystem::path> foundFile;    // one locateSettingsFile returned, now or earlier
 };
 
 enum class LocationRoot { Documents, SavedGames, LocalAppData };
@@ -53,6 +56,10 @@ const std::vector<TableEntry>& embeddedLocationTable();
 std::string unrealProjectName(const std::filesystem::path& executable);
 // Company and product from <stem>_Data\app.info; empty when the game is not a Unity build.
 std::optional<std::pair<std::string, std::string>> unityCompanyProduct(const std::filesystem::path& executable);
+
+// For a game no reader above knows: the settings file in a folder named after the game (its install folder or program)
+// under Documents, Saved Games or AppData. Only a file with several recognized graphics settings counts. Reads only.
+std::optional<std::filesystem::path> locateSettingsFile(const std::filesystem::path& executable, const SettingsRoots& roots);
 
 std::vector<GameSettingsFile> readGameSettings(const GameSettingsRequest& request, const SettingsRoots& roots);
 

@@ -9,6 +9,7 @@ namespace migrations_sql {
 extern const char* const kInitial0001;
 extern const char* const kEstimateRoles0002;
 extern const char* const kInsight0003;
+extern const char* const kSettingsSource0004;
 }
 
 const std::vector<Migration>& builtInMigrations() {
@@ -16,6 +17,7 @@ const std::vector<Migration>& builtInMigrations() {
         Migration{1, "initial", migrations_sql::kInitial0001},
         Migration{2, "estimate_roles", migrations_sql::kEstimateRoles0002},
         Migration{3, "insight", migrations_sql::kInsight0003},
+        Migration{4, "settings_source", migrations_sql::kSettingsSource0004},
     };
     return list;
 }

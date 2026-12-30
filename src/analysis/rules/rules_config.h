@@ -10,7 +10,7 @@
 namespace ludoris::analysis {
 
 inline constexpr const char* kRulesSchema = "ludoris.rules_config/1.0";
-inline constexpr const char* kRulesVersion = "rules/1.1.0";
+inline constexpr const char* kRulesVersion = "rules/1.2.0";
 
 struct RulesConfig {
     // windows
@@ -49,6 +49,7 @@ struct RulesConfig {
     // D10
     double clockDropRatio = 0.95;
     double throttleSlowdown = 1.05;
+    double throttleBusyUtilPercent = 80.0;   // only stretches this busy are compared: menus and loading run faster
     // D11
     double capTolerance = 0.03;
     double capClusterShare = 0.70;
@@ -73,7 +74,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RulesConfig, windowSeconds, minW
     gpuBusyRatioLow, cpuBusyRatioHigh, hotThreadCores, hotThreadCoresD03, availableRatioLow, commitRatioHigh,
     vramHeadroomRatio, diskLatencySlowMs, hitchIoBytes, minRepeatedHitches, gpuCollapseRatio, gpuNormalRatio,
     minSessionSecondsRetention, retentionMinBytes, retentionMinGrowthRatio, retentionPlateauRatio, clockDropRatio,
-    throttleSlowdown, capTolerance, capClusterShare, pacingClusterShare, capGpuHeadroomRatio, pacingGpuHeadroomRatio,
+    throttleSlowdown, throttleBusyUtilPercent, capTolerance, capClusterShare, pacingClusterShare, capGpuHeadroomRatio, pacingGpuHeadroomRatio,
     otherGpuPercent, otherCpuPercent, lossShare, shownRatioLow, declineRatio, minDeclineSeconds, shaderCacheGrowthBytes)
 
 // The stored form: {"schema": ..., "version": ..., "thresholds": {...}}.

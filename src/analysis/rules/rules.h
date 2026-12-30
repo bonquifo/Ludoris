@@ -40,6 +40,7 @@ struct WindowFeatures {
     std::optional<double> processVramBytes;      // the game's dedicated usage on the adapter
     std::optional<double> deviceVramBytes;       // device-wide used
     std::optional<double> throttleShare;         // share of samples with a thermal/power/hardware slowdown reason
+    std::optional<double> hotShare;              // of those, thermal, hardware or power brake (not the normal power limit)
     std::optional<double> graphicsClockMhz;
     std::optional<double> diskLatencyMs;         // system disk average read latency (baseline)
     std::optional<double> drawnFps;              // frames drawn per second in the window

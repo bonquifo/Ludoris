@@ -23,6 +23,12 @@ Living record. Updated after every work package with commands run and actual res
 - 2026-12-28: the user asked for outside-in estimates of how every game works, and approved deviations D-11 (game
   settings files) and D-12 (D08 from the driver shader cache), thread sampling with the lowest query right (skipped for
   anti-cheat games) and a read-only NVIDIA profile read. Implemented 2026-12-29 (see "Current work" below).
+- 2026-12-29: after the first real recording the user asked for the two faults it showed to be fixed, and for Ludoris to
+  find a game's settings file when the game is first launched and remember it (this widens D-11 from "known places and
+  my choice": folders named after the game are searched; only recognized keys are kept). Done the same night (schema 4):
+  `test.ps1 -Preset x64-release -Suite all` 1046, 0 failures, 6 skipped; `x64-asan -Suite all` 1045, 0 failures, 7
+  skipped; `package.ps1`, `smoke.ps1`, `check-placeholders.ps1`, `check-publish.ps1` passed. D10 now compares busy
+  stretches only and reports a power limit alone as information; impossible GPU engine readings are stored as invalid.
 
 ## Phases
 | Phase | Status |
