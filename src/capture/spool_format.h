@@ -56,6 +56,8 @@ struct DecodedFrame {
     DisplayOutcome outcome = DisplayOutcome::Unknown;
     std::optional<double> cpuBusyMs, cpuWaitMs, gpuBusyMs, gpuWaitMs;
     std::optional<double> inPresentApiMs, untilDisplayedMs, gpuLatencyMs, gpuTimeMs, animationErrorMs;
+    std::optional<double> pcLatencyMs;
+    std::optional<bool> hybridPresent;
     std::optional<PresentInfo> presentation;
 };
 struct ChannelKey {

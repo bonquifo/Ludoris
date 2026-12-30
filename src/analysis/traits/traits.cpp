@@ -835,11 +835,12 @@ Trait framesShown(const Inputs& in) {
 
 Trait queueDepth(const Inputs& in) {
     auto t = make("time_to_screen", Group::Pacing);
-    const auto* r = latestWith(in, [](const Recording& x) { return x.untilDisplayedMs || x.gpuLatencyMs; });
+    const auto* r = latestWith(in, [](const Recording& x) { return x.untilDisplayedMs || x.gpuLatencyMs || x.pcLatencyMs; });
     if (!r) return unknown(std::move(t), in.recordings.empty() ? Why::NotRecorded : Why::NotReported);
     if (r->untilDisplayedMs) t.numbers["until_shown_ms"] = *r->untilDisplayedMs;
     if (r->gpuLatencyMs) t.numbers["gpu_latency_ms"] = *r->gpuLatencyMs;
     if (r->inPresentMs) t.numbers["in_present_ms"] = *r->inPresentMs;
+    if (r->pcLatencyMs) t.numbers["pc_latency_ms"] = *r->pcLatencyMs;
     if (r->untilDisplayedMs && r->drawnFps && *r->drawnFps > 0)
         t.numbers["frames_ahead"] = *r->untilDisplayedMs * *r->drawnFps / 1000.0;
     t.value = "measured";

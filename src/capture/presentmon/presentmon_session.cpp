@@ -60,14 +60,19 @@ namespace {
 constexpr int kUntilClosedSafetySeconds = 24 * 3600;
 }
 
-std::vector<std::wstring> buildPresentMonArguments(std::uint32_t pid, const std::string& sessionName, int recordLimitSeconds) {
-    return {L"--process_id",         std::to_wstring(pid),
+std::vector<std::wstring> buildPresentMonArguments(std::uint32_t pid, const std::string& sessionName, int recordLimitSeconds,
+                                                   bool trackPcLatency, bool trackHybridPresent) {
+    std::vector<std::wstring> arguments = {L"--process_id",         std::to_wstring(pid),
             L"--output_stdout",      L"--qpc_time",
             L"--no_track_input",     L"--no_console_stats",
             L"--write_display_metadata",
             L"--session_name",       fromUtf8(sessionName),
             L"--timed",              std::to_wstring(recordLimitSeconds > 0 ? recordLimitSeconds + 60 : kUntilClosedSafetySeconds),
             L"--terminate_after_timed"};
+    // Both add columns only: a game that sends no PC Latency events gets "NA" in every row.
+    if (trackPcLatency) arguments.push_back(L"--track_pc_latency");
+    if (trackHybridPresent) arguments.push_back(L"--track_hybrid_present");
+    return arguments;
 }
 
 std::optional<Error> mapPresentMonExit(std::uint32_t exitCode, const std::string& stderrText) {
@@ -153,7 +158,8 @@ Status PresentMonSession::start() {
     OwnedProcessOptions options;
     options.executable = config_.binaryPath;
     options.arguments = config_.argumentsOverride ? *config_.argumentsOverride
-                                                  : buildPresentMonArguments(config_.target.pid, sessionName_, config_.recordLimitSeconds);
+                                                  : buildPresentMonArguments(config_.target.pid, sessionName_, config_.recordLimitSeconds,
+                                                                                 config_.trackPcLatency, config_.trackHybridPresent);
     auto started = OwnedProcess::start(options);
     if (!started) return started.error();
     process_ = std::move(started).value();

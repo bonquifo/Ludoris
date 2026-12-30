@@ -187,6 +187,8 @@ struct FrameRow {
     DisplayOutcome displayResult = DisplayOutcome::Unknown;
     std::optional<double> cpuBusyMs, cpuWaitMs, gpuBusyMs, gpuWaitMs;
     std::optional<double> inPresentApiMs, untilDisplayedMs, gpuLatencyMs, gpuTimeMs, animationErrorMs;
+    std::optional<double> pcLatencyMs;             // the game's PC Latency events, when it sends them
+    std::optional<bool> hybridPresent;             // the frame was copied between graphics adapters
     std::int64_t flags = 0;
 };
 // A run of consecutive frames of one stream presented the same way.

@@ -99,7 +99,7 @@ Status readFindings(Connection& db, const SessionId& session, traits::Recording&
 
 Status readFrameAverages(Connection& db, const SessionId& session, std::int64_t streamSid, traits::Recording& r) {
     LUDORIS_TRY(stmt, db.prepare("SELECT AVG(ms_until_displayed), AVG(ms_in_present_api), AVG(ms_gpu_latency), "
-                                 "AVG(ABS(ms_animation_error)) FROM frame_intervals WHERE session_sid = "
+                                 "AVG(ABS(ms_animation_error)), AVG(ms_pc_latency) FROM frame_intervals WHERE session_sid = "
                                  "(SELECT sid FROM sessions WHERE id = ?) AND stream_sid = ?;"));
     stmt.value().bind(1, session.toString()).bind(2, streamSid);
     LUDORIS_TRY(row, stmt.value().step());
@@ -108,6 +108,7 @@ Status readFrameAverages(Connection& db, const SessionId& session, std::int64_t 
     r.inPresentMs = stmt.value().optF64(1);
     r.gpuLatencyMs = stmt.value().optF64(2);
     r.animationErrorMs = stmt.value().optF64(3);
+    r.pcLatencyMs = stmt.value().optF64(4);
     return Ok();
 }
 
@@ -541,11 +542,16 @@ std::string textOf(const Trait& t) {
         return "The game drew " + whole(get(t, "drawn_fps")) + " frames a second and " + whole(get(t, "shown_fps")) +
                " reached the screen.";
     if (id == "time_to_screen") {
+        const std::string latency = t.numbers.count("pc_latency_ms")
+            ? "The game reported " + number(std::optional<double>(get(t, "pc_latency_ms")), 1) +
+                  " ms from reading input to showing the frame (PC Latency)."
+            : "";
+        if (!t.numbers.count("until_shown_ms") && !t.numbers.count("gpu_latency_ms")) return latency;
         std::string out = "A frame reached the screen about " + number(std::optional<double>(get(t, "until_shown_ms", get(t, "gpu_latency_ms"))), 1) +
                           " ms after it was handed over";
         if (t.numbers.count("frames_ahead"))
             out += ", about " + number(std::optional<double>(get(t, "frames_ahead")), 1) + " frames of work in between";
-        return out + ".";
+        return out + "." + (latency.empty() ? "" : " " + latency);
     }
     if (id == "smoothness")
         return "Animation timing differed from frame timing by " +

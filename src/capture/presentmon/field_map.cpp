@@ -79,7 +79,9 @@ std::vector<Entry> entriesFor(CsvLayout layout) {
                     {&FieldMap::inPresentApi, {"MsInPresentAPI"}, false},
                     {&FieldMap::gpuLatency, {"MsGPULatency"}, false},
                     {&FieldMap::gpuTime, {"MsGPUTime"}, false},
-                    {&FieldMap::animationError, {"MsAnimationError"}, false}};
+                    {&FieldMap::animationError, {"MsAnimationError"}, false},
+                    {&FieldMap::pcLatency, {"MsPCLatency"}, false},
+                    {&FieldMap::hybridPresent, {"HybridPresent"}, false}};
         case CsvLayout::V2:
             return {{&FieldMap::processId, {"ProcessID"}, true},
                     {&FieldMap::swapChain, {"SwapChainAddress"}, true},

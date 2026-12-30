@@ -95,6 +95,7 @@ struct Recording {
 
     std::optional<double> drawnFps, shownFps;
     std::optional<double> untilDisplayedMs, inPresentMs, gpuLatencyMs, animationErrorMs;   // averages
+    std::optional<double> pcLatencyMs;                         // average, from games that send PC Latency events
     std::optional<double> gpu3dPercent, gpuComputePercent, gpuCopyPercent;
     std::optional<double> busiestThreadCores;                       // 95th percentile over the recording
     std::optional<double> processCores;                             // average

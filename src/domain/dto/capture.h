@@ -60,13 +60,15 @@ struct CaptureRequest {
     int recordLimitSeconds = 0;   // 0 = until the game closes
     std::int64_t maxSpoolBytes = 2048LL * 1024 * 1024;
     bool retainRaw = false;
+    bool trackPcLatency = true;                // PresentMon's PC Latency column
+    bool trackHybridPresent = true;            // PresentMon's hybrid present column
     CaptureScopes scopes;
     std::optional<std::uint32_t> attachPid;   // explicit existing process; identity is still verified
     std::string threadSkipReason;             // non-empty: the game's threads are not opened (anti-cheat)
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CaptureRequest, gameId, buildId, conditions, adapterId, kind,
                                                 sampleIntervalMs, armTimeoutSeconds, recordLimitSeconds, maxSpoolBytes,
-                                                retainRaw, scopes, attachPid, threadSkipReason)
+                                                retainRaw, scopes, attachPid, threadSkipReason, trackPcLatency, trackHybridPresent)
 
 struct ProcessIdentity {
     std::uint32_t pid = 0;
@@ -159,12 +161,14 @@ struct FrameSample {
     std::optional<double> gpuLatencyMs;        // present to the graphics card starting the frame
     std::optional<double> gpuTimeMs;           // graphics card from start to finish
     std::optional<double> animationErrorMs;    // may be negative
+    std::optional<double> pcLatencyMs;         // the game's PC Latency events, when it sends them
+    std::optional<bool> hybridPresent;         // copied between graphics adapters
     std::optional<PresentInfo> presentation;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FrameSample, session, process, swapchainKey, providerSequence, frameType,
                                                 qpcTicks, elapsed, domain, duration, displayOutcome, cpuBusyMs,
                                                 cpuWaitMs, gpuBusyMs, gpuWaitMs, inPresentApiMs, untilDisplayedMs,
-                                                gpuLatencyMs, gpuTimeMs, animationErrorMs, presentation)
+                                                gpuLatencyMs, gpuTimeMs, animationErrorMs, pcLatencyMs, hybridPresent, presentation)
 
 enum class MetricScope { System, Device, Process, Thread };
 LUDORIS_ENUM(MetricScope, {MetricScope::System, "system"}, {MetricScope::Device, "device"},

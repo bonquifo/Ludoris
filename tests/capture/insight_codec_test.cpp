@@ -38,6 +38,29 @@ TEST(SpoolCodec, ExtraTimingsAndPresentationRoundTrip) {
     EXPECT_EQ(*d.value().presentation, *f.presentation);
 }
 
+TEST(SpoolCodec, PcLatencyAndHybridPresentRoundTripWithAndWithoutTheOtherExtras) {
+    auto alone = frame(1.0, 16.0, FrameDomain::AppFrame);
+    alone.pcLatencyMs = 31.5;
+    alone.hybridPresent = false;
+    const auto a = spool::decodeFrame(spool::encodeFrame(1, alone));
+    ASSERT_TRUE(a);
+    ASSERT_TRUE(a.value().pcLatencyMs);
+    EXPECT_NEAR(*a.value().pcLatencyMs, 31.5, 1e-6);
+    EXPECT_EQ(a.value().hybridPresent, std::optional<bool>(false));
+    EXPECT_FALSE(a.value().gpuTimeMs);
+
+    auto all = alone;
+    all.gpuTimeMs = 4.0;
+    all.hybridPresent = true;
+    all.presentation = PresentInfo{PresentModeKind::ComposedFlip, 1, false, 0x200u};
+    const auto b = spool::decodeFrame(spool::encodeFrame(2, all));
+    ASSERT_TRUE(b);
+    EXPECT_NEAR(*b.value().gpuTimeMs, 4.0, 1e-6);
+    EXPECT_NEAR(*b.value().pcLatencyMs, 31.5, 1e-6);
+    EXPECT_EQ(b.value().hybridPresent, std::optional<bool>(true));
+    EXPECT_EQ(*b.value().presentation, *all.presentation);
+}
+
 TEST(SpoolCodec, FrameWithoutExtrasHasNone) {
     const auto d = spool::decodeFrame(spool::encodeFrame(1, frame(1.0, 16.0, FrameDomain::AppFrame)));
     ASSERT_TRUE(d);

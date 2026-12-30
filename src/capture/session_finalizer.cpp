@@ -214,6 +214,8 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
                 f.gpuLatencyMs = d.value().gpuLatencyMs;
                 f.gpuTimeMs = d.value().gpuTimeMs;
                 f.animationErrorMs = d.value().animationErrorMs;
+                f.pcLatencyMs = d.value().pcLatencyMs;
+                f.hybridPresent = d.value().hybridPresent;
                 fail(capture_rows::insertFrame(db, sid.value(), it->second, f));
                 ++report.frames;
                 if (d.value().presentation) {

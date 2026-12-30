@@ -75,6 +75,34 @@ TEST(NormalizerReplayTest, OneRowBecomesThreeDomainsWithIdentityAndElapsedTime) 
     EXPECT_EQ(st.framesAppFrame, 1u);
 }
 
+TEST(NormalizerReplayTest, PcLatencyAndHybridPresentAreReadWhenTheirColumnsArePresent) {
+    Harness h;
+    std::string header = defaultHeaderLine();
+    header.erase(header.find_last_not_of("\r\n") + 1);
+    const auto row = [](const std::string& qpc, const std::string& id, const std::string& tail) {
+        std::string line = nsRow(qpc, id);
+        line.erase(line.find_last_not_of("\r\n") + 1);
+        return line + tail + "\r\n";
+    };
+    h.feedAll(header + ",MsPCLatency,HybridPresent\r\n" + row("1000000", "1", ",23.5000,1") + row("1083333", "2", ",NA,0"));
+    const auto app = h.sink.frames(FrameDomain::AppFrame);
+    ASSERT_EQ(app.size(), 2u);
+    ASSERT_TRUE(app[0].pcLatencyMs);
+    EXPECT_DOUBLE_EQ(*app[0].pcLatencyMs, 23.5);
+    EXPECT_EQ(app[0].hybridPresent, std::optional<bool>(true));
+    EXPECT_FALSE(app[1].pcLatencyMs);  // the game sent no latency event for this frame
+    EXPECT_EQ(app[1].hybridPresent, std::optional<bool>(false));
+}
+
+TEST(NormalizerReplayTest, WithoutThoseColumnsBothStayUnknown) {
+    Harness h;
+    h.feedAll(defaultHeaderLine() + nsRow("1000000", "1"));
+    const auto app = h.sink.frames(FrameDomain::AppFrame);
+    ASSERT_EQ(app.size(), 1u);
+    EXPECT_FALSE(app[0].pcLatencyMs);
+    EXPECT_FALSE(app[0].hybridPresent);
+}
+
 TEST(NormalizerReplayTest, DisplayInstanceRowsCollapseInAppDomainsButNotInDisplayed) {
     Harness h;
     std::string csv = defaultHeaderLine();

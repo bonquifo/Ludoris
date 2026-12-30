@@ -117,6 +117,8 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(intPref("capture.arm_timeout_s", "capture", 600, 60, 3600, "How long an armed capture waits for the game (seconds)"));
         v.push_back(intPref("capture.spool_max_bytes", "capture", 2048 * kMiB, 32 * kMiB, 4096 * kMiB, "Capture spool size limit (bytes)"));
         v.push_back(boolPref("capture.sample_threads", "capture", true, "Record the game's thread names and processor use"));
+        v.push_back(boolPref("capture.pc_latency", "capture", true, "Record PC Latency from games that report it (such as with NVIDIA Reflex)"));
+        v.push_back(boolPref("capture.hybrid_present", "capture", true, "Record when frames are copied between graphics cards"));
         v.push_back(intPref("capture.detailed_limit_s", "capture", 120, 30, 600, "Maximum detailed-trace length (seconds)"));
         v.push_back(boolPref("capture.retain_raw", "capture", false, "Keep raw trace/CSV files after analysis"));
         v.push_back(boolPref("privacy.save_summaries", "privacy", true, "Keep session summaries after raw data is purged"));

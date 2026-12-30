@@ -28,6 +28,8 @@ Status PresentMonProvider::start(const ProviderContext& ctx) {
     cfg.clock = *ctx.clock;
     cfg.sink = ctx.sink;
     cfg.recordLimitSeconds = ctx.recordLimitSeconds;
+    cfg.trackPcLatency = ctx.trackPcLatency;
+    cfg.trackHybridPresent = ctx.trackHybridPresent;
     cfg.gracefulStopTimeout = options_.gracefulStopTimeout;
     cfg.startupGrace = options_.startupGrace;
     cfg.verifyBinary = [env = options_.environment] { return verifyPresentMonBinary(env); };

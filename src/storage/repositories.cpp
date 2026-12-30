@@ -799,12 +799,13 @@ Result<std::int64_t> insertStream(Connection& db, const SessionId& session, cons
 Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f) {
     LUDORIS_TRY(st, db.prepare("INSERT INTO frame_intervals(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, "
                                "display_result, cpu_busy_ms, cpu_wait_ms, gpu_busy_ms, gpu_wait_ms, flags, ms_in_present_api, "
-                               "ms_until_displayed, ms_gpu_latency, ms_gpu_time, ms_animation_error) "
-                               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
+                               "ms_until_displayed, ms_gpu_latency, ms_gpu_time, ms_animation_error, ms_pc_latency, hybrid_present) "
+                               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
     st.value().bind(1, sessionSid).bind(2, streamSid).bind(3, f.seq).bind(4, f.elapsedNs).bind(5, f.qpcTicks).bind(6, f.durationMs)
         .bind(7, str(toString(f.frameType))).bind(8, str(toString(f.displayResult))).bind(9, f.cpuBusyMs).bind(10, f.cpuWaitMs)
         .bind(11, f.gpuBusyMs).bind(12, f.gpuWaitMs).bind(13, f.flags).bind(14, f.inPresentApiMs).bind(15, f.untilDisplayedMs)
-        .bind(16, f.gpuLatencyMs).bind(17, f.gpuTimeMs).bind(18, f.animationErrorMs);
+        .bind(16, f.gpuLatencyMs).bind(17, f.gpuTimeMs).bind(18, f.animationErrorMs).bind(19, f.pcLatencyMs)
+        .bind(20, f.hybridPresent ? std::optional<std::int64_t>(*f.hybridPresent ? 1 : 0) : std::nullopt);
     return st.value().run();
 }
 

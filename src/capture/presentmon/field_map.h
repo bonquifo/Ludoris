@@ -54,6 +54,8 @@ struct FieldMap {
     int gpuLatency = kNoColumn;
     int gpuTime = kNoColumn;
     int animationError = kNoColumn;
+    int pcLatency = kNoColumn;
+    int hybridPresent = kNoColumn;
 
     std::vector<std::string> unknownColumns;   // present in the header but not used by Ludoris (informational)
 

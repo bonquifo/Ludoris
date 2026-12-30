@@ -33,7 +33,8 @@ namespace ludoris::capture::presentmon {
 
 // The exact argument vector of MASTER_PLAN 3.4a for one PID. `recordLimitSeconds + 60` is the self-termination safety net;
 // with no limit (0) it is a day. (Ludoris's job object ends PresentMon if Ludoris itself ends.)
-std::vector<std::wstring> buildPresentMonArguments(std::uint32_t pid, const std::string& sessionName, int recordLimitSeconds);
+std::vector<std::wstring> buildPresentMonArguments(std::uint32_t pid, const std::string& sessionName, int recordLimitSeconds,
+                                                   bool trackPcLatency = false, bool trackHybridPresent = false);
 std::string presentMonSessionName(const SessionId& id);   // "Ludoris-PM-<sessionId>"
 
 // Maps a PresentMon exit code and its stderr text to an error. 0 returns nullopt.
@@ -51,6 +52,8 @@ struct PresentMonConfig {
     SessionClock clock = SessionClock::fromMetadata(ClockMetadata{});
     ICaptureSink* sink = nullptr;              // not owned; must outlive the session. Calls must never block.
     int recordLimitSeconds = 0;
+    bool trackPcLatency = false;
+    bool trackHybridPresent = false;
 
     // Called with the session name BEFORE PresentMon is launched, so the caller can record it (the `operations` table) and a
     // later recovery can stop only sessions Ludoris created. A failure aborts start().

@@ -76,6 +76,19 @@ TEST(PresentMonArgumentsTest, WithoutALimitTheSafetyNetIsADay) {
     EXPECT_EQ(*(timed + 1), L"86400");
 }
 
+TEST(PresentMonArgumentsTest, PcLatencyAndHybridPresentAddTheirSwitchesOnlyWhenAsked) {
+    const auto with = [](const std::vector<std::wstring>& args, const wchar_t* flag) {
+        return std::find(args.begin(), args.end(), std::wstring(flag)) != args.end();
+    };
+    const auto args = buildPresentMonArguments(1234, "Ludoris-PM-abc", 0, true, true);
+    EXPECT_TRUE(with(args, L"--track_pc_latency"));
+    EXPECT_TRUE(with(args, L"--track_hybrid_present"));
+    EXPECT_FALSE(with(args, L"--no_track_display"));  // PC Latency cannot be asked for together with it
+    const auto one = buildPresentMonArguments(1234, "Ludoris-PM-abc", 0, false, true);
+    EXPECT_FALSE(with(one, L"--track_pc_latency"));
+    EXPECT_TRUE(with(one, L"--track_hybrid_present"));
+}
+
 TEST(PresentMonArgumentsTest, SessionNameIsTheSessionId) {
     const auto id = newId<SessionTag>();
     EXPECT_EQ(presentMonSessionName(id), "Ludoris-PM-" + id.toString());

@@ -24,6 +24,8 @@ struct ProviderContext {
     std::filesystem::path gameExecutable;           // the game's saved program file; empty when unknown
     std::filesystem::path stagingDir;               // where an optional raw file may be written
     bool retainRaw = false;
+    bool trackPcLatency = true;
+    bool trackHybridPresent = true;
     int sampleIntervalMs = 1000;
     int recordLimitSeconds = 0;
     // A provider reports an unrecoverable failure here (pipe break, helper exit, schema mismatch, rights).

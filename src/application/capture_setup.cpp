@@ -47,6 +47,10 @@ Result<CaptureRequest> captureRequest(storage::Store& store, inventory::Hardware
     request.armTimeoutSeconds = choices.armTimeoutSeconds.value_or(limits.armTimeoutSeconds);
     request.maxSpoolBytes = limits.maxSpoolBytes;
     request.retainRaw = limits.retainRaw;
+    const auto pcLatency = preference(store, "capture.pc_latency");
+    request.trackPcLatency = !(pcLatency.is_boolean() && !pcLatency.get<bool>());
+    const auto hybrid = preference(store, "capture.hybrid_present");
+    request.trackHybridPresent = !(hybrid.is_boolean() && !hybrid.get<bool>());
     request.scopes.hardwareCounters = choices.hardwareCounters;
     const auto threads = preference(store, "capture.sample_threads");
     request.scopes.threadSampling = !(threads.is_boolean() && !threads.get<bool>());

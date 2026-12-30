@@ -123,6 +123,8 @@ std::string encodeFrame(std::uint32_t stream, const FrameSample& f) {
     if (f.gpuTimeMs) extended |= 8;
     if (f.animationErrorMs) extended |= 16;
     if (f.presentation) extended |= 32;
+    if (f.pcLatencyMs) extended |= 64;
+    if (f.hybridPresent) extended |= 128;
     if (extended) mask |= 16;
     put<std::uint8_t>(out, mask);
     if (f.cpuBusyMs) put<double>(out, *f.cpuBusyMs);
@@ -141,6 +143,9 @@ std::string encodeFrame(std::uint32_t stream, const FrameSample& f) {
             put<std::uint8_t>(out, p.flags ? 1 : 0);
             if (p.flags) put<std::uint32_t>(out, *p.flags);
         }
+        // Added after the present information, so older records read as before.
+        if (f.pcLatencyMs) put<float>(out, static_cast<float>(*f.pcLatencyMs));
+        if (f.hybridPresent) put<std::uint8_t>(out, *f.hybridPresent ? 1 : 0);
     }
     return out;
 }
@@ -234,6 +239,16 @@ Result<DecodedFrame> decodeFrame(std::string_view body) {
                 p.flags = flags;
             }
             f.presentation = p;
+        }
+        if (extended & 64) {
+            float latency = 0;
+            if (!r.get(latency)) return corrupt("frame");
+            f.pcLatencyMs = latency;
+        }
+        if (extended & 128) {
+            std::uint8_t hybrid = 0;
+            if (!r.get(hybrid) || hybrid > 1) return corrupt("frame");
+            f.hybridPresent = hybrid == 1;
         }
     }
     if (!r.atEnd()) return corrupt("frame");

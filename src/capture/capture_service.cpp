@@ -576,6 +576,8 @@ void CaptureService::recordingPhase(const CaptureRequest& armed, const SessionId
     ctx.stagingDir = stagingDir;
     ctx.gameExecutable = executable_;
     ctx.retainRaw = request.retainRaw;
+    ctx.trackPcLatency = request.trackPcLatency;
+    ctx.trackHybridPresent = request.trackHybridPresent;
     ctx.sampleIntervalMs = request.sampleIntervalMs;
     ctx.recordLimitSeconds = request.recordLimitSeconds;
     ctx.onFailure = [this](StopReason r, const Error& e) {

@@ -278,6 +278,9 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
         carrier.gpuLatencyMs = gpuExtra(map_.gpuLatency, "gpu_latency");
         carrier.gpuTimeMs = gpuExtra(map_.gpuTime, "gpu_time");
         carrier.animationErrorMs = extraMs(number(map_.animationError, "animation_error"), true);
+        carrier.pcLatencyMs = extraMs(number(map_.pcLatency, "pc_latency"));
+        if (const auto hybrid = parseInt64(cell(map_.hybridPresent)); hybrid && (*hybrid == 0 || *hybrid == 1))
+            carrier.hybridPresent = *hybrid == 1;
         if (map_.presentMode != kNoColumn || map_.syncInterval != kNoColumn) {
             PresentInfo info;
             info.mode = presentModeOf(cell(map_.presentMode));
@@ -296,6 +299,8 @@ void FrameNormalizer::onRow(const CsvStreamParser::Record& r) {
                 s.gpuLatencyMs = carrier.gpuLatencyMs;
                 s.gpuTimeMs = carrier.gpuTimeMs;
                 s.animationErrorMs = carrier.animationErrorMs;
+                s.pcLatencyMs = carrier.pcLatencyMs;
+                s.hybridPresent = carrier.hybridPresent;
                 s.presentation = carrier.presentation;
                 carried = true;
             }

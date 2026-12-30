@@ -52,6 +52,8 @@ struct Recording {
     analysis::FrameDetail frames;
     std::vector<double> shownSeconds;          // when each frame that reached the screen did
     bool hasShownStream = false;
+    std::vector<std::pair<double, double>> pcLatency;  // when (s) and ms, from games that send PC Latency events
+    std::vector<std::pair<double, bool>> hybrid;       // when (s) and whether the frame crossed graphics cards
     nlohmann::json findings = nlohmann::json::array();
     nlohmann::json evidence = nlohmann::json::array();
     analysis::Observations observed;
@@ -79,6 +81,18 @@ Result<Recording> loadRecording(storage::Store& store, const SessionId& id) {
             if (!row.value()) break;
             out.hasShownStream = true;
             if (st.value().text(1) == "displayed") out.shownSeconds.push_back(static_cast<double>(st.value().i64(0)) / 1e9);
+        }
+        LUDORIS_TRY(extra, db.prepare("SELECT f.elapsed_ns, f.ms_pc_latency, f.hybrid_present FROM frame_intervals f "
+                                      "JOIN session_streams s ON s.sid = f.stream_sid WHERE s.session_id = ? AND s.domain = 'app_frame' "
+                                      "AND f.session_sid = (SELECT sid FROM sessions WHERE id = ?) "
+                                      "AND (f.ms_pc_latency IS NOT NULL OR f.hybrid_present IS NOT NULL);"));
+        extra.value().bind(1, id.toString()).bind(2, id.toString());
+        for (;;) {
+            LUDORIS_TRY(row, extra.value().step());
+            if (!row.value()) break;
+            const double at = static_cast<double>(extra.value().i64(0)) / 1e9;
+            if (const auto ms = extra.value().optF64(1)) out.pcLatency.emplace_back(at, *ms);
+            if (const auto crossed = extra.value().optF64(2)) out.hybrid.emplace_back(at, *crossed > 0.5);
         }
         LUDORIS_TRY(observed, analysis::loadObservations(db, id, std::nullopt));
         out.observed = std::move(observed.value());
@@ -320,6 +334,30 @@ FlowPart displayPart(const Recording& r, const Intervals& intervals) {
     if (r.observed.presentation)
         if (const std::string mode = analysis::windowModeText(r.observed.presentation->mode); !mode.empty())
             part.values.push_back({"display.mode", "Presented", "text", {}, {}, {}, MetricStatus::Ok, "PresentMon", mode});
+    // Both are listed only when recorded: most games send no PC Latency events, and most PCs draw and show on one card.
+    double sum = 0, worst = 0;
+    std::size_t n = 0;
+    for (const auto& [at, ms] : r.pcLatency)
+        if (inside(intervals, at)) {
+            sum += ms;
+            worst = std::max(worst, ms);
+            ++n;
+        }
+    if (n) {
+        auto latency = fact("display.pc_latency", "Delay from input to screen", "milliseconds", sum / static_cast<double>(n),
+                            "PresentMon", "as the game reports it (PC Latency)");
+        latency.maximum = worst;
+        part.values.push_back(std::move(latency));
+    }
+    std::size_t frames = 0, crossed = 0;
+    for (const auto& [at, copy] : r.hybrid)
+        if (inside(intervals, at)) {
+            ++frames;
+            crossed += copy;
+        }
+    if (crossed)
+        part.values.push_back(fact("display.hybrid", "Frames copied between graphics cards", "percent",
+                                   100.0 * static_cast<double>(crossed) / static_cast<double>(frames), "PresentMon"));
     return part;
 }
 
@@ -458,6 +496,8 @@ void append(Recording& into, const Recording& next, double offset) {
     }
     for (const double seconds : next.shownSeconds) into.shownSeconds.push_back(seconds + offset);
     into.hasShownStream = into.hasShownStream && next.hasShownStream;
+    for (const auto& [at, ms] : next.pcLatency) into.pcLatency.emplace_back(at + offset, ms);
+    for (const auto& [at, crossed] : next.hybrid) into.hybrid.emplace_back(at + offset, crossed);
 }
 
 void fillParts(const Recording& r, FlowView& view) {
