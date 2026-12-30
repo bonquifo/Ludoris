@@ -369,7 +369,14 @@ void SensorTickEngine::tickThreads() {
             static_cast<double>(r.total));
 
     std::vector<std::pair<double, std::uint32_t>> shares;   // (cores, thread number)
-    for (const ThreadReading& t : r.threads) {
+    // Threads not seen before are numbered oldest first, so that number 1 is the thread the program started with.
+    std::vector<const ThreadReading*> ordered;
+    ordered.reserve(r.threads.size());
+    for (const ThreadReading& t : r.threads) ordered.push_back(&t);
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const ThreadReading* a, const ThreadReading* b) { return a->creation100ns < b->creation100ns; });
+    for (const ThreadReading* each : ordered) {
+        const ThreadReading& t = *each;
         const auto key = std::make_pair(t.tid, t.creation100ns);
         auto it = threadStates_.find(key);
         if (it == threadStates_.end()) {

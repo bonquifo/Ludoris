@@ -102,6 +102,7 @@ struct Recording {
     std::optional<double> vramPeak, vramCapacity;
     std::optional<double> readBytesEarly, readBytesLater;           // first quarter, the other three
     std::optional<double> hardFaults;                               // detailed only
+    std::vector<int> busiestInSlowSeconds;      // the busiest thread's number in each second that held a slowest frame
 };
 
 struct ExperimentResult {
@@ -114,6 +115,7 @@ struct Inputs {
     bool inspected = false;
     bool encryptedCode = false;
     bool antiCheat = false;
+    std::string engine;                         // unity | unreal, when the game's files say so
     std::vector<FileItem> files;
     std::vector<SettingValue> settingsNow;
     std::vector<Recording> recordings;        // oldest first

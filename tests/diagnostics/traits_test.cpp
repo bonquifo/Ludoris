@@ -56,6 +56,37 @@ TEST(Traits, ExperimentRaisesAndLowers) {
     EXPECT_EQ(of(in, "vsync").level, Level::Possible);
 }
 
+TEST(Traits, AKnownEnginesThreadNamesGiveRolesAndTheBusiestOneInSlowSeconds) {
+    Inputs in;
+    in.inspected = true;
+    in.engine = "unreal";
+    auto r = recording();
+    r.observed.threads = {{1, 10, "", 0, {}, 100.0, {}},   {2, 11, "RenderThread 0", 0, {}, 80.0, {}},
+                          {3, 12, "RHIThread", 0, {}, 40.0, {}}, {4, 13, "Foreground Worker #0", 0, {}, 30.0, {}},
+                          {5, 14, "Some Other Thread", 0, {}, 1.0, {}}};
+    r.busiestInSlowSeconds = {1, 1, 1, 2};
+    in.recordings = {r};
+    const auto roles = of(in, "thread_roles");
+    EXPECT_EQ(roles.value, "engine");
+    EXPECT_EQ(roles.numbers.at("game"), 1) << "the unnamed first thread is the game thread";
+    EXPECT_EQ(roles.numbers.at("render"), 1);
+    EXPECT_EQ(roles.numbers.at("rhi"), 1);
+    EXPECT_EQ(roles.numbers.at("workers"), 1);
+    const auto busy = of(in, "engine_busiest");
+    EXPECT_EQ(busy.value, "game");
+    EXPECT_NEAR(busy.numbers.at("share"), 0.75, 1e-9);
+    EXPECT_EQ(busy.level, Level::Possible);
+    in.recordings[0].findings = {{"D02", "cpu_side", {}}};
+    EXPECT_EQ(of(in, "engine_busiest").level, Level::Likely);
+
+    in.engine = "unity";
+    in.recordings[0].observed.threads[1].name = "UnityGfxDeviceWorker";
+    in.recordings[0].busiestInSlowSeconds = {2, 2};
+    EXPECT_EQ(of(in, "engine_busiest").value, "render");
+    in.engine.clear();
+    EXPECT_EQ(of(in, "engine_busiest").level, Level::Unknown);
+}
+
 TEST(Traits, FramesShownIsObserved) {
     Inputs in;
     auto r = recording();

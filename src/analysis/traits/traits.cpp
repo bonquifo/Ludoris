@@ -440,10 +440,79 @@ Trait workerThreads(const Inputs& in) {
     return t;
 }
 
+// What a known engine calls its threads (engine_threads/1.0.0). Names are matched at their start, without case, from
+// Unreal's public source and forum posts and from the thread names Unity gives in its players.
+std::string engineRole(const std::string& engine, const ThreadObservation& th) {
+    static constexpr std::pair<const char*, const char*> kUnreal[] = {
+        {"gamethread", "game"},          {"renderthread", "render"},        {"rhithread", "rhi"},
+        {"rhisubmissionthread", "rhi"},  {"rhiinterruptthread", "rhi"},     {"foreground worker", "workers"},
+        {"background worker", "workers"}, {"reserve worker", "workers"},    {"taskgraphthread", "workers"},
+        {"poolthread", "workers"},       {"backgroundthreadpool", "workers"}, {"audiomixerrenderthread", "audio"},
+        {"audiothread", "audio"},        {"iodispatcher", "loading"},       {"ioservice", "loading"},
+        {"iothreadpool", "loading"},     {"fasyncloadingthread", "loading"}, {"fasyncpurge", "loading"},
+        {"psoprecompilepool", "shaders"}};
+    static constexpr std::pair<const char*, const char*> kUnity[] = {
+        {"unitygfxdeviceworker", "render"}, {"job.worker", "workers"},          {"background job.worker", "workers"},
+        {"loading.preloadmanager", "loading"}, {"loading.asyncread", "loading"}, {"loading.prefetch", "loading"},
+        {"background prefetchjobs.worker", "loading"}, {"gc finalizer", "cleanup"}, {"finalizer", "cleanup"},
+        {"gc marker", "cleanup"},         {"batchdeleteobjects", "cleanup"},    {"assetgarbagecollectorhelper", "cleanup"}};
+    const std::string name = lower(th.name);
+    const auto match = [&](const auto& table) -> std::string {
+        for (const auto& [prefix, role] : table)
+            if (name.rfind(prefix, 0) == 0) return role;
+        return {};
+    };
+    std::string role = engine == "unreal" ? match(kUnreal) : engine == "unity" ? match(kUnity) : std::string();
+    // The first thread the program made runs the game's main loop, which both engines call the game or main thread.
+    if (role.empty() && th.number == 1 && (engine == "unreal" || engine == "unity")) role = "game";
+    return role;
+}
+
+Trait engineBusiest(const Inputs& in) {
+    auto t = make("engine_busiest", Group::Processor);
+    if (in.engine.empty()) return unknown(std::move(t), in.inspected ? Why::NotReported : Why::NotInspected);
+    const auto* r = latestWith(in, [](const Recording& x) { return !x.busiestInSlowSeconds.empty() && !x.observed.threads.empty(); });
+    if (!r) return unknown(std::move(t), threadsMissing(in));
+    std::map<std::string, int> counts;
+    for (const int number : r->busiestInSlowSeconds) {
+        const auto found = std::find_if(r->observed.threads.begin(), r->observed.threads.end(),
+                                        [&](const ThreadObservation& th) { return th.number == number; });
+        const std::string role = found == r->observed.threads.end() ? std::string() : engineRole(in.engine, *found);
+        ++counts[role.empty() ? "other" : role];
+    }
+    const auto most = std::max_element(counts.begin(), counts.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    const auto total = static_cast<double>(r->busiestInSlowSeconds.size());
+    if (most->first == "other") return unknown(std::move(t), Why::NotReported);
+    t.value = most->first;
+    t.numbers["share"] = static_cast<double>(most->second) / total;
+    t.numbers["seconds"] = total;
+    t.sources.push_back({'T', "busiest thread in each second with the slowest frames", r->sessionId, {}});
+    // A limit on the processor side found in the same recording supports it; the names alone do not prove it.
+    const bool supported = std::any_of(r->findings.begin(), r->findings.end(),
+                                       [](const FindingFact& f) { return f.ruleId == "D02" || f.ruleId == "D03"; });
+    t.level = supported ? Level::Likely : Level::Possible;
+    return t;
+}
+
 Trait threadRoles(const Inputs& in) {
     auto t = make("thread_roles", Group::Processor);
     const auto* r = latestWithThreads(in);
     if (!r) return unknown(std::move(t), threadsMissing(in));
+    if (!in.engine.empty()) {
+        std::map<std::string, int> counts;
+        for (const auto& th : r->observed.threads)
+            if (const std::string role = engineRole(in.engine, th); !role.empty()) ++counts[role];
+        if (!counts.empty()) {
+            for (const auto& [role, count] : counts) {
+                t.names.push_back(role);
+                t.numbers[role] = count;
+            }
+            t.value = "engine";
+            t.sources.push_back({'T', in.engine == "unreal" ? "Unreal\xE2\x80\x99s thread names" : "Unity\xE2\x80\x99s thread names", r->sessionId, {}});
+            t.level = Level::Possible;
+            return t;
+        }
+    }
     static constexpr std::pair<const char*, const char*> kRoles[] = {
         {"rhi", "rendering"},    {"render", "rendering"}, {"audio", "audio"},      {"xaudio", "audio"}, {"gamethread", "main"},
         {"main", "main"},        {"loading", "loading"},  {"stream", "loading"},   {"asyncload", "loading"},
@@ -879,6 +948,7 @@ std::vector<Trait> evaluate(const Inputs& in) {
             busyThread(in),
             workerThreads(in),
             threadRoles(in),
+            engineBusiest(in),
             wakePairs(in),
             coreMovement(in),
             sampleShares(in, "processor_time", "roles", "role"),

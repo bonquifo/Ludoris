@@ -2,6 +2,7 @@
 
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/sensors/sensor_series.h"
+#include "../capture/sensors/sensor_metrics.h"
 #include "../inspection/gamecode/symbol_names.h"
 #include "../inspection/inspection_service.h"
 #include "../inspection/settings/nvidia_profile.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace ludoris::application {
 
@@ -136,6 +138,45 @@ std::optional<double> highest(const std::vector<double>& v) {
 
 bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
 
+// The busiest thread in each second that held one of the recording's slowest 1 % of frames.
+Status readBusiestInSlowSeconds(Connection& db, const SessionId& session, std::int64_t streamSid,
+                                const std::vector<analysis::SensorChannel>& channels, traits::Recording& r) {
+    std::map<std::int64_t, const analysis::SensorChannel*> threads;
+    for (const auto& c : channels)
+        if (c.metric == std::string(capture::sensor_metrics::kThreadCores)) threads[std::atoll(c.entityId.c_str())] = &c;
+    if (threads.empty()) return Ok();
+    LUDORIS_TRY(stmt, db.prepare("SELECT elapsed_ns, duration_ms FROM frame_intervals WHERE session_sid = "
+                                 "(SELECT sid FROM sessions WHERE id = ?) AND stream_sid = ? AND duration_ms > 0;"));
+    stmt.value().bind(1, session.toString()).bind(2, streamSid);
+    std::vector<std::pair<std::int64_t, double>> frames;
+    for (;;) {
+        LUDORIS_TRY(row, stmt.value().step());
+        if (!row.value()) break;
+        frames.emplace_back(stmt.value().i64(0) / 1'000'000'000, stmt.value().f64(1));
+    }
+    if (frames.size() < 100) return Ok();
+    std::vector<double> ms;
+    for (const auto& [second, duration] : frames) ms.push_back(duration);
+    const auto at = static_cast<std::size_t>(0.99 * static_cast<double>(ms.size() - 1));
+    std::nth_element(ms.begin(), ms.begin() + static_cast<std::ptrdiff_t>(at), ms.end());
+    std::set<std::int64_t> slow;
+    for (const auto& [second, duration] : frames)
+        if (duration >= ms[at]) slow.insert(second);
+    std::map<std::int64_t, std::pair<double, std::int64_t>> busiest;   // second -> {cores, thread}
+    for (const auto& [number, channel] : threads)
+        for (const auto& p : channel->points) {
+            if (!p.value) continue;
+            // A reading covers the second that ends at its time.
+            const std::int64_t second = (p.endNs - 1) / 1'000'000'000;
+            if (!slow.count(second)) continue;
+            auto& best = busiest[second];
+            if (*p.value > best.first) best = {*p.value, number};
+        }
+    for (const auto& [second, best] : busiest)
+        if (best.second > 0) r.busiestInSlowSeconds.push_back(static_cast<int>(best.second));
+    return Ok();
+}
+
 void readChannels(const std::vector<analysis::SensorChannel>& channels, traits::Recording& r) {
     std::map<std::int64_t, double> etwPerBin;   // busiest thread of each trace bin, in cores
     std::optional<double> gpu3d, compute, copy;
@@ -225,6 +266,8 @@ Result<traits::Recording> readRecording(Connection& db, const storage::SessionRo
     if (primary.value().sid) LUDORIS_CHECK(readFrameAverages(db, s.id, *primary.value().sid, r));
     LUDORIS_TRY(channels, analysis::loadSensorChannels(db, s.id));
     readChannels(channels.value(), r);
+    if (primary.value().sid)
+        LUDORIS_CHECK(readBusiestInSlowSeconds(db, s.id, *primary.value().sid, channels.value(), r));
     if (const auto snapshot = snapshotFromFacts(r.observed.facts)) r.settings = settingValues(*snapshot);
     if (std::any_of(r.observed.facts.begin(), r.observed.facts.end(),
                     [](const storage::FactRow& f) { return f.kind == "modules_summary"; }))
@@ -246,6 +289,8 @@ Status readFiles(storage::Store& store, const GameId& game, traits::Inputs& in) 
     in.inspected = true;
     if (const auto it = result.record.facts.find("protection"); it != result.record.facts.end() && it->is_object())
         in.encryptedCode = it->value("codeStoredEncrypted", false);
+    if (const auto it = result.record.facts.find("engine"); it != result.record.facts.end() && it->is_object())
+        in.engine = it->value("engine", "");
     const auto labels = ruleLabels();
     for (const auto& e : result.evidence) {
         if (e.status != MetricStatus::Ok) continue;
@@ -292,7 +337,8 @@ std::string titleOf(const std::string& id) {
         {"graphics_api", "Graphics library"}, {"window_mode", "Window mode"}, {"vsync", "VSync"},
         {"variable_refresh", "Variable refresh rate"}, {"frame_cap", "Frame cap"}, {"upscaler", "Upscaling"},
         {"frame_generation", "Frame generation"}, {"gpu_work", "Work on the graphics card"}, {"busy_thread", "Busiest thread"},
-        {"worker_threads", "Threads at work"}, {"thread_roles", "Thread names"}, {"wake_pairs", "Threads waking each other"},
+        {"worker_threads", "Threads at work"}, {"thread_roles", "Thread names"},
+        {"engine_busiest", "Busiest engine thread in slow moments"}, {"wake_pairs", "Threads waking each other"},
         {"core_movement", "Movement between cores"}, {"processor_time", "Where processor time goes"},
         {"busy_code", "Busiest files of code"}, {"hot_code", "Busiest functions"}, {"memory_reserve", "Memory reserved ahead"}, {"memory_growth", "Memory over time"},
         {"memory_reuse", "Memory across repeats"}, {"allocation_churn", "Memory requests"}, {"paging", "Paging"},
@@ -413,6 +459,22 @@ std::string textOf(const Trait& t) {
         return whole(get(t, "active")) + (whole(get(t, "active")) == "1" ? " thread" : " threads") +
                " used a noticeable share of processor time, out of " + whole(get(t, "seen")) +
                " seen.";
+    if (id == "engine_busiest") {
+        const std::string who = v == "game" ? "the game thread" : v == "render" ? "the render thread" : v == "rhi" ? "the graphics submission thread"
+                                : v == "workers" ? "a worker thread" : v == "audio" ? "a sound thread" : v == "loading" ? "a loading thread"
+                                : v == "cleanup" ? "a memory clean-up thread" : "a shader thread";
+        return "In " + percent(get(t, "share")) + " of the seconds with the slowest frames, " + who + " was the busiest thread.";
+    }
+    if (id == "thread_roles" && v == "engine") {
+        std::vector<std::string> parts;
+        for (const auto& role : t.names) {
+            const std::string what = role == "game" ? "the game (main) thread" : role == "render" ? "rendering" : role == "rhi" ? "sending work to the graphics card"
+                                     : role == "workers" ? "workers" : role == "audio" ? "sound" : role == "loading" ? "loading"
+                                     : role == "cleanup" ? "memory clean-up" : "shader preparation";
+            parts.push_back(what + " (" + whole(get(t, role.c_str())) + ")");
+        }
+        return "Threads by the engine\xE2\x80\x99s own names: " + join(parts) + ". A name says what it was meant for, not what it did.";
+    }
     if (id == "thread_roles")
         return "Thread names suggest threads for " + join(t.names) + ". A name says what it was meant for, not what it did.";
     if (id == "wake_pairs") return "Some threads seem to hand work to each other: " + join(t.names) + " (wake-ups).";
