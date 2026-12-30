@@ -218,6 +218,7 @@ TEST(SensorSamplerTest, ReportCarriesStatusCountsAndCosts) {
     EXPECT_TRUE(d["samples_by_status"].contains("not_collected") || d["samples_by_status"].contains("unsupported"));
     EXPECT_GE(d["max_sampling_duration_ms"].get<double>(), d["median_sampling_duration_ms"].get<double>());
     EXPECT_GE(d["sampler_thread_cpu_seconds"].get<double>(), 0.0);
+    EXPECT_GE(d["total_sampling_duration_ms"].get<double>(), d["max_sampling_duration_ms"].get<double>());
     std::int64_t sum = 0;
     for (const auto& [k, v] : d["samples_by_status"].items()) sum += v.get<std::int64_t>();
     EXPECT_EQ(sum, d["samples_total"].get<std::int64_t>());

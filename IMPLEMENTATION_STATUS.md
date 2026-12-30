@@ -100,8 +100,8 @@ for D08, D-12; NVIDIA profile read-only). **No real game has been inspected or r
 | WP8 documents, package, release check | done except the paired overhead run (needs the monitor on) |
 
 Commands run (2026-12-29), details in docs/validation/game-insight.md:
-`test.ps1 -Preset x64-debug -Suite fast` 952/952; `x64-release -Suite all` 1040, 2 one-off failures that passed in four
-reruns, 6 skipped; `x64-asan -Suite all` 1039, 0 failures, 7 skipped; `package.ps1`, `smoke.ps1`, `e2e.ps1`,
+`test.ps1 -Preset x64-debug -Suite fast` 952/952; `x64-release -Suite all` 1040, 0 failures, 6 skipped (the sensor cost
+test now checks its 0.5 % limit on the cycle counter, not the 15.6 ms thread timer); `x64-asan -Suite all` 1039, 0 failures, 7 skipped; `package.ps1`, `smoke.ps1`, `e2e.ps1`,
 `ui-lifecycle.ps1` (three modes), the screenshot harness, `check-placeholders.ps1` and `check-publish.ps1` passed.
 Found and fixed: sensor cost 10.6 % of a core; screen check cost that put recording at 2.2 % (now about 0.6 %); a
 constant workload reported as a frame cap; four faults in the wording and evidence of the estimates.

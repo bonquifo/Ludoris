@@ -155,8 +155,9 @@ void SensorSampler::run() {
             ++stats_.missedTicks;   // an unrepresentable timestamp: skip the tick rather than emit a wrong interval
         }
         const std::int64_t after = clock.nowQpc();
-        if (stats_.tickMs.size() < kMaxTickCostSamples)
-            stats_.tickMs.push_back(static_cast<double>(after - before) * 1000.0 / static_cast<double>(freq));
+        const double tickWallMs = static_cast<double>(after - before) * 1000.0 / static_cast<double>(freq);
+        stats_.tickTotalMs += tickWallMs;
+        if (stats_.tickMs.size() < kMaxTickCostSamples) stats_.tickMs.push_back(tickWallMs);
 
         deadline += intervalTicks;
         if (after >= deadline) {   // the tick overran: count the deadlines that passed and re-anchor to the next future one
@@ -229,6 +230,7 @@ ProviderStopReport SensorSampler::stop() {
     d["max_sampling_duration_ms"] = costs.empty() ? 0.0 : costs.back();
     d["median_sampling_duration_ms"] = pct(0.5);
     d["p95_sampling_duration_ms"] = pct(0.95);
+    d["total_sampling_duration_ms"] = stats_.tickTotalMs;
     d["open_ms"] = openMs_;
     d["sampler_thread_cpu_seconds"] = threadCpuSeconds_;
     d["sampler_thread_cpu_percent_of_one_core"] = wallSeconds > 0 ? threadCpuSeconds_ * 100.0 / wallSeconds : 0.0;

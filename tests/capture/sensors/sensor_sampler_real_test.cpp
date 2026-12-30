@@ -128,7 +128,8 @@ void printReport(const char* label, const RunOutput& r) {
               << " samples=" << d.value("samples_total", 0) << " tick_ms(median/p95/max)=" << d.value("median_sampling_duration_ms", 0.0) << "/"
               << d.value("p95_sampling_duration_ms", 0.0) << "/" << d.value("max_sampling_duration_ms", 0.0)
               << " open_ms=" << d.value("open_ms", 0.0) << " pdh_read_ms(median/max)=" << d.value("pdh_read_median_ms", 0.0) << "/"
-              << d.value("pdh_read_max_ms", 0.0) << " sampler_thread_cpu_total=" << d.value("sampler_thread_cpu_seconds", 0.0) << " s ("
+              << d.value("pdh_read_max_ms", 0.0) << " in_ticks_total_ms=" << d.value("total_sampling_duration_ms", 0.0)
+              << " sampler_thread_cpu_total=" << d.value("sampler_thread_cpu_seconds", 0.0) << " s ("
               << d.value("sampler_thread_cpu_percent_of_one_core", 0.0) << " % of one core), after open: " << d.value("steady_state_cpu_seconds", 0.0)
               << " s (" << d.value("steady_state_cpu_percent_of_one_core", 0.0) << " % of one core; by cycle counter "
               << (d["steady_state_cpu_percent_by_cycles"].is_null() ? -1.0 : d["steady_state_cpu_percent_by_cycles"].get<double>()) << " %) pdh_expansions=" << d.value("pdh_wildcard_expansions", 0)
@@ -320,8 +321,12 @@ TEST(SensorSamplerRealTest, SteadyStateOverheadStaysBelowHalfAPercentOfOneCore) 
     EXPECT_GE(out.report.detail["ticks"].get<int>(), 25);
     EXPECT_EQ(out.report.detail["missed_ticks"], 0);
     // The one-time open() (adapter lookup, volume mapping, PDH setup) is excluded; it is reported as open_ms.
-    EXPECT_LT(out.report.detail["steady_state_cpu_percent_of_one_core"].get<double>(), 0.5);
+    // The budget is checked against the cycle counter. GetThreadTimes charges whole 15.6 ms clock ticks to whatever is
+    // running when the clock fires, so for a thread that works about 5 ms a second it swung from 0.12 to 1.59 % between
+    // runs of the same work, at times claiming more CPU than the thread had spent inside its ticks at all. It is still
+    // printed above and kept in the report.
     ASSERT_FALSE(out.report.detail["steady_state_cpu_percent_by_cycles"].is_null());
+    EXPECT_GT(out.report.detail["steady_state_cpu_percent_by_cycles"].get<double>(), 0.0);
     EXPECT_LT(out.report.detail["steady_state_cpu_percent_by_cycles"].get<double>(), 0.5);
     EXPECT_LT(out.report.detail["max_sampling_duration_ms"].get<double>(), 100.0);
 }

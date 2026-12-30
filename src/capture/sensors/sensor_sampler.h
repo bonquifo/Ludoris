@@ -60,6 +60,7 @@ private:
         std::int64_t ticks = 0;
         std::int64_t missedTicks = 0;
         std::vector<double> tickMs;
+        double tickTotalMs = 0;   // wall time inside every tick, also past the cap on tickMs
     };
     void run();
     void deliver(SensorSample&& s);
