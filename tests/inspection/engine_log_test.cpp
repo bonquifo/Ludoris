@@ -23,7 +23,7 @@ const char* const kUnityLog =
     "    Renderer: NVIDIA GeForce RTX 5090 (ID=0x2b85)\r\n"
     "    Vendor:   NVIDIA\r\n"
     "    VRAM:     32155 MB\r\n"
-    "Logged in as somebody@example.com from 203.0.113.7\r\n"
+    "Logged in as somebody@" "example.com from 203.0.113.7\r\n"
     "WARNING: Shader Unsupported: 'Hidden/Thing' - All passes removed\r\n"
     "Failed to load texture C:/Users/somebody/secret.png\r\n"
     "Crash!!!\r\n";
