@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFrame>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
@@ -52,6 +53,9 @@ struct Run {
     double process = 0, ui = 0;
     int visibleSamples = 0, samples = 0;
     QJsonObject result;
+    int window = 0;             // of the report's measurements: even ones move, odd ones are still
+    bool measuring = false;
+    QJsonArray moving, still;
 };
 
 }  // namespace
@@ -215,30 +219,45 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
                 }
                 next(7);
                 return;
-            case 7:
-                if (run->since.elapsed() < 2000) return;
-                run->process = processCpu();
+            case 7:   // what opening the report started (analysis, readings) has finished before anything is measured
+                if (run->since.elapsed() < 10000) return;
                 next(8);
                 return;
-            case 8: {
-                if (run->since.elapsed() < 8000) return;
-                bool moving = false;
-                for (auto* drawing : window.findChildren<pc3d::PcView*>()) moving = moving || drawing->animating();
-                run->result["drawingAnimating"] = moving;
-                run->result["windowActive"] = window.isActiveWindow();
-                run->result["reportOpenCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
+            case 8: {   // moving and still in turn, so that whatever else the program does falls on both alike
+                const bool still = run->window % 2 != 0;
+                if (!run->measuring) {
+                    for (auto* drawing : window.findChildren<pc3d::PcView*>()) drawing->stillForInspection(still);
+                    if (run->since.elapsed() < 1000) return;
+                    run->measuring = true;
+                    run->process = processCpu();
+                    run->since.restart();
+                    return;
+                }
+                if (run->since.elapsed() < 10000) return;
+                const double percent = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
+                (still ? run->still : run->moving).append(percent);
+                if (!still) {
+                    bool animating = false;
+                    for (auto* drawing : window.findChildren<pc3d::PcView*>()) animating = animating || drawing->animating();
+                    run->result["drawingAnimating"] = animating;
+                    run->result["windowActive"] = window.isActiveWindow();
+                }
+                run->measuring = false;
+                run->since.restart();
+                if (++run->window < 8) return;
+                const auto mean = [](const QJsonArray& values) {
+                    double sum = 0;
+                    for (const auto& value : values) sum += value.toDouble();
+                    return values.isEmpty() ? 0.0 : sum / static_cast<double>(values.size());
+                };
+                run->result["reportOpenCpuPercentOfOneCore"] = mean(run->moving);
+                run->result["reportStillCpuPercentOfOneCore"] = mean(run->still);
+                run->result["movingWindows"] = run->moving;
+                run->result["stillWindows"] = run->still;
                 window.grab().save(out.filePath("report-flow.png"));
-                // The same page with the drawing standing still, so that the animation's own cost is the difference.
-                for (auto* drawing : window.findChildren<pc3d::PcView*>()) drawing->stillForInspection(true);
-                run->process = processCpu();
-                next(9);
-                return;
-            }
-            case 9:
-                if (run->since.elapsed() < 8000) return;
-                run->result["reportStillCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
                 finish({});
                 return;
+            }
             default: return;
         }
     });

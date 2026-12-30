@@ -129,6 +129,8 @@ private:
     std::vector<Vertex> vertices_;
     std::vector<Draw> draws_;
     bool geometryDirty_ = true;
+    bool itemsStale_ = true;              // something besides the clock changed since the last frame
+    std::vector<quint32> order_;          // the draws of a frame
 
     QRhi* rhi_ = nullptr;
     std::unique_ptr<QRhiBuffer> vertexBuffer_, frameBuffer_, itemBuffer_;

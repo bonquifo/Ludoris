@@ -136,18 +136,46 @@ ludoris-cli hardware choose [OPTIONS]
           --clear             Use automatic selection
 ```
 
+## hardware diagram
+
+```
+Print the parts of this PC and their connections, as the drawing shows them.
+
+
+ludoris-cli hardware diagram [OPTIONS]
+
+
+          --game-path TEXT    Mark the drive holding this program.
+```
+
 ## games
 
 ```
 Manage the game profiles in your library (game folders are only ever read).
 
+
 ludoris-cli games [OPTIONS] SUBCOMMAND
+
 
 
 SUBCOMMANDS:
   add                         Add a game by its program (.exe) or by a folder that contains it.
   list                        List games (paged).
   info                        Show one game profile.
+  settings                    Show what the game's, Windows' and the driver's settings say now
+                              (read-only).
+  traits                      What inspection and recordings show about how the game works.
+  analysis                    Show what all of a game's recordings say: verdict, numbers,
+                              strengths and weaknesses.
+  flow                        Show how work moved through the PC over all of a game's
+                              recordings.
+  engine                      Show what a Unity or Unreal game's files and log say about how it
+                              works.
+  identify                    Find the game's official title and launcher again (read-only).
+  protection                  Show the anti-cheat found for a game and what careful mode turns
+                              off.
+  set-launcher                Set the launcher shown for a game: an id, none, or auto to detect
+                              it.
   rename                      Rename a game profile.
   relocate                    Point a game profile at a moved or reinstalled program.
   remove                      Remove a game profile (never touches the game's files).
@@ -381,7 +409,9 @@ ludoris-cli capture start [OPTIONS]
 ```
 List, show and recover recorded sessions.
 
+
 ludoris-cli sessions [OPTIONS] SUBCOMMAND
+
 
 
 SUBCOMMANDS:
@@ -397,8 +427,14 @@ SUBCOMMANDS:
                               stored).
   findings                    Show the stored findings of an analysed session.
   evidence                    Show every stored evidence item of an analysed session.
+  settings                    Show the settings recorded when a session began.
+  facts                       Show what a session observed besides frames and sensor values.
   timeline                    Frame times (min/max/mean buckets) and sensor channels on the
                               session clock.
+  flow                        Show how a recording's work moved through the PC: numbers per
+                              part, and what set the pace.
+  include                     Count a recording in its game's analysis (yes), or leave it out
+                              (no).
   explain                     Show one finding with its full evidence chain.
   delete                      Delete a recorded session, its analysis and its owned files.
   export                      Export a session report (JSON, CSV or HTML), redacted by default.
@@ -538,6 +574,96 @@ POSITIONALS:
 
 ```
 
+## games identify
+
+```
+Find the game's official title and launcher again (read-only).
+
+
+ludoris-cli games identify [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+
+```
+
+## games set-launcher
+
+```
+Set the launcher shown for a game: an id, none, or auto to detect it.
+
+
+ludoris-cli games set-launcher [OPTIONS] id launcher
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+  launcher TEXT REQUIRED
+
+```
+
+## games protection
+
+```
+Show the anti-cheat found for a game and what careful mode turns off.
+
+
+ludoris-cli games protection [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+
+```
+
+## games analysis
+
+```
+Show what all of a game's recordings say: verdict, numbers, strengths and
+weaknesses.
+
+
+ludoris-cli games analysis [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+
+          --setup TEXT        current (default), all, or the number of a setup from the
+                              analysis
+```
+
+## games flow
+
+```
+Show how work moved through the PC over all of a game's recordings.
+
+
+ludoris-cli games flow [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+
+          --setup TEXT        current (default), all, or the number of a setup from the
+                              analysis
+```
+
+## games engine
+
+```
+Show what a Unity or Unreal game's files and log say about how it works.
+
+
+ludoris-cli games engine [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED
+
+```
+
 ## games settings
 
 ```
@@ -569,6 +695,45 @@ The settings recorded when a session began, with the places where two sources di
 ## sessions facts
 
 What a session observed besides frames and sensor values: threads, the screen mode, shader cache sizes and settings.
+
+## sessions flow
+
+```
+Show how a recording's work moved through the PC: numbers per part, and what set
+the pace.
+
+
+ludoris-cli sessions flow [OPTIONS] id
+
+
+POSITIONALS:
+  id TEXT REQUIRED            Session id
+
+          --from FLOAT Needs: --to Excludes: --finding --slowest
+                              Start of the range in seconds on the session clock
+          --to FLOAT Needs: --from
+                              End of the range in seconds
+          --slowest Excludes: --finding --from
+                              Only the seconds holding the slowest frames
+          --finding TEXT Excludes: --from --slowest
+                              Only while this rule applied, for example D06
+```
+
+## sessions include
+
+```
+Count a recording in its game's analysis (yes), or leave it out (no).
+
+
+ludoris-cli sessions include [OPTIONS] id answer
+
+
+POSITIONALS:
+  id TEXT REQUIRED            Session id
+  answer TEXT:{yes,no} REQUIRED
+                              yes or no
+
+```
 
 ## experiments
 

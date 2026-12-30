@@ -129,7 +129,7 @@ try {
 
     $samples = 0; $foreground = 0; $visible = 0
     $shown = 0; $wrong = @(); $pictured = $false; $hiddenWhenMinimized = $null; $cameBack = $false
-    $deadline = (Get-Date).AddSeconds($duration + 90)
+    $deadline = (Get-Date).AddSeconds($duration + 200)   # the report is measured for two more minutes
     while (-not $ui.HasExited) {
         Assert-That ((Get-Date) -lt $deadline) 'the interface did not finish in time'
         # While recording only: after "Stop & review" the window is meant to come back.
@@ -223,6 +223,8 @@ try {
         $result.recordingSeconds, $result.processCpuPercentOfOneCore, $result.uiThreadCpuPercentOfOneCore)
     Write-Host ("  report open: {0:N2} % of one core with the drawing moving ({1}, window in front: {2}), {3:N2} % still" -f `
         $result.reportOpenCpuPercentOfOneCore, $result.drawingAnimating, $result.windowActive, $result.reportStillCpuPercentOfOneCore)
+    Write-Host ("  10 s windows, moving: {0}; still: {1}" -f (($result.movingWindows | ForEach-Object { '{0:N2}' -f $_ }) -join ' '),
+        (($result.stillWindows | ForEach-Object { '{0:N2}' -f $_ }) -join ' '))
     Write-Host "  results: .data\ui-lifecycle-$stamp\out"
     [IO.File]::WriteAllText((Join-Path $out 'summary.json'), (@{ samples = $samples; foreground = $foreground; visible = $visible
         sessions = $sessions; result = $result } | ConvertTo-Json -Depth 8))

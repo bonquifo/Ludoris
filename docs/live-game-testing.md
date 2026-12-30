@@ -35,7 +35,7 @@ first that the game's rules allow third-party windows on top, especially with an
 ## Settings and "How this game works"
 These are new and have not been run at all, so expect problems.
 
-- On the game profile, do **Settings now** lines match the game's options screen? Ludoris looks for the file in folders
+- On the game's **Settings** tab, do **Settings now** lines match the game's options screen? Ludoris looks for the file in folders
   named after the game; check the name it says it found, and choose the file yourself if it is wrong or missing.
 - Record a session, then open **How this game works**. Which items are wrong, and which "Why?" lines do not support
   their item?
@@ -43,6 +43,21 @@ These are new and have not been run at all, so expect problems.
   generation on and off?
 - Run one guided experiment (the frame rate limit is the quickest) and check the verdict against what you saw.
 - One recording of a game with anti-cheat: the report should say threads were not sampled.
+
+## The game page, the drawing and the game analysis
+New in this version and never seen with a real game.
+
+1. **My games**: are your games' titles and launchers right? Is any cover picture wrong?
+2. A game with anti-cheat, if you have one: its page should say careful mode applies and name the product, and the
+   in-game readout should not appear.
+3. **My hardware**: does the drawing match this PC (memory slots used, graphics cards, drives, screens and their
+   ports)?
+4. Record one game, then open the report: does **System flow** match what you saw (which part was busy, where it
+   stuttered)?
+5. Record the same game twice more (at least 2 minutes each), then open its **Overview**: are the verdict, strengths
+   and weaknesses fair? Are the recordings you expect counted, and are the others listed as left out?
+6. A Unity game and an Unreal game: check the engine facts, the thread roles (only without anti-cheat) and, for a game
+   with NVIDIA Reflex, the PC Latency figures.
 
 ## Deeper analysis
 With the game closed, try **Deeper analysis…** on one Unity Mono game, one Unity IL2CPP game and one Unreal game (the
@@ -55,7 +70,7 @@ last uses the included Ghidra and takes much longer; a large game may run past t
 Keep what a real game's analysis shows to yourself unless you choose to share it; it is never part of this repository.
 
 ## Reporting back
-In **Sessions**, export the recording as JSON (leave "Include file paths in exports" off). The export removes paths and
+On the recording, choose **… → Export** and save it as JSON (leave "Include file paths in exports" off). The export removes paths and
 your user and computer names; still read it before sharing. Note the game, what you saw, and what you expected.
 
 A log that helps with problems: `ludoris-cli.exe capture preflight --game <id>` (ids from `ludoris-cli.exe games list`).

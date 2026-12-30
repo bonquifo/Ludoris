@@ -498,9 +498,11 @@ PcView::PcView(QWidget* parent) : QRhiWidget(parent) {
     setAccessibleDescription(tr("Tab steps through the parts, Enter shows one, the arrow keys turn the drawing."));
     overlay_ = new Overlay(this);
     clock_ = new QTimer(this);
-    clock_->setInterval(33);
+    // 15 frames a second: each one makes Qt present the whole window, and at 30 that cost about 1.5 % of a core.
+    clock_->setInterval(66);
     connect(clock_, &QTimer::timeout, this, [this] {
-        seconds_ += 0.033;
+        if (visibleRegion().isEmpty()) return;   // scrolled out of sight
+        seconds_ += 0.066;
         update();
     });
     static const bool registered = (QAccessible::installFactory(accessibleDrawing), true);
@@ -630,6 +632,7 @@ void PcView::setPaused(bool paused) {
 }
 
 void PcView::changed() {
+    itemsStale_ = true;
     if (paused_ && !(window() && window()->isActiveWindow())) return;
     overlay_->update();
     update();
@@ -682,6 +685,15 @@ void PcView::buildGeometry() {
     draws_.clear();
     const auto range = [this](std::size_t first, int part, int cable, Material material, int layer, float level = -1) {
         if (vertices_.size() == first) return;
+        // Neighbours that look the same are drawn together: a draw call costs more than the triangles in it.
+        if (!draws_.empty()) {
+            Draw& last = draws_.back();
+            if (last.first + last.count == first && last.part == part && last.cable == cable && last.material == material &&
+                last.layer == layer && last.level == level) {
+                last.count = static_cast<quint32>(vertices_.size()) - last.first;
+                return;
+            }
+        }
         draws_.push_back({static_cast<quint32>(first), static_cast<quint32>(vertices_.size() - first), part, cable, material, layer,
                           level});
     };
@@ -725,6 +737,7 @@ void PcView::releaseResources() {
     frameBuffer_.reset();
     itemBuffer_.reset();
     geometryDirty_ = true;
+    itemsStale_ = true;
 }
 
 void PcView::render(QRhiCommandBuffer* cb) {
@@ -735,6 +748,7 @@ void PcView::render(QRhiCommandBuffer* cb) {
     if (geometryDirty_) {
         buildGeometry();
         geometryDirty_ = false;
+        itemsStale_ = true;
         solid_.reset();
         bindings_.reset();
         vertexBuffer_.reset();
@@ -798,7 +812,6 @@ void PcView::render(QRhiCommandBuffer* cb) {
 
     const QSize size = renderTarget()->pixelSize();
     const QColor clear = theme::kBg;
-    std::vector<quint32> order;   // the draws of this frame
     if (solid_) {
         QMatrix4x4 projection, view;
         projection.perspective(camera_.fovY, static_cast<float>(size.width()) / std::max(1, size.height()), 10.0f, 20000.0f);
@@ -824,7 +837,9 @@ void PcView::render(QRhiCommandBuffer* cb) {
         const auto partAtIndex = [this](int i) -> const Part* {
             return i >= 0 && i < static_cast<int>(scene_.parts.size()) ? &scene_.parts[static_cast<std::size_t>(i)] : nullptr;
         };
-        for (std::size_t i = 0; i < draws_.size(); ++i) {
+        // A frame of the animation only moves the clock: what each draw looks like is kept from before.
+        if (itemsStale_) order_.clear();
+        for (std::size_t i = 0; itemsStale_ && i < draws_.size(); ++i) {
             const Draw& draw = draws_[i];
             const Part* part = partAtIndex(draw.part);
             const bool hovered = draw.part >= 0 && draw.part == hovered_;
@@ -886,8 +901,9 @@ void PcView::render(QRhiCommandBuffer* cb) {
             set(item.glow, glow.r, glow.g, glow.b, glow.a);
             set(item.style, style[0], style[1], style[2], style[3]);
             updates->updateDynamicBuffer(itemBuffer_.get(), static_cast<quint32>(i) * itemStride_, sizeof(item), &item);
-            order.push_back(static_cast<quint32>(i));
+            order_.push_back(static_cast<quint32>(i));
         }
+        itemsStale_ = false;
     }
 
     cb->beginPass(renderTarget(), clear, {1.0f, 0}, updates);
@@ -900,7 +916,7 @@ void PcView::render(QRhiCommandBuffer* cb) {
         for (const auto& [layer, pipeline] : passes) {
             cb->setGraphicsPipeline(pipeline);
             cb->setVertexInput(0, 1, &input);
-            for (const quint32 i : order) {
+            for (const quint32 i : order_) {
                 const Draw& draw = draws_[i];
                 if (draw.layer != layer) continue;
                 const QRhiCommandBuffer::DynamicOffset offset(1, i * itemStride_);

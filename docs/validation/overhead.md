@@ -48,6 +48,20 @@ Working set rose by about 1.2 MiB over the last 24 minutes. That is bounded for 
 were not measured. Storage grows with play time: at this frame rate an hour is about 160 MiB, and higher frame rates
 will use more.
 
+## Again with PC Latency and hybrid present tracking (2026-12-30)
+Both PresentMon options are on by default since WP6 of the game page plan. Same script, five pairs, about 198 FPS.
+
+| Median of five pairs | Result |
+|---|---|
+| Change in average FPS | 0.0 % |
+| Change in 1% low | +2.4 % (pairs from -4.9 % to +9.2 %, which is run-to-run noise) |
+| Collector CPU | 0.010 to 0.013 logical cores |
+| Peak working set | 80 MiB |
+| Written | 6.4 MiB per minute |
+
+The options' own cost was not measured separately. The test renderer reports no PC Latency events, so a game that does
+may cost slightly more. The monitor was switched off during this run.
+
 ## Detailed tracing: not measured
 Without elevation, Windows refuses the Kernel-File, Kernel-Disk and Kernel-Process providers ("Access is denied") and
 the kernel tiers are not attempted. The session receives no events, so timing it would only measure an empty trace

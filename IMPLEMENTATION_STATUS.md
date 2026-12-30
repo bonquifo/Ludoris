@@ -33,6 +33,10 @@ Living record. Updated after every work package with commands run and actual res
   (no limit; 1 to 120 minutes can still be chosen) and the spool cap to 2 GiB. Detailed traces keep their own limit.
   `test.ps1 -Preset x64-release -Suite all` 1048, 0 failures, 6 skipped; `e2e.ps1`, `ui-lifecycle.ps1` (three modes),
   `package.ps1`, `smoke.ps1` and both source checks passed. The sanitizer suite was not rerun for this change.
+- 2026-12-30: the user asked for official titles and launchers, one page per game, recent sessions of all games, an
+  anti-cheat check before analysis, a 3D drawing of the PC with a recording's flow on it, and a game analysis over all
+  recordings; approved deviations D-13 to D-16, the D-7 amendment and the D-11 extension (MASTER_PLAN §3.3).
+  Implemented the same day (see "Current work" below).
 
 ## Phases
 | Phase | Status |
@@ -106,8 +110,8 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP6 Unity and Unreal | done 2026-12-30: fast 1030/1030; facts from game files, engine thread roles, stutter patterns, PC Latency and cross-adapter columns, engine logs after the game closes (synthetic logs only; CLI `games engine`) |
 | WP7 game page and recent sessions | done 2026-12-30: `recent_test.cpp` (order, paging, filters, removed game) with application tests 99/99; `x64-desktop-dev` builds; screenshot harness shows the game page tabs, recent sessions, the launcher line on cards and rows, with no accessibility finding; lifecycle modes run with WP10 |
 | WP8 3D PC model | done 2026-12-30: fast 1047/1047 (pc3d 12: layout, laptop, caps, missing data, picking from three angles, camera limits); screenshot harness on this PC and four example machines at 150 % and 100 %, no accessibility finding, 10 parts exposed to screen readers; frame on the integrated GPU 1.50 ms including read-back (target 4 ms) |
-| WP9 system flow view | done 2026-12-30: harness shows one recording, all recordings, power, animations off, and CPU-bound, storage-stall and no-NVML cases; `ui-lifecycle.ps1` in all three modes passed; report open with pulses moving 2.34 % of one core against 1.72 % with them still |
-| WP10 checks, documents, hand-over | |
+| WP9 system flow view | done 2026-12-30: harness shows one recording, all recordings, power, animations off, and CPU-bound, storage-stall and no-NVML cases; `ui-lifecycle.ps1` in all three modes passed; moving pulses cost about 1 to 1.5 % of one core at 15 frames a second (the plan asks for under 1 %) |
+| WP10 checks, documents, hand-over | done 2026-12-30: release `all` 1135, 0 failures, 6 skipped; ASan `all` 1134, 0 failures, 7 skipped; `e2e.ps1 -Seconds 130`, `ui-lifecycle.ps1` (3 modes), `overhead.ps1`, `package.ps1`, `smoke.ps1` and both checks passed; user data backed up, build installed but **not started** (its first start re-reads the games' files, which the user is asked about first); database upgrade tried on a copy (`maintenance check` ok) |
 
 Differs from the plan:
 - WP1: add and relocate call identification through `application/game_identity`, not inside `ProfileService` (storage
@@ -127,6 +131,9 @@ Differs from the plan:
 - WP7: the Overview without recordings links to the estimate rather than repeating it, and a removed game's page (opened from recent sessions) hides Record, Before you play and the menu.
 - WP6: overhead of the two PresentMon options is not measured separately (they add columns only); `overhead.ps1` runs
   with them on in WP10.
+- WP9: the animation runs at 15 frames a second and costs about 1 to 1.5 % of one core while the drawing is in view and
+  Ludoris's window is in front; the plan's limit is 1 %. The cost is in Qt and the graphics driver presenting the window
+  ([game-page.md](docs/validation/game-page.md)).
 - WP7, WP8 and WP9 are one commit: the game page, the drawing and the flow view share files.
 - WP8, WP9: how busy a part was is a bar under its label, not a ring or fill on the part itself; graphics built into the
   processor are labelled only when pointed at.

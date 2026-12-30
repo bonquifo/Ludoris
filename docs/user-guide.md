@@ -14,14 +14,57 @@
    program onto `ludoris.exe` in File Explorer. It opens **Add game** with that path chosen; nothing is read until you
    choose **Inspect game files**. A desktop shortcut to a game will not work, only the program itself or its folder.
    If the game is already running, choose **Running programs…** and pick it from the list of programs with a window.
-3. The **game profile** shows what the files say (graphics API, engine, libraries) and what they cannot say.
+3. The game's **Files and code** tab shows what the files say (graphics API, engine, libraries) and what they cannot
+   say.
 4. **My hardware** takes a snapshot of this PC when you ask.
 
-If a game is moved or reinstalled, open it in **My games** and choose **Locate the program…**. Its reports stay with it.
+If a game is moved or reinstalled, open it in **My games** and choose **… → Locate program…**. Its reports stay with it.
 Removing a game from the library never touches the game's files.
 
+## Your games
+Each card shows the game's official title with its launcher underneath. Ludoris reads the title and launcher from the
+lists the launchers already keep on this PC (Steam, Epic Games, GOG, the Xbox app) and from Windows' list of installed
+programs (Battle.net, EA app, Ubisoft Connect, Riot Client, Rockstar Games Launcher, Amazon Games, itch). Nothing is
+sent anywhere, and only the title, the launcher and the store's number for the game are kept.
+
+- A name you typed yourself is never replaced.
+- A game none of the lists name shows **Launcher not identified**; set it under **… → Change launcher**.
+- Without a picture of your own, a card uses the cover art the launcher keeps on this PC, where it keeps one (Steam,
+  for now).
+
+## The game page
+Choose a game to open its page. **Record** and **Before you play** are at the top, with the launcher and the
+anti-cheat state under the name. Escape or **My games** goes back to the same card.
+
+| Tab | What it holds |
+|---|---|
+| **Overview** | The game's analysis from all of its recordings (below) and the system flow drawing |
+| **Sessions** | The game's recordings; open one for its report, findings, timeline and retest |
+| **Estimates** | Before you play |
+| **How it works** | What the files, settings and recordings show about the game's insides |
+| **Files and code** | What the program's files say, and Deeper analysis |
+| **Settings** | Name, launcher, program, picture, anti-cheat, the readout and Settings now |
+
+**Sessions** in the left bar lists recent recordings of every game, newest first. Filter by game or kind of recording,
+or search by title. Opening one goes to that game's page at that recording.
+
+## The game's analysis
+**Overview** draws its verdict, strengths, weaknesses and findings from **every** recording of the game, not only the
+last one. Each recording still keeps its own report.
+
+- Recordings are combined only within one **setup**: the same game version, the same hardware and driver, the same
+  stated or detected settings and the same kind of recording. Other setups are listed beside the current one, never
+  averaged in. Choose another under **SETUP**.
+- Combined frame rates are all frames divided by all time, and the 1% low comes from all recordings' frame times
+  together, so a long recording counts for more than a short one.
+- A finding says in how many recordings it happened: **Recurring** (at least two, and at least half), **Occasional**,
+  **Seen once**, **Gone after a change**, **Not seen** or **Could not be checked**.
+- A strength needs at least two recordings or 30 minutes in total.
+- **Left out of the analysis** lists recordings under 2 minutes, and any you leave out yourself with **IN ANALYSIS** on
+  the recording. Recordings imported from another PC are never mixed into this PC's numbers.
+
 ## Record a session
-1. Open **Capture**. Check the listed warnings.
+1. Choose **Record** on the game's page, or open **Capture**. Check the listed warnings.
 2. State the settings the game is running with (**Change test conditions**): resolution, preset, render scale,
    upscaling, frame generation, ray tracing, frame limit, VSync, and a name for the route you will play. Ludoris fills
    in what it can read from the game's, Windows' and the driver's settings when the recording starts, marked as
@@ -78,13 +121,35 @@ afterwards.
 follow-up runs. Per-thread scheduling, loaded libraries and processor samples additionally need Ludoris itself to be
 started elevated.
 
+## Anti-cheat and careful mode
+Ludoris looks for anti-cheat software in three places, all read-only: the game's folder, the list of services and
+drivers installed on this PC, and, as a game starts, which program started it and which anti-cheat programs are
+running. It never opens, queries or waits on an anti-cheat process or driver. It knows Easy Anti-Cheat, BattlEye,
+nProtect GameGuard, XIGNCODE3, Riot Vanguard, EA AntiCheat, Anti-Cheat Expert, the NetEase and HoYoverse game
+protectors, PunkBuster, EQU8, Ricochet, FACEIT Anti-Cheat and the ESEA client; an anti-cheat it does not know is not
+detected.
+
+A game where one is found, or whose files have not been checked yet, is in **careful mode**:
+
+| What Ludoris does | What it touches | In careful mode |
+|---|---|---|
+| Frame timing (PresentMon) | Windows' system event stream, not the game | On |
+| Processor, memory, disk and graphics card readings | Windows counters and NVML; the game is opened only with "query limited information", as Task Manager does | On |
+| Thread names and load | Opens each game thread with the lowest query right | **Off** |
+| In-game readout | A see-through window over the game | **Off**, unless you turn it on for that game after a warning |
+| Detailed recording (needs administrator) | Windows' kernel events | On, with a note |
+| Game files, settings file, engine log after the game closes, shader cache, Deeper analysis | Files on disk | On |
+
+The Capture page and the game page say when careful mode applies and why, and a report says what was off.
+
 ## Settings Ludoris reads
-The game profile shows **Settings now**: the frame limit, VSync, window mode and similar keys from the game's own
+The game's **Settings** tab shows **Settings now**: the frame limit, VSync, window mode and similar keys from the game's own
 settings file, a few Windows graphics settings, and the NVIDIA driver profile for the game. Ludoris only reads them; it
 never writes a setting, and it keeps only the keys it recognizes, never the file.
 
-- Unreal and Unity games are found in their usual places. For other games, Ludoris looks the first time the game is
-  launched (or its profile is opened) in folders named after the game under Documents, Saved Games and AppData, takes the
+- Unreal and Unity games are found in their usual places. Unity's saved settings in your user's registry
+  (`HKCU\Software\<company>\<product>`) are read too, the same way. For other games, Ludoris looks the first time the game is
+  launched (or its page is opened) in folders named after the game under Documents, Saved Games and AppData, takes the
   file with the most graphics settings it recognizes, and remembers it.
 - If it picked the wrong file, use **Choose settings file…**. **Stop reading the found file** makes it leave that game's
   file alone. If nothing was found, it looks again at the next launch.
@@ -92,7 +157,7 @@ never writes a setting, and it keeps only the keys it recognizes, never the file
 - Each recording stores what was read when it started, and **Retest comparison** lists what differs between the two.
 
 ## How this game works
-**How this game works** on a game's profile puts what the files, the settings and your recordings show into one page:
+The **How it works** tab puts what the files, the settings and your recordings show into one page:
 graphics, processor and threads, memory, loading, frame pacing and display, libraries, and protection.
 
 - Every item says how sure it is. **Observed** is a direct fact. **Likely** means two independent sources agree, or a
@@ -115,8 +180,16 @@ thing named, record again and choose **Compare**. Ludoris checks from the settin
 something else did, it says what and draws no conclusion), and treats a difference no bigger than your own runs vary by
 as no clear change. Ludoris never changes a setting itself.
 
+## Unity and Unreal games
+For games built with Unity or Unreal, Ludoris learns more from outside. From the files: the engine version and build
+type, the render pipeline, packages and engine modules, and how the game's assets are packed. From a recording: which
+threads are the main, render and worker threads and how busy they were (not in careful mode), and whether stutters line
+up with memory clean-ups or shader warm-up. Games that report it also give PC Latency and per-frame timings. After the
+game closes, the engine's own log is read once, and only recognized values are kept (graphics API, engine version, job
+worker counts, memory set-up, shader problems), never its text. None of this reads the running game.
+
 ## Deeper analysis
-**Deeper analysis…** on a game's profile reads the program's code, with the game closed and without ever starting it. It
+**Deeper analysis…** on the **Files and code** tab reads the program's code, with the game closed and without ever starting it. It
 asks first whether you are authorized to analyze that software. Some games' licence terms forbid this kind of analysis;
 whether to run it is your choice. Protected programs are refused.
 
@@ -156,6 +229,23 @@ title says how much code was read. A program whose code is stored encrypted or c
 the file is the code that runs. These results show what code *can* do, not how often, or whether it runs while you
 play. They never change a finding, a comparison or an estimate.
 
+## My hardware and the system flow
+**My hardware** draws this PC: the board, processor, memory slots, graphics cards, drives, screens and the cables
+between them, from what Windows and the graphics driver report. Drag to turn it, scroll to zoom, double-click to reset;
+Tab steps through the parts and Enter shows one. **List** shows the same as cards, and is what you get if the PC cannot
+start Direct3D 11. The power supply, case and cooling are not reported by Windows, so they are not drawn.
+
+**System flow**, on the game's Overview and in every report, shows one recording, or all recordings of the setup, on
+that drawing:
+- pulses run along the links, faster and brighter where more moved; a dashed grey link was not measured;
+- a bar under a part's name shows how busy it was, **Sets the pace** marks the part that limited the frame rate, and an
+  amber mark is a finding (click it to open the findings);
+- **Power** shows the graphics card's power against its limit, and the processor's where measured;
+- for one recording, drag on the timeline to look at any stretch, choose the slowest moments or a finding's moments, or
+  play it at four times speed.
+
+The drawing shows stored measurements and findings only. It adds no conclusions of its own.
+
 ## Read the results
 - **Session report**: average frame rate, **1% low**, 99th percentile frame time, the frame-time chart and the main
   finding.
@@ -181,6 +271,6 @@ To get an estimate, record the same route several times at each setting you care
 nobody has measured: import a reference someone exported from Ludoris (**Compare → Import a reference**).
 
 ## Sharing and deleting
-- **Sessions → ⋯ → Export** writes a JSON, CSV or HTML report. File paths, computer and user names are removed unless you
+- **… → Export** on a recording writes a JSON, CSV or HTML report. File paths, computer and user names are removed unless you
   turn on "Include file paths in exports".
 - **Preferences** shows how much is stored and can delete all recordings.

@@ -3,6 +3,10 @@
 What this version cannot do, or has not been shown to do.
 
 ## Not yet validated
+- **The game page, the game analysis across recordings, careful mode, the Unity and Unreal facts, the 3D drawing and
+  the system flow have only been tried with Ludoris's own test programs and made-up test data.** No real game or
+  anti-cheat software, and no laptop, second graphics card or PC without Direct3D 11. See
+  `docs/validation/game-page.md`.
 - **Frames shown, threads, settings, estimates and guided experiments have only been tried with Ludoris's own test
   programs and made-up test data.** No real game, and none of the detailed recordings that need administrator rights.
   See `docs/validation/game-insight.md`.
@@ -60,6 +64,18 @@ What this version cannot do, or has not been shown to do.
   program that is not a game may be asked about. Windows may hold the notification back while the screen is full. A
   program Ludoris may not look at (some protected games) is neither noticed nor listed under **Running programs**.
   Neither has been tried with a real game, and clicking the notification itself has not been tested.
+- Titles and launchers come from the launchers' own lists. A game none of them names shows "Launcher not identified",
+  and launchers change their formats. Cover art is shown only where a launcher keeps a plain picture file (Steam).
+- Anti-cheat software is recognized only from a list of names; one not on it is not detected, and Ludoris then treats
+  the game as having none once its files are checked.
+- Recordings can be combined only within one setup, and which part of a game (menu, city, fight) a recording covers is
+  not known. Leave a recording out of the analysis if it does not stand for normal play.
+- While the system flow's pulses are moving and in view, Ludoris uses about 1 to 1.5 % of one processor core. They
+  stop when the drawing is scrolled away or another window is in front.
+- The drawing is a picture of the parts Windows reports, not of the real layout: positions, cable routes and sizes are
+  schematic. The power supply, case and cooling are not reported, and memory bandwidth is not measured.
+- Engine thread roles rest on the names engines give threads, which change between versions; they are labelled
+  "Possible" and have not been confirmed against a real game.
 - "Watch for game launches" is off by default. When on, recording starts a few seconds after the game, covers one
   recording per launch up to the time limit, states no test conditions, and needs Ludoris running in the tray.
 - The optional in-game readout cannot appear over a game in exclusive fullscreen; use borderless or windowed mode. Its
