@@ -1,5 +1,6 @@
 // The answer about a game from all its recordings, over SYNTHETIC recordings. Every number here is test input.
 #include "analysis/game/game_analysis.h"
+#include "analysis/game/patterns.h"
 
 #include <gtest/gtest.h>
 
@@ -197,6 +198,59 @@ TEST(GameAnalysis, ShortLeftOutImportedAndDetailedRecordingsAreKeptApart) {
     EXPECT_TRUE(none.setups.empty());
     EXPECT_FALSE(none.numbers.avgFps);
     EXPECT_TRUE(none.verdict.empty());
+}
+
+TEST(StutterPatterns, EvenSpacingIsFoundAndUnevenOrFewStuttersAreNot) {
+    std::vector<double> regular, uneven;
+    for (int i = 0; i < 10; ++i) regular.push_back(61.0 * i + (i % 2 ? 0.8 : -0.8));
+    for (int i = 0; i < 10; ++i) uneven.push_back(i * i * 7.0);
+    const auto spacing = regularSpacing(regular);
+    ASSERT_TRUE(spacing);
+    EXPECT_NEAR(spacing->periodSeconds, 61.0, 2.0);
+    EXPECT_FALSE(regularSpacing(uneven));
+    EXPECT_FALSE(regularSpacing({1.0, 62.0, 123.0, 184.0})) << "too few to tell";
+    EXPECT_FALSE(regularSpacing({1, 2, 3, 4, 5, 6})) << "closer than ten seconds";
+
+    auto r = recording("a", 1, 10.0, 600);
+    r.stutterSeconds = regular;
+    r.stutters = 10;
+    GameContext unreal{"unreal", false};
+    const auto a = analyzeGame({r}, {}, {}, unreal);
+    ASSERT_EQ(a.patterns.size(), 1u);
+    EXPECT_NE(a.patterns[0].find("garbage collection"), std::string::npos);
+    EXPECT_NE(a.patterns[0].find("(possible)"), std::string::npos);
+    const auto other = analyzeGame({r});
+    ASSERT_EQ(other.patterns.size(), 1u);
+    EXPECT_EQ(other.patterns[0].find("garbage"), std::string::npos) << "a timer is not named for an unknown engine";
+}
+
+TEST(StutterPatterns, StuttersThatMeetMemoryBeingFreedPointToCollectionInUnity) {
+    auto r = recording("a", 1, 10.0, 600);
+    std::vector<std::pair<double, double>> memory;
+    for (int s = 0; s < 600; ++s) memory.emplace_back(s, s % 100 == 50 ? 3.0e9 : 4.0e9);
+    r.privateBytes = memory;
+    r.stutterSeconds = {50.5, 150.2, 250.9, 350.1, 450.4};
+    r.stutters = 5;
+    const auto a = analyzeGame({r}, {}, {}, {"unity", false});
+    EXPECT_TRUE(std::any_of(a.patterns.begin(), a.patterns.end(), [](const std::string& p) { return p.find("Unity's garbage") != std::string::npos; }));
+}
+
+TEST(StutterPatterns, ShaderWarmUpIsSeenWhenTheFirstPlayStuttersMoreAndItsCacheGrew) {
+    auto first = recording("first", 1, 10.0, 600);
+    first.stutters = 30;                    // 180 an hour
+    first.shaderCacheGrowth = 200.0 * 1024 * 1024;
+    auto second = recording("second", 2, 10.0, 600);
+    second.stutters = 2;                    // 12 an hour
+    second.shaderCacheGrowth = 0.0;
+    const auto a = analyzeGame({first, second});
+    ASSERT_FALSE(a.patterns.empty());
+    EXPECT_NE(a.patterns[0].find("from 180 to 12 an hour"), std::string::npos) << a.patterns[0];
+
+    second.shaderCacheGrowth = 200.0 * 1024 * 1024;   // the caches kept growing: not warm-up
+    EXPECT_TRUE(analyzeGame({first, second}).patterns.empty());
+    second.shaderCacheGrowth = 0.0;
+    second.fields[field::kBuild] = "b2";              // another build is not compared
+    EXPECT_TRUE(analyzeGame({first, second}).patterns.empty());
 }
 
 }  // namespace

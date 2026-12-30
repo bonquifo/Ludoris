@@ -49,6 +49,15 @@ struct RecordingFacts {
     std::string pace = "not_determined";      // gpu | cpu | display_cap | not_determined
     std::vector<RuleSeen> rules;
     Signals signals;
+    std::vector<double> stutterSeconds;                        // when each stutter started
+    std::vector<std::pair<double, double>> privateBytes;       // the game's private memory over time (seconds, bytes)
+    std::optional<double> shaderCacheGrowth;                   // driver shader caches, bytes added during the recording
+};
+
+// What the game's files say that bears on the patterns.
+struct GameContext {
+    std::string engine;                       // unity | unreal | empty
+    bool pipelineCache = false;               // an Unreal game that ships one
 };
 
 enum class RuleStatus { Recurring, Occasional, SeenOnce, GoneAfterChange, NotSeen, CannotCheck };
@@ -118,6 +127,7 @@ struct GameAnalysis {
     std::string paceBy = "not_determined";
     int paceCount = 0, paceTotal = 0;
     std::vector<std::string> verdict;         // short sentences, in order
+    std::vector<std::string> patterns;        // when stutters happen, within and across recordings
     std::vector<std::string> whatChanged;
     std::vector<TrendPoint> trend;            // oldest first, every included recording
     std::vector<LeftOut> leftOut;
@@ -132,7 +142,8 @@ struct SetupChoice {
     int index = 0;
 };
 
-GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoice& choice = {}, const GameRulesConfig& config = {});
+GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoice& choice = {}, const GameRulesConfig& config = {},
+                         const GameContext& context = {});
 
 // "Resolution", "Graphics driver" and the like.
 std::string fieldTitle(const std::string& field);

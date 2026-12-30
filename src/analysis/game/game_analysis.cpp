@@ -1,5 +1,6 @@
 #include "game_analysis.h"
 
+#include "patterns.h"
 #include "strengths.h"
 
 #include <algorithm>
@@ -262,7 +263,8 @@ std::string fieldTitle(const std::string& name) {
     return found == titles.end() ? name : found->second;
 }
 
-GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoice& choice, const GameRulesConfig& config) {
+GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoice& choice, const GameRulesConfig& config,
+                         const GameContext& context) {
     GameAnalysis out;
     out.version = kGameRulesVersion;
     out.method = "Average frames a second is all frames over all recorded time. Percentiles and the 1 % low come from the "
@@ -392,6 +394,7 @@ GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoi
     auto strengths = strengthsOf(shown, out.numbers, out.rules, config);
     out.strengths = std::move(strengths.items);
     out.strengthsNote = std::move(strengths.note);
+    out.patterns = stutterPatterns(shown, included, context);
 
     std::map<std::string, int> paces;
     for (const auto* r : shown)

@@ -3,9 +3,11 @@
 #include "../analysis/analysis_version.h"
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/compare/run_descriptor.h"
+#include "../analysis/observations.h"
 #include "../analysis/rules/rules_config.h"
 #include "../analysis/services/diagnostic_service.h"
 #include "../capture/sensors/sensor_metrics.h"
+#include "../inspection/inspection_service.h"
 #include "../storage/repositories.h"
 #include "format.h"
 #include "sessions.h"
@@ -153,8 +155,11 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             if (histogram.contains("counts")) out.histogram = histogram.at("counts").get<std::vector<std::int64_t>>();
             out.overflowCount = histogram.value("overflow_count", std::int64_t{0});
             out.overflowDurationMs = histogram.value("overflow_duration_ms", 0.0);
-            if (primary->hitches.contains("events") && primary->hitches["events"].is_array())
+            if (primary->hitches.contains("events") && primary->hitches["events"].is_array()) {
                 out.stutters = static_cast<std::int64_t>(primary->hitches["events"].size());
+                for (const auto& event : primary->hitches["events"])
+                    if (const auto start = numberAt(event, "start_ns")) out.stutterSeconds.push_back(*start / 1e9);
+            }
         }
         if (const auto shown = summaries.value().find("displayed"); shown != summaries.value().end() && primary != &shown->second) {
             out.shownFrames = shown->second.frames;
@@ -170,6 +175,18 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
         }
         LUDORIS_TRY(signals, signalsOf(db, session));
         out.signals = signals.value();
+        LUDORIS_TRY(observed, analysis::loadObservations(db, session.id, std::nullopt));
+        out.shaderCacheGrowth = observed.value().shaderCacheBytesGrown;
+        LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
+        LUDORIS_TRY(memory, db.prepare("SELECT s.end_ns, s.value FROM sensor_channels c JOIN sensor_samples s ON s.session_sid = c.session_sid "
+                                       "AND s.channel_id = c.channel_id WHERE c.session_sid = ? AND c.metric = ? AND s.status = 'ok' "
+                                       "ORDER BY s.end_ns;"));
+        memory.value().bind(1, sid.value()).bind(2, std::string(sm::kMemProcessPrivate));
+        for (;;) {
+            LUDORIS_TRY(row, memory.value().step());
+            if (!row.value()) break;
+            out.privateBytes.emplace_back(static_cast<double>(memory.value().i64(0)) / 1e9, memory.value().f64(1));
+        }
         if (out.shownFrames && out.shownSeconds && *out.shownSeconds > 0 && out.frames > 0 && out.activeSeconds > 0)
             out.signals.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
                                      (static_cast<double>(out.frames) / out.activeSeconds);
@@ -251,7 +268,17 @@ Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& g
         r.detailed = s.kind == SessionKind::Detailed;
         view.recordings.push_back(std::move(r));
     }
-    view.result = game_analysis::analyzeGame(std::move(facts), choice);
+    game_analysis::GameContext context;
+    {
+        inspection::InspectionService inspector(store);
+        if (auto latest = inspector.latest(game); latest && latest.value() && latest.value()->record.status != InspectionStatus::Failed) {
+            const auto& found = latest.value()->record.facts;
+            if (const auto it = found.find("engine"); it != found.end() && it->is_object()) context.engine = it->value("engine", "");
+            for (const auto& e : latest.value()->evidence)
+                context.pipelineCache = context.pipelineCache || e.ruleId == "engine.unreal.pipeline_cache";
+        }
+    }
+    view.result = game_analysis::analyzeGame(std::move(facts), choice, {}, context);
     for (const auto& setup : view.result.setups) view.setupNames.push_back(setupName(setup));
     return view;
 }
@@ -344,6 +371,7 @@ void to_json(nlohmann::json& j, const GameAnalysisView& view) {
          {"name", view.gameName},
          {"shownSetup", a.shown ? nlohmann::json(*a.shown) : nlohmann::json("all")},
          {"verdict", a.verdict},
+         {"patterns", a.patterns},
          {"numbers", numbers(a.numbers)},
          {"rules", rules},
          {"weaknesses", items(a.weaknesses)},
