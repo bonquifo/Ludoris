@@ -99,7 +99,7 @@ Status readFindings(Connection& db, const SessionId& session, traits::Recording&
 
 Status readFrameAverages(Connection& db, const SessionId& session, std::int64_t streamSid, traits::Recording& r) {
     LUDORIS_TRY(stmt, db.prepare("SELECT AVG(ms_until_displayed), AVG(ms_in_present_api), AVG(ms_gpu_latency), "
-                                 "AVG(ABS(ms_animation_error)), AVG(ms_pc_latency) FROM frame_intervals WHERE session_sid = "
+                                 "AVG(ABS(ms_animation_error)), AVG(CASE WHEN ms_pc_latency < 500 THEN ms_pc_latency END) FROM frame_intervals WHERE session_sid = "
                                  "(SELECT sid FROM sessions WHERE id = ?) AND stream_sid = ?;"));
     stmt.value().bind(1, session.toString()).bind(2, streamSid);
     LUDORIS_TRY(row, stmt.value().step());

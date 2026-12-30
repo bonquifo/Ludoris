@@ -143,7 +143,61 @@ std::optional<double> shareNear(const std::vector<double>& durations, double per
     return static_cast<double>(n) / static_cast<double>(durations.size());
 }
 
+// Frame generation puts a frame made from two others between the ones the game renders. PresentMon does not say which
+// those are (that needs support inside the game), but they cost next to no processor or graphics time, while the
+// rendered frames around them cost a whole frame's worth. A run of presents is taken to have generated frames when
+// between a third and four fifths of them are such near-empty ones (2x to 4x generation).
+constexpr double kEmptyBelowTypical = 0.2;   // of the run's 75th percentile
+constexpr double kTypicalAtLeastMs = 1.0;
+constexpr double kGeneratedLeast = 0.35, kGeneratedMost = 0.8;
+
+std::vector<bool> generatedPresents(const std::vector<Present>& presents) {
+    std::vector<bool> out(presents.size(), false);
+    std::vector<double> cpu, gpu;
+    for (const auto& p : presents)
+        if (p.cpu && p.gpu) {
+            cpu.push_back(*p.cpu);
+            gpu.push_back(*p.gpu);
+        }
+    if (cpu.empty() || cpu.size() * 10 < presents.size() * 9) return out;
+    const auto upper = [](std::vector<double>& v) {
+        const auto at = v.begin() + static_cast<std::ptrdiff_t>(v.size() * 3 / 4);
+        std::nth_element(v.begin(), at, v.end());
+        return *at;
+    };
+    const double typicalCpu = upper(cpu), typicalGpu = upper(gpu);
+    if (typicalCpu < kTypicalAtLeastMs || typicalGpu < kTypicalAtLeastMs) return out;
+    std::size_t found = 0;
+    for (std::size_t i = 0; i < presents.size(); ++i) {
+        const auto& p = presents[i];
+        if (p.cpu && p.gpu && *p.cpu < kEmptyBelowTypical * typicalCpu && *p.gpu < kEmptyBelowTypical * typicalGpu) {
+            out[i] = true;
+            ++found;
+        }
+    }
+    const double share = static_cast<double>(found) / static_cast<double>(presents.size());
+    if (share < kGeneratedLeast || share > kGeneratedMost) out.assign(presents.size(), false);
+    return out;
+}
+
 }  // namespace
+
+std::vector<Present> renderedFrames(const std::vector<Present>& presents) {
+    const auto generated = generatedPresents(presents);
+    std::vector<Present> out;
+    out.reserve(presents.size());
+    Present sum{0, 0.0, 0.0};
+    for (std::size_t i = 0; i < presents.size(); ++i) {
+        const auto& p = presents[i];
+        sum.ms += p.ms;
+        sum.cpu = sum.cpu && p.cpu ? std::optional<double>(*sum.cpu + *p.cpu) : std::nullopt;
+        sum.gpu = sum.gpu && p.gpu ? std::optional<double>(*sum.gpu + *p.gpu) : std::nullopt;
+        if (generated[i]) continue;
+        out.push_back(sum);
+        sum = {0, 0.0, 0.0};
+    }
+    return out;
+}
 
 double namedRate(double rate) {
     const double nearest = *std::min_element(kCommonRates.begin(), kCommonRates.end(),
@@ -205,17 +259,29 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
         w.startNs = start;
         w.endNs = start + span;
         std::vector<double> durations, gpu, cpu;
+        std::vector<Present> presents;
         CompensatedSum total;
         for (; at < eligible.size() && frames[eligible[at]].elapsedNs <= w.endNs; ++at) {
             const auto& f = frames[eligible[at]];
             durations.push_back(f.durationMs);
             total.add(f.durationMs);
             const auto b = busyOf(f);
-            if (b.gpuBusyMs) {
-                gpu.push_back(*b.gpuBusyMs / f.durationMs);
+            presents.push_back({f.durationMs, b.cpuBusyMs, b.gpuBusyMs});
+        }
+        // Busy shares are per rendered frame: counted per present, the cheap generated ones would make the graphics card
+        // look idle for half of the time.
+        const auto rendered = renderedFrames(presents);
+        for (const auto& r : rendered) {
+            if (r.ms <= 0) continue;
+            if (r.gpu) {
+                gpu.push_back(*r.gpu / r.ms);
                 allRatios.push_back(gpu.back());
             }
-            if (b.cpuBusyMs) cpu.push_back(*b.cpuBusyMs / f.durationMs);
+            if (r.cpu) cpu.push_back(*r.cpu / r.ms);
+        }
+        if (rendered.size() < presents.size() && total.value() > 0) {
+            w.generatedShare = 1.0 - static_cast<double>(rendered.size()) / static_cast<double>(presents.size());
+            w.renderedFps = 1000.0 * static_cast<double>(rendered.size()) / total.value();
         }
         w.frames = static_cast<std::int64_t>(durations.size());
         w.coverage = std::min(1.0, total.value() * 1e6 / static_cast<double>(span));
@@ -254,8 +320,8 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
             }
         }
         // Busy shares need the signal on most frames of the window, otherwise they would describe a biased subset.
-        if (gpu.size() * 10 >= durations.size() * 9) w.gpuBusyRatio = median(gpu);
-        if (cpu.size() * 10 >= durations.size() * 9) w.cpuBusyRatio = median(cpu);
+        if (!gpu.empty() && gpu.size() * 10 >= rendered.size() * 9) w.gpuBusyRatio = median(gpu);
+        if (!cpu.empty() && cpu.size() * 10 >= rendered.size() * 9) w.cpuBusyRatio = median(cpu);
         attachSensors(w, channels, in);
         out.windows.push_back(std::move(w));
     }

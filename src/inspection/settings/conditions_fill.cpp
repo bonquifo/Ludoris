@@ -137,7 +137,12 @@ void fillResolution(TestConditions& c, const std::vector<const GameSettingsFile*
 }
 
 void fillRenderScale(TestConditions& c, const std::vector<const GameSettingsFile*>& files) {
-    const auto* item = firstItem(files, SettingMeaning::RenderScale);
+    // A game's own render scale says more than Unreal's quality group, which such a game leaves at 100.
+    const SettingItem* item = nullptr;
+    for (const auto* file : files)
+        for (const auto& i : file->items)
+            if (!item && i.meaning == SettingMeaning::RenderScale && lower(i.key) != "sg.resolutionquality") item = &i;
+    if (!item) item = firstItem(files, SettingMeaning::RenderScale);
     if (!item) return;
     auto v = number(item->value);
     if (!v || *v <= 0) return;   // 0 means "automatic" in Unreal
@@ -169,6 +174,10 @@ void fillUpscaler(TestConditions& c, const std::vector<const GameSettingsFile*>&
         mode = dlssMode(value);
         if (!mode)
             if (const auto* quality = firstItem(files, SettingMeaning::UpscalerQuality)) mode = dlssMode(lower(quality->value));
+        // Or the game keeps the technology and its quality under two names that both say "upscaling".
+        for (const auto* file : files)
+            for (const auto& other : file->items)
+                if (!mode && other.meaning == SettingMeaning::Upscaler) mode = dlssMode(lower(other.value));
     } else if (key == "fsrmode" || value.find("fsr") != std::string::npos) {
         if (!off) mode = UpscalerMode::Fsr;
     } else if (key == "xessmode" || value.find("xess") != std::string::npos) {

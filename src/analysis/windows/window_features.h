@@ -18,6 +18,15 @@ struct FrameBusy {
     std::optional<double> gpuBusyMs;
 };
 
+// One present, with the processor and graphics time the provider gave it.
+struct Present {
+    double ms = 0;
+    std::optional<double> cpu, gpu;
+};
+// The frames the game rendered: where frame generation is seen among `presents`, each generated present is added into the
+// rendered one that follows it. Without it, the presents as they are. A sum missing one of its parts is absent.
+std::vector<Present> renderedFrames(const std::vector<Present>& presents);
+
 struct WindowInputs {
     const FrameSeries& series;
     const std::map<std::int64_t, FrameBusy>& busyBySeq;

@@ -30,7 +30,8 @@ struct FrameDetail {
     FrameDomain domain = FrameDomain::AppFrame;
     std::vector<FramePoint> frames;            // valid intervals only, in time order
     std::optional<double> medianMs;
-    std::optional<double> medianGpuBusyMs;
+    std::optional<double> medianGpuBusyMs;     // per rendered frame, where frame generation was seen
+    std::optional<double> medianRenderedMs;    // of rendered frames; the same as medianMs without frame generation
     double durationSeconds = 0;
     std::vector<HitchEvent> hitches;           // the same detector and selection as the stored analysis
 };

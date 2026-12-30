@@ -40,6 +40,7 @@ std::string testTitle(const std::string& rule) {
     if (rule == "D11") return "Lift the frame cap";
     if (rule == "D13") return "Check VSync and refresh rate";
     if (rule == "D15") return "Close one overlay";
+    if (rule == "D16") return "Compare without frame generation";
     if (rule == "D04" || rule == "D12") return "Close other programs";
     if (rule == "D10") return "Let the PC cool first";
     return "Repeat the route";
@@ -119,6 +120,8 @@ Result<FindingsView> loadFindings(storage::Store& store, const SessionId& id) {
     std::vector<FindingRow> cleared;
     for (const auto& f : findings) {
         const std::string state = f.value("state", "");
+        // Frame generation is a setting, not a problem that can be "clear": it is listed only where it was seen.
+        if (f.value("ruleId", "") == "D16" && state != "triggered") continue;
         FindingRow row;
         row.ruleId = f.value("ruleId", "");
         row.title = f.value("title", "");

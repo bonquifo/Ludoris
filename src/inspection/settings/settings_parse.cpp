@@ -50,7 +50,21 @@ std::vector<KeyValue> parseIni(std::string_view text) {
         const std::string_view key = trim(line.substr(0, eq));
         // Unreal writes array edits as +Key, -Key and !Key; they are not single settings.
         if (key.empty() || key.front() == '+' || key.front() == '-' || key.front() == '!') continue;
-        add(out, section, unquote(key), unquote(trim(line.substr(eq + 1))));
+        const std::string_view value = trim(line.substr(eq + 1));
+        add(out, section, unquote(key), unquote(value));
+        // Unreal games may keep a list of named values on one line: Key=(("Name", "Value"),("Other", "Value")).
+        if (!value.starts_with("((")) continue;
+        for (std::size_t at = value.find("(\""); at != std::string_view::npos && out.size() < kMaxPairs; at = value.find("(\"", at + 1)) {
+            const auto nameEnd = value.find('"', at + 2);
+            if (nameEnd == std::string_view::npos) break;
+            const auto comma = value.find_first_not_of(' ', nameEnd + 1);
+            if (comma == std::string_view::npos || value[comma] != ',') continue;
+            const auto open = value.find_first_not_of(' ', comma + 1);
+            if (open == std::string_view::npos || value[open] != '"') continue;
+            const auto close = value.find('"', open + 1);
+            if (close == std::string_view::npos) break;
+            add(out, section, std::string(value.substr(at + 2, nameEnd - at - 2)), std::string(value.substr(open + 1, close - open - 1)));
+        }
     }
     return out;
 }
@@ -266,6 +280,8 @@ constexpr KeyRule kKeys[] = {
     {"framegeneration", SettingMeaning::FrameGeneration}, {"framegen", SettingMeaning::FrameGeneration},
     {"dlssframegeneration", SettingMeaning::FrameGeneration},
     {"benableframegeneration", SettingMeaning::FrameGeneration},
+    {"isframegenerationenabled", SettingMeaning::FrameGeneration},
+    {"hwraytracingenabled", SettingMeaning::RayTracing},  {"activegraphicspreset", SettingMeaning::QualityPreset},
     {"raytracing", SettingMeaning::RayTracing},      {"ray_tracing", SettingMeaning::RayTracing},
     {"rtenabled", SettingMeaning::RayTracing},       {"benableraytracing", SettingMeaning::RayTracing},
     {"qualitypreset", SettingMeaning::QualityPreset}, {"quality_preset", SettingMeaning::QualityPreset},
@@ -379,10 +395,14 @@ namespace {
 
 // Some games keep a limit's number and its switch apart ("framerate_limit=240", "framerate_limit_enabled=false").
 bool switchedOff(const std::vector<KeyValue>& pairs, const KeyValue& limit) {
-    const std::string wanted = lower(trim(limit.key)) + "_enabled";
+    const std::string key = lower(trim(limit.key));
+    const std::string wanted = key + "_enabled";
+    // Some Unreal games name the switch "LimitFrameRate" beside "FrameRateLimit".
+    const std::string other = key == "frameratelimit" ? "limitframerate" : wanted;
     bool off = false;
     for (const auto& pair : pairs) {
-        if (pair.section != limit.section || lower(trim(pair.key)) != wanted) continue;
+        const std::string name = lower(trim(pair.key));
+        if (pair.section != limit.section || (name != wanted && name != other)) continue;
         const std::string v = lower(trim(pair.value));
         off = v == "false" || v == "off" || v == "no" || v == "0";
     }

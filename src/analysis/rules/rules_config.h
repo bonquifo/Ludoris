@@ -10,7 +10,7 @@
 namespace ludoris::analysis {
 
 inline constexpr const char* kRulesSchema = "ludoris.rules_config/1.0";
-inline constexpr const char* kRulesVersion = "rules/1.2.0";
+inline constexpr const char* kRulesVersion = "rules/1.3.0";
 
 struct RulesConfig {
     // windows

@@ -218,6 +218,10 @@ void writeVerdict(GameAnalysis& a, const SetupChoice& choice) {
 
     if (n.avgFps) {
         std::string text = "It drew " + decimal(*n.avgFps, 0) + " frames a second on average";
+        const auto generated = std::find_if(a.rules.begin(), a.rules.end(), [](const RuleRow& r) { return r.ruleId == "D16"; });
+        if (generated != a.rules.end() && generated->triggered > 0)
+            text += ", generated frames included (frame generation was on in " + std::to_string(generated->triggered) + " of " +
+                    std::to_string(generated->total) + ")";
         if (n.onePercentLowFps) text += ", with a 1 % low of " + decimal(*n.onePercentLowFps, 0);
         a.verdict.push_back(text + ".");
     }
@@ -391,7 +395,7 @@ GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoi
     }
 
     for (const auto& r : out.rules)
-        if (r.status == RuleStatus::Recurring)
+        if (r.status == RuleStatus::Recurring && r.ruleId != "D16")   // a setting, not a weakness
             out.weaknesses.push_back({r.ruleId,
                                       r.title + " (" + r.confidence + "), in " + std::to_string(r.triggered) + " of " +
                                           std::to_string(r.total) + " recordings.",

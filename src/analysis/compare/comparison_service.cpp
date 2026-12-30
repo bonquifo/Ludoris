@@ -104,10 +104,13 @@ Status ensureAnalyzed(storage::Store& store, const SessionId& session) {
         auto g = store.lock();
         LUDORIS_TRY(row, storage::sessions::get(g.db(), session));
         if (row.value().origin == SessionOrigin::Imported) return Ok();
-        LUDORIS_TRY(st, g.db().prepare("SELECT COUNT(*) FROM summaries WHERE session_id = ? AND algorithm_version = ?;"));
-        st.value().bind(1, session.toString()).bind(2, std::string(kMetricsVersion));
+        // Analysed with these versions already? Findings of older rules are made again while the frames are still there.
+        LUDORIS_TRY(st, g.db().prepare("SELECT EXISTS(SELECT 1 FROM summaries WHERE session_id = ?1 AND algorithm_version = ?2), "
+                                       "EXISTS(SELECT 1 FROM findings WHERE session_id = ?1 AND rule_version = ?3), "
+                                       "EXISTS(SELECT 1 FROM frame_intervals WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?1));"));
+        st.value().bind(1, session.toString()).bind(2, std::string(kMetricsVersion)).bind(3, std::string(kRulesVersion));
         LUDORIS_TRY(step, st.value().step());
-        if (step.value() && st.value().i64(0) > 0) return Ok();
+        if (step.value() && st.value().i64(0) != 0 && (st.value().i64(1) != 0 || st.value().i64(2) == 0)) return Ok();
     }
     if (store.readOnly()) return Ok();
     LUDORIS_TRY(done, DiagnosticService(store).analyze(session));

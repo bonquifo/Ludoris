@@ -1,5 +1,7 @@
 #include "session_service.h"
 
+#include "../windows/window_features.h"
+
 #include "../../storage/repositories.h"
 #include "../metrics/downsample.h"
 #include "../metrics/frame_selection.h"
@@ -107,17 +109,28 @@ Result<FrameDetail> SessionService::frameDetail(const SessionId& id) {
     if (streamSid < 0) return out;
 
     LUDORIS_TRY(series, loadFrameSeries(guard.db(), id, streamSid, out.domain));
-    std::map<std::int64_t, double> busy;
+    std::map<std::int64_t, double> busy, cpuBusy;
     {
-        LUDORIS_TRY(st, guard.db().prepare("SELECT seq, gpu_busy_ms FROM frame_intervals WHERE stream_sid = ?;"));
+        LUDORIS_TRY(st, guard.db().prepare("SELECT seq, gpu_busy_ms, cpu_busy_ms FROM frame_intervals WHERE stream_sid = ?;"));
         st.value().bind(1, streamSid);
         for (;;) {
             LUDORIS_TRY(row, st.value().step());
             if (!row.value()) break;
             if (const auto value = st.value().optF64(1)) busy[st.value().i64(0)] = *value;
+            if (const auto value = st.value().optF64(2)) cpuBusy[st.value().i64(0)] = *value;
         }
     }
-    std::vector<double> times, busyTimes;
+    std::vector<double> times, busyTimes, renderedTimes;
+    // Frame generation is looked for over a few seconds of presents at a time, so a menu without it does not hide it.
+    constexpr std::size_t kRunOfPresents = 600;
+    std::vector<Present> run;
+    const auto takeRun = [&] {
+        for (const auto& r : renderedFrames(run)) {
+            renderedTimes.push_back(r.ms);
+            if (r.gpu) busyTimes.push_back(*r.gpu);
+        }
+        run.clear();
+    };
     for (const auto& f : series.value().frames()) {
         if (!std::isfinite(f.durationMs) || f.durationMs <= 0) continue;
         FramePoint point;
@@ -125,10 +138,13 @@ Result<FrameDetail> SessionService::frameDetail(const SessionId& id) {
         point.ms = f.durationMs;
         if (const auto it = busy.find(f.seq); it != busy.end()) point.gpuBusyMs = it->second;
         times.push_back(point.ms);
-        if (point.gpuBusyMs) busyTimes.push_back(*point.gpuBusyMs);
+        const auto cpu = cpuBusy.find(f.seq);
+        run.push_back({point.ms, cpu == cpuBusy.end() ? std::nullopt : std::optional<double>(cpu->second), point.gpuBusyMs});
+        if (run.size() == kRunOfPresents) takeRun();
         out.durationSeconds = std::max(out.durationSeconds, point.seconds);
         out.frames.push_back(point);
     }
+    takeRun();
     const auto median = [](std::vector<double>& v) -> std::optional<double> {
         if (v.empty()) return std::nullopt;
         const auto mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
@@ -137,6 +153,7 @@ Result<FrameDetail> SessionService::frameDetail(const SessionId& id) {
     };
     out.medianMs = median(times);
     out.medianGpuBusyMs = median(busyTimes);
+    out.medianRenderedMs = median(renderedTimes);
 
     HitchConfig config;
     config.targetFps = conditions.targetFps;

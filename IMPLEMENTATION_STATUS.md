@@ -316,3 +316,16 @@ powershell -File tools\smoke.ps1
 - Not elevated; member of Performance Log Users, so PresentMon capture works without elevation.
 - The kernel trace (per-thread CPU, hard faults, disk attribution) needs an elevated run; without one it is recorded as denied.
 - RTX 5090 (driver 621.47) plus AMD iGPU present.
+
+Fixes after a live recording of an Unreal game with frame generation (2026-12-30; no schema change):
+- Generated frames were counted like rendered ones in the busy shares, so the graphics card looked idle half of the time and
+  the processor side was named as the limit. Presents with next to no processor or graphics time, making up 35 to 80 % of a
+  window, are now merged into the rendered frame that follows them (rules/1.3.0, also used by the report's busy share). A new
+  informational rule D16 says frame generation was on and how many frames the game rendered; the flow view shows that rate and
+  the verdict says the frame rate includes generated frames. Frame rate numbers elsewhere are still of all frames presented.
+  Recordings analysed by older rules are analysed again when first opened.
+- PC Latency readings of 500 ms or more are left out (stale markers while a game shows a menu or loads).
+- "Development build" is no longer concluded from a program name that says nothing about the build.
+- Unreal settings are also found for a renamed program in `<Project>/Binaries/Win64` and under `Documents/My Games/<game>`;
+  a list of values on one line is read, and `LimitFrameRate=False` switches the frame limit off.
+- `test.ps1 -Preset x64-debug -Suite fast` 1054/1054. Checked on a temporary copy of the user's data, deleted afterwards.

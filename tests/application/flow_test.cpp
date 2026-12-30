@@ -28,6 +28,8 @@ struct Options {
     int stallAt = -1;
     bool videoMemory = false;   // Windows' counts for two adapters, and the recorded adapter's own total
     bool resolution = false;
+    bool generated = false;     // every second frame is a generated one, with next to no processor or graphics time
+    bool latency = false;       // PC Latency readings, one in ten of them a stale marker
 };
 
 struct World {
@@ -109,17 +111,19 @@ struct World {
         for (int i = 0; i < frames; ++i) {
             // Uneven like a real game, so that no frame rate looks like a cap; the average stays at `ms`.
             const double uneven = o.ms * (0.8 + 0.4 * std::fmod(i * 0.6180339887, 1.0));
-            const double duration = i == o.stallAt ? 80.0 : uneven;
+            const bool cheap = o.generated && i % 2 == 1;
+            const double duration = i == o.stallAt ? 80.0 : cheap ? 0.3 : uneven;
             elapsedMs += duration;
             FrameRow f;
             f.seq = i;
             f.elapsedNs = static_cast<std::int64_t>(elapsedMs * 1e6);
             f.durationMs = duration;
-            f.gpuBusyMs = duration * o.gpuShare;
-            f.cpuBusyMs = duration * o.cpuShare;
+            f.gpuBusyMs = cheap ? 0.1 : duration * o.gpuShare;
+            f.cpuBusyMs = cheap ? 0.06 : duration * o.cpuShare;
+            if (o.latency) f.pcLatencyMs = i % 10 == 0 ? 60'000.0 : 30.0;
             EXPECT_TRUE(capture_rows::insertFrame(g.db(), sid, streamSid, f).ok());
         }
-        const int seconds = static_cast<int>(frames * o.ms / 1000.0);
+        const int seconds = static_cast<int>(elapsedMs / 1000.0);
         const auto channel = [&](int ordinal, MetricScope scope, const std::string& entity, const std::string& metric,
                                  const std::string& unit, auto valueAt) {
             ChannelRow row{ordinal, scope, entity, metric, unit, "test"};
@@ -299,6 +303,53 @@ TEST(Flow, TheGamesVideoMemoryIsTheCountForTheRecordedAdapter) {
     const auto* game = pooled.value().part("gpu")->find("gpu.vram_game");
     EXPECT_NEAR(*game->average, 4e9, 1.0) << "the other adapter's zeros are not averaged in";
     EXPECT_NEAR(*game->maximum, 4e9, 1.0);
+}
+
+TEST(Flow, GeneratedFramesAreToldApartAndDoNotMakeTheGraphicsCardLookIdle) {
+    World w;
+    Options o;
+    o.generated = true;
+    o.cpuShare = 0.9;   // counted per present, the card would look idle for half of them and the processor busy
+    const auto session = w.record(o, 36000);
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    const auto& f = view.value();
+    EXPECT_EQ(f.paceBy, "gpu") << f.paceText;
+    const auto* rendered = f.part("display")->find("display.rendered");
+    ASSERT_NE(rendered, nullptr);
+    EXPECT_NEAR(*rendered->average, 1000.0 / 10.3, 3.0);
+    EXPECT_NEAR(*f.part("display")->find("display.drawn")->average, 2000.0 / 10.3, 4.0);
+    const auto marked = [&](const char* rule) {
+        return std::any_of(f.marks.begin(), f.marks.end(), [&](const FlowMark& m) { return m.ruleId == rule; });
+    };
+    EXPECT_TRUE(marked("D16"));
+    EXPECT_FALSE(marked("D02")) << "the processor is not the limit";
+
+    const auto game = loadGameAnalysis(*w.store, w.game, {UtcMicros(100'000), 0});
+    ASSERT_TRUE(game);
+    std::string verdict;
+    for (const auto& line : game.value().result.verdict) verdict += line + " ";
+    EXPECT_NE(verdict.find("generated frames included"), std::string::npos) << verdict;
+    for (const auto& weakness : game.value().result.weaknesses) EXPECT_NE(weakness.id, "D16");
+}
+
+TEST(Flow, ARecordingWithoutGeneratedFramesIsNotSaidToHaveThem) {
+    World w;
+    const auto view = loadFlow(*w.store, w.record());
+    ASSERT_TRUE(view);
+    EXPECT_EQ(view.value().part("display")->find("display.rendered"), nullptr);
+}
+
+TEST(Flow, StaleLatencyReadingsAreLeftOut) {
+    World w;
+    Options o;
+    o.latency = true;
+    const auto view = loadFlow(*w.store, w.record(o));
+    ASSERT_TRUE(view);
+    const auto* latency = view.value().part("display")->find("display.pc_latency");
+    ASSERT_NE(latency, nullptr);
+    EXPECT_NEAR(*latency->average, 30.0, 0.01);
+    EXPECT_NEAR(*latency->maximum, 30.0, 0.01);
 }
 
 TEST(GameAnalysisStore, ASetupSaysHowManyOfItsRecordingsStateNoSettings) {

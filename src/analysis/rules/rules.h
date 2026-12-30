@@ -48,6 +48,8 @@ struct WindowFeatures {
     std::optional<double> shownClusterFps;       // the rate the shown intervals cluster around
     std::optional<double> shownClusterShare;
     std::optional<double> pagedBytes;            // GPU memory moved in or out (detailed trace, probe-gated)
+    std::optional<double> generatedShare;        // share of presents that were generated frames; absent when none were seen
+    std::optional<double> renderedFps;           // frames the game rendered per second, in a window with generated ones
     bool slow = false;
 };
 

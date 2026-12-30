@@ -528,11 +528,13 @@ void readUnreal(const fs::path& program, const fs::path& project, EngineFacts& o
     const bool chosenIsGame = fs::equivalent(program.parent_path(), project / "Binaries" / "Win64", ec);
     const fs::path game = chosenIsGame ? program : shippingProgram(project).value_or(program);
     const std::string stem = lower(pathToUtf8(game.stem()));
+    // Only a name that says so: games rename their shipping programs, so a plain name says nothing about the build.
     const std::string kind = stem.ends_with("-shipping") ? "Shipping" : stem.ends_with("-test") ? "Test"
-                             : stem.find("debug") != std::string::npos ? "Debug" : "Development";
-    add(out, "build_type", "build", kind,
-        kind == "Shipping" ? "It is a shipping build, the fastest kind." : "It is a " + kind + " build, which runs slower than a shipping build.",
-        "the program's name", kind == "Shipping" || kind == "Test");
+                             : stem.ends_with("-debug") || stem.ends_with("-debuggame") ? "Debug" : "";
+    if (!kind.empty())
+        add(out, "build_type", "build", kind,
+            kind == "Shipping" ? "It is a shipping build, the fastest kind." : "It is a " + kind + " build, which runs slower than a shipping build.",
+            "the program's name", kind != "Debug");
     readUnrealProgram(game, out, stop);
     describeContainers(containersIn(project / "Content" / "Paks", stop), out);
     int pipelineCaches = 0;

@@ -118,7 +118,7 @@ TEST_F(DiagnosticServiceTest, StoresFindingsWithAnEvidenceChainAndIsIdempotent) 
 
     const auto findings = service.findings(id);
     ASSERT_TRUE(findings.ok());
-    ASSERT_EQ(findings.value().size(), 15u) << "running again must replace, not add";
+    ASSERT_EQ(findings.value().size(), 16u) << "running again must replace, not add";
     const auto d01 = rule(findings.value(), "D01");
     EXPECT_EQ(d01["state"], "triggered");
     const auto explained = service.explain(d01["id"].get<std::string>());
@@ -133,7 +133,7 @@ TEST_F(DiagnosticServiceTest, StoresFindingsWithAnEvidenceChainAndIsIdempotent) 
 
     auto g = store_->lock();
     EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM summaries;").value(), 1);
-    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM findings;").value(), 15);
+    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM findings;").value(), 16);
     EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM evidence e WHERE NOT EXISTS "
                                "(SELECT 1 FROM finding_evidence f WHERE f.evidence_id = e.id);").value(), 0);
     EXPECT_EQ(g.db().scalarText("SELECT printf('%.0f', json_extract(metrics_json, '$.avgFps')) FROM summaries;").value(), "100");

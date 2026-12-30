@@ -19,6 +19,10 @@ namespace {
 
 namespace sm = capture::sensor_metrics;
 
+// PC Latency readings at or above this are not delays: a game that stops sending its markers (a menu, a loading screen)
+// leaves PresentMon measuring from a marker many seconds old.
+constexpr double kStalePcLatencyMs = 500.0;
+
 using Intervals = std::vector<std::pair<double, double>>;
 
 bool inside(const Intervals& intervals, double seconds) {
@@ -91,7 +95,7 @@ Result<Recording> loadRecording(storage::Store& store, const SessionId& id) {
             LUDORIS_TRY(row, extra.value().step());
             if (!row.value()) break;
             const double at = static_cast<double>(extra.value().i64(0)) / 1e9;
-            if (const auto ms = extra.value().optF64(1)) out.pcLatency.emplace_back(at, *ms);
+            if (const auto ms = extra.value().optF64(1); ms && *ms < kStalePcLatencyMs) out.pcLatency.emplace_back(at, *ms);
             if (const auto crossed = extra.value().optF64(2)) out.hybrid.emplace_back(at, *crossed > 0.5);
         }
         LUDORIS_TRY(observed, analysis::loadObservations(db, id, std::nullopt));
@@ -346,6 +350,12 @@ FlowPart displayPart(const Recording& r, const Intervals& intervals) {
     if (r.observed.presentation)
         if (const std::string mode = analysis::windowModeText(r.observed.presentation->mode); !mode.empty())
             part.values.push_back({"display.mode", "Presented", "text", {}, {}, {}, MetricStatus::Ok, "PresentMon", mode});
+    // With frame generation, how many of those the game rendered itself (from the D16 finding).
+    if (const nlohmann::json* generation = triggered(r, "D16"))
+        for (const auto& e : generation->value("evidence", nlohmann::json::array()))
+            if (e.value("metric", "") == "rendered_frame_rate")
+                part.values.push_back(fact("display.rendered", "Of which the game rendered", "fps", e.value("value", 0.0), "PresentMon",
+                                           "while frame generation was on; read from the frames' processor and graphics times"));
     // Both are listed only when recorded: most games send no PC Latency events, and most PCs draw and show on one card.
     double sum = 0, worst = 0;
     std::size_t n = 0;
@@ -531,7 +541,8 @@ std::vector<std::string> partsOfRule(const std::string& rule) {
     static const std::map<std::string, std::vector<std::string>> table = {
         {"D01", {"gpu"}},    {"D02", {"cpu"}},     {"D03", {"cpu"}},          {"D04", {"memory"}},   {"D05", {"gpu"}},
         {"D06", {"disk"}},   {"D07", {"pcie"}},    {"D08", {"gpu", "disk"}},  {"D09", {"memory"}},   {"D10", {"gpu"}},
-        {"D11", {"display"}}, {"D12", {"other"}},  {"D13", {"display"}},      {"D14", {"timeline"}}, {"D15", {"other"}}};
+        {"D11", {"display"}}, {"D12", {"other"}},  {"D13", {"display"}},      {"D14", {"timeline"}}, {"D15", {"other"}},
+        {"D16", {"display"}}};
     const auto found = table.find(rule);
     return found == table.end() ? std::vector<std::string>{} : found->second;
 }

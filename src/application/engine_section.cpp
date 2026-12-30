@@ -77,7 +77,8 @@ Result<EngineSection> engineSection(storage::Store& store, const GameId& game) {
             it != latest.value()->record.facts.end() && it->is_object())
             out.engine = it->value("engine", "");
         for (const auto& e : latest.value()->evidence)
-            if (e.source == "engine_files" && e.status == MetricStatus::Ok)
+            // Earlier versions called any unmarked program name a Development build, which it does not show.
+            if (e.source == "engine_files" && e.status == MetricStatus::Ok && !e.conclusion.starts_with("It is a Development build"))
                 out.lines.push_back({e.peField.value_or("build"), e.conclusion, e.explanation,
                                      e.strength == EvidenceStrength::Strong});
     }

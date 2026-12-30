@@ -246,6 +246,43 @@ TEST(SettingsParse, ALimitSwitchedOffByItsOwnKeyIsNoLimit) {
     EXPECT_EQ(ultra.upscaler.value, UpscalerMode::DlssUltraQuality);
 }
 
+// Some publishers keep an Unreal game's settings under its title in Documents, and rename the shipping program. The file
+// below is written for this test, with the shapes such games use.
+TEST(GameSettings, AnUnrealGameUnderDocumentsIsReadWithItsListAndItsSwitchedOffLimit) {
+    TempDir dir("unreal-documents");
+    TestRegistry registry;
+    const fs::path project = dir.path() / "steamapps" / "common" / "Made Up Raiders" / "RaidGame";
+    const fs::path exe = project / "Binaries" / "Win64" / "MadeUpRaiders.exe";
+    testing::writeFakeExe(exe);
+    fs::create_directories(project / "Content" / "Paks");
+    writeText(dir.path() / "Documents" / "My Games" / "Made Up Raiders" / "Saved" / "Config" / "Windows" / "GameUserSettings.ini",
+              "[ScalabilityGroups]\nsg.ResolutionQuality=100\n"
+              "[/Script/RaidGame.RaidSettings]\n"
+              "ScreenPercentage=50.000000\n"
+              "IsFrameGenerationEnabled=True\n"
+              "HWRayTracingEnabled=False\n"
+              "ActiveGraphicsPreset=veryhigh\n"
+              "GraphicsSettings=((\"UpscalingMethod\", \"DLSS\"),(\"Upscaling\", \"Performance\"),(\"Textures\", \"veryhigh\"))\n"
+              "ResolutionSizeX=2560\nResolutionSizeY=1440\n"
+              "FrameRateLimit=60.000000\nLimitFrameRate=False\n");
+    EXPECT_EQ(unrealProjectName(exe), "RaidGame");
+
+    GameSettingsRequest request;
+    request.executable = exe;
+    SettingsSnapshot snapshot;
+    snapshot.games = readGameSettings(request, testRoots(dir, registry));
+    ASSERT_EQ(snapshot.games.size(), 1u);
+    TestConditions c;
+    (void)fillDetectedConditions(c, snapshot);
+    EXPECT_EQ(c.width.value, 2560);
+    EXPECT_EQ(c.upscaler.value, UpscalerMode::DlssPerformance);
+    EXPECT_EQ(c.renderScale.value, 0.5);
+    EXPECT_EQ(c.frameGeneration.value, OnOffUnknown::On);
+    EXPECT_EQ(c.rayTracing.value, RayTracingMode::Off);
+    EXPECT_EQ(c.qualityPreset.value, "veryhigh");
+    EXPECT_EQ(c.capMode, CapMode::Uncapped) << "the limit is switched off";
+}
+
 TEST(GameSettings, AnUnknownGamesFileIsFoundInAFolderNamedAfterTheGame) {
     TempDir dir("locate");
     TestRegistry registry;

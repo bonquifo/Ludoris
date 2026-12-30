@@ -260,6 +260,9 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
         windows = std::move(result.value().windows);
         hitchContexts = std::move(result.value().hitches);
         context.hasFrames = !series[*primary].frames().empty();
+        // Seen from the frames themselves, when the game does not mark them.
+        context.generatedFramesPresent = std::count_if(windows.begin(), windows.end(),
+                                                       [](const WindowFeatures& w) { return w.generatedShare.has_value(); }) >= 2;
         context.detailedThreads = result.value().detailedThreads;
         context.detailedIo = result.value().detailedIo;
         context.gpuBusyRatioMedian = result.value().gpuBusyRatioMedian;
@@ -277,7 +280,7 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
         context.vsyncOn = vsyncOf(*p);
     }
     context.frameGenerationOn = conditions.frameGeneration.value == OnOffUnknown::On;
-    context.generatedFramesPresent = std::any_of(series.begin(), series.end(), [](const FrameSeries& fs) {
+    context.generatedFramesPresent = context.generatedFramesPresent || std::any_of(series.begin(), series.end(), [](const FrameSeries& fs) {
         return std::any_of(fs.frames().begin(), fs.frames().end(),
                            [](const FrameRecord& f) { return f.frameType == FrameType::Generated; });
     });

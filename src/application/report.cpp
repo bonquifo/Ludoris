@@ -193,8 +193,8 @@ Result<ReportView> loadReport(storage::Store& store, const SessionId& id) {
     }
     view.spikes = spikesOf(loaded.detail.hitches);
     view.gpuBusyMedianMs = loaded.detail.medianGpuBusyMs;
-    if (view.gpuBusyMedianMs && loaded.detail.medianMs && *loaded.detail.medianMs > 0)
-        view.gpuBusyShare = std::clamp(*view.gpuBusyMedianMs / *loaded.detail.medianMs, 0.0, 1.0);
+    if (view.gpuBusyMedianMs && loaded.detail.medianRenderedMs && *loaded.detail.medianRenderedMs > 0)
+        view.gpuBusyShare = std::clamp(*view.gpuBusyMedianMs / *loaded.detail.medianRenderedMs, 0.0, 1.0);
     videoMemory(loaded, view);
     view.vramTotalBytes = loaded.vramTotal;
 

@@ -745,9 +745,42 @@ RuleOutcome d15(const RuleInputs& in) {
 
 }  // namespace
 
+RuleOutcome d16(const RuleInputs& in) {
+    auto r = start("D16", "Frame generation");
+    const auto& c = in.config;
+    if (!in.session.hasFrames || !anyEvaluable(in)) return notEvaluable(std::move(r), kNoWindows);
+    const auto m = match(in, [](const WindowFeatures& w) { return w.gpuBusyRatio && w.cpuBusyRatio; },
+                         [](const WindowFeatures& w) { return w.generatedShare.has_value(); });
+    if (m.evaluable.empty()) return notEvaluable(std::move(r), "The frames' processor and graphics times were not recorded.");
+    if (!m.enough(c))
+        return notTriggered(std::move(r), "Near-empty frames between rendered ones were seen in " + std::to_string(m.hits.size()) + " of " +
+                                              std::to_string(m.evaluable.size()) + " windows.");
+    m.fill(r);
+    r.classification = "frame_generation";
+    r.severity = Severity::Info;
+    r.confidence = Confidence::Likely;
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.generatedShare; }, "generated_share_of_frames", "ratio", "presentmon", "process");
+    addMedian(r, m.hits, [](const WindowFeatures& w) { return w.renderedFps; }, "rendered_frame_rate", "fps", "presentmon", "process");
+    std::vector<double> shares, rates;
+    for (const auto* w : m.hits) {
+        shares.push_back(*w->generatedShare);
+        rates.push_back(*w->renderedFps);
+    }
+    r.alternatives = {"A game that hands over two frames for each one it renders."};
+    r.limitations = {"PresentMon does not mark generated frames here; this is read from each frame's processor and graphics times."};
+    r.retest = "Turn frame generation off and record the same scene.";
+    r.plain = "Frame generation was on: about " + fmt(100.0 * medianOf(std::move(shares)), 0) +
+              "% of the frames counted were generated between rendered ones. The game itself rendered about " +
+              fmt(medianOf(std::move(rates)), 0) +
+              " frames a second and responds to input at that rate; the frame rates here include the generated frames.";
+    r.technical = "Presents with almost no processor or graphics time alternated with rendered frames in " +
+                  std::to_string(m.hits.size()) + " of " + std::to_string(m.evaluable.size()) + " windows.";
+    return r;
+}
+
 std::vector<RuleOutcome> evaluateRules(const RuleInputs& in) {
     return {d01(in), d02(in), d03(in), d04(in), d05(in), d06(in), d07(in), d08(in),
-            d09(in), d10(in), d11(in), d12(in), d13(in), d14(in), d15(in)};
+            d09(in), d10(in), d11(in), d12(in), d13(in), d14(in), d15(in), d16(in)};
 }
 
 std::string sessionClass(const std::vector<WindowFeatures>& windows, const RulesConfig& c) {

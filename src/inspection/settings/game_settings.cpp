@@ -111,40 +111,56 @@ std::optional<std::string> shippingProject(const fs::path& exe) {
     return std::nullopt;
 }
 
-std::optional<GameSettingsFile> readUnreal(const fs::path& exe, const SettingsRoots& roots) {
+std::vector<std::string> gameFolderNames(const fs::path& exe);
+
+// Where an Unreal game may keep its settings: under its project's name in local app data (the engine's own place), or,
+// with some publishers, under the game's name in Documents\My Games.
+std::vector<std::pair<fs::path, SettingsLocation>> unrealConfigFolders(const fs::path& exe, const SettingsRoots& roots) {
+    std::vector<std::pair<fs::path, SettingsLocation>> out;
     const std::string project = unrealProjectName(exe);
-    if (project.empty() || roots.localAppData.empty()) return std::nullopt;
-    const fs::path base = roots.localAppData / pathFromUtf8(project) / "Saved" / "Config";
-    std::optional<fs::path> newest;
+    if (project.empty()) return out;
+    if (!roots.localAppData.empty())
+        out.emplace_back(roots.localAppData / pathFromUtf8(project) / "Saved" / "Config", SettingsLocation::LocalAppData);
+    if (!roots.documents.empty())
+        for (const auto& name : gameFolderNames(exe))
+            out.emplace_back(roots.documents / "My Games" / pathFromUtf8(name) / "Saved" / "Config", SettingsLocation::Documents);
+    return out;
+}
+
+constexpr const char* kUnrealPlatforms[] = {"Windows", "WindowsNoEditor", "WindowsClient", "WinGDK"};
+
+std::optional<GameSettingsFile> readUnreal(const fs::path& exe, const SettingsRoots& roots) {
+    std::optional<std::pair<fs::path, SettingsLocation>> newest;
     fs::file_time_type newestTime{};
-    for (const char* platform : {"Windows", "WindowsNoEditor", "WindowsClient", "WinGDK"}) {
-        const fs::path candidate = base / platform / "GameUserSettings.ini";
-        std::error_code ec;
-        if (!isFile(candidate)) continue;
-        const auto time = fs::last_write_time(candidate, ec);
-        if (!newest || time > newestTime) {
-            newest = candidate;
-            newestTime = time;
+    for (const auto& [base, location] : unrealConfigFolders(exe, roots))
+        for (const char* platform : kUnrealPlatforms) {
+            const fs::path candidate = base / platform / "GameUserSettings.ini";
+            std::error_code ec;
+            if (!isFile(candidate)) continue;
+            const auto time = fs::last_write_time(candidate, ec);
+            if (!newest || time > newestTime) {
+                newest = {candidate, location};
+                newestTime = time;
+            }
         }
-    }
     if (!newest) return std::nullopt;
-    return readFile(*newest, "unreal", SettingsLocation::LocalAppData, TextFormat::Ini);
+    return readFile(newest->first, "unreal", newest->second, TextFormat::Ini);
 }
 
 // The player's Engine.ini and Scalability.ini beside it, when they set anything Ludoris knows.
 std::vector<GameSettingsFile> readUnrealOverrides(const fs::path& exe, const SettingsRoots& roots) {
     std::vector<GameSettingsFile> out;
-    const std::string project = unrealProjectName(exe);
-    if (project.empty() || roots.localAppData.empty()) return out;
-    const fs::path base = roots.localAppData / pathFromUtf8(project) / "Saved" / "Config";
+    const auto folders = unrealConfigFolders(exe, roots);
     for (const auto& [file, id] : {std::pair{"Engine.ini", "unreal_engine"}, std::pair{"Scalability.ini", "unreal_scalability"}}) {
-        for (const char* platform : {"Windows", "WindowsNoEditor", "WindowsClient", "WinGDK"}) {
-            const fs::path candidate = base / platform / file;
-            if (!isFile(candidate)) continue;
-            auto read = readFile(candidate, id, SettingsLocation::LocalAppData, TextFormat::Ini);
-            if (read.status == MetricStatus::Ok && !read.items.empty()) out.push_back(std::move(read));
-            break;
-        }
+        bool taken = false;
+        for (const auto& [base, location] : folders)
+            for (const char* platform : kUnrealPlatforms) {
+                const fs::path candidate = base / platform / file;
+                if (taken || !isFile(candidate)) continue;
+                taken = true;
+                auto read = readFile(candidate, id, location, TextFormat::Ini);
+                if (read.status == MetricStatus::Ok && !read.items.empty()) out.push_back(std::move(read));
+            }
     }
     return out;
 }
@@ -440,6 +456,16 @@ std::string unrealProjectName(const std::filesystem::path& executable) {
         const std::string platform = lower(pathToUtf8(dir.filename()));
         if ((platform == "win64" || platform == "wingdk") && lower(pathToUtf8(dir.parent_path().filename())) == "binaries")
             return *project;
+    }
+    // A renamed program: still in <Project>\Binaries\Win64, beside that project's packaged content.
+    {
+        const std::string platform = lower(pathToUtf8(dir.filename()));
+        if ((platform == "win64" || platform == "wingdk") && lower(pathToUtf8(dir.parent_path().filename())) == "binaries") {
+            const fs::path project = dir.parent_path().parent_path();
+            const std::string name = pathToUtf8(project.filename());
+            std::error_code paks;
+            if (safeComponent(name) && lower(name) != "engine" && fs::is_directory(project / "Content" / "Paks", paks)) return name;
+        }
     }
     // A launcher at the game's root: exactly one <Project>\Binaries\Win64\<Project>-Win64-Shipping.exe below it.
     std::error_code ec;

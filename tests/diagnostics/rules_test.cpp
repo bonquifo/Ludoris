@@ -66,7 +66,7 @@ Fixture cpuBound() {
 TEST(Rules, ReturnsAllFifteenRulesInOrder) {
     const Fixture f;
     const auto all = evaluateRules(RuleInputs{f.windows, f.hitches, f.session, f.config});
-    ASSERT_EQ(all.size(), 15u);
+    ASSERT_EQ(all.size(), 16u);
     for (int i = 0; i < 15; ++i) EXPECT_EQ(all[static_cast<std::size_t>(i)].ruleId, (i < 9 ? "D0" : "D") + std::to_string(i + 1));
 }
 
