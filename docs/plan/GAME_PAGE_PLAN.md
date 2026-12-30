@@ -1,4 +1,4 @@
-# Plan: game page, launchers, anti-cheat check, PC diagram and system flow
+# Plan: game page, game analysis, launchers, anti-cheat check, Unity and Unreal insight, 3D PC model and system flow
 
 Prepared 2026-12-30 in a planning session (Opus 5.5) for an implementing session (Sonnet). Nothing in this plan is
 implemented yet. Progress goes in `IMPLEMENTATION_STATUS.md`, not here.
@@ -6,9 +6,12 @@ implemented yet. Progress goes in `IMPLEMENTATION_STATUS.md`, not here.
 **Goal.** Make each game feel like one place: its official title and launcher on the card, and one game page with
 everything about it (recordings, estimates, how it works, files, settings). Make Sessions a list of recent recordings
 from every game. Before anything touches a running game, Ludoris knows whether the game uses anti-cheat software and
-avoids the few things that software might object to. My hardware gains an illustrated drawing of the player's PC, and
-the game page reuses that drawing to show how data and power moved through the PC during a recording and where the
-limit was.
+avoids the few things that software might object to. My hardware gains a 3D model of the player's PC. The game page
+reuses that model to show how data and power moved through the PC and where the limit was, for one recording or for
+all of them.
+
+The game page's verdict, strengths and weaknesses come from **every** recording of the game. For Unity and Unreal
+games, Ludoris learns the most it can from the outside.
 
 **Authority.** The user's decisions in §2, then `CLAUDE.md`, the spec, `MASTER_PLAN.md`, `GAME_ANALYSIS_PLAN.md`,
 `GAME_INSIGHT_PLAN.md`, then this plan. All standing rules still apply:
@@ -33,6 +36,8 @@ limit was.
 | My hardware | Text cards | A rotatable, lit 3D model of this PC (board, processor, memory slots, graphics cards, drives, displays and their cables). Clicking a part shows its card. |
 | Game page, Overview | n/a | The same 3D model showing one recording: data moving disk → memory → processor → graphics card → display, how busy each part was, power where measured, and which part set the pace, taken from the findings |
 | Card picture | Letters ("WI") unless the player chose a picture | The launcher's locally cached cover art; a picture the player chooses still wins |
+| The game's verdict | Only per recording; the card shows the newest recording | A game analysis built from **every** recording of the game: a verdict, strengths and weaknesses, combined numbers, findings counted across recordings ("in 5 of 7"), a trend, and the 3D flow for all recordings together. Each recording keeps its own report. |
+| Unity and Unreal games | Engine name, IL2CPP or Mono, a few files | The most Ludoris can learn from outside: engine version and build type, render pipeline, packages and engine modules compiled in, how assets are packed, engine thread roles (game thread, render thread, workers), garbage-collection and shader warm-up patterns, and per-frame game and render timing for games that report it. All of it within the anti-cheat rules. |
 
 What stays true:
 - The drawing and the flow show stored measurements and existing findings. They add no conclusions of their own.
@@ -55,6 +60,23 @@ What stays true:
 6. The game page includes that diagram, with a visual analysis of the flow of data and power and of where the
    bottlenecks are.
 7. Plan first; another session implements.
+8. *(Added later the same day.)* The game page's verdict and overall results use **all** recordings of the game,
+   including the hardware flow and strengths and weaknesses. Each recording keeps its own analysis; the game analysis
+   combines them.
+9. *(Added later the same day.)* Engines differ in how much they show from the outside. For Unity and Unreal at least,
+   learn the most possible, while still following the anti-cheat rules.
+
+### Answered by the user (2026-12-30, second round). Q5 and Q6, for WP6.
+- **Q5. Engine logs: yes, after the game closes.** Unity games write `Player.log` under `AppData\LocalLow\<company>\<product>`. Some Unreal games
+  write `Saved\Logs\<project>.log` under `%LOCALAPPDATA%`. These logs name the graphics API and GPU in use, the engine
+  version, job worker counts, memory set-up and shader problems.
+  - *Approved:* after the game has closed, read the log once, read-only, and keep only recognized items. Never keep
+    free text, paths, names or addresses.
+  - This widens D-11 from settings files to logs.
+- **Q6. Unity's saved settings in the registry: yes, read-only.** Unity games keep their settings (resolution, window mode, quality)
+  under `HKCU\Software\<company>\<product>`.
+  - *Approved:* read it read-only and keep only recognized keys, as for settings files.
+  - This widens D-11 from files to that registry key.
 
 ### Answered by the user (2026-12-30). Q1 to Q4 are referred to by number in the WPs.
 - **Q1. Launcher lists: yes, all of them.** To find the title and launcher, Ludoris reads, read-only, where each
@@ -97,6 +119,14 @@ What stays true:
   folder the same way as a picture the player chooses. It is never committed or exported.
 - No rule change for Q4. The 3D view is drawn inside Ludoris's own window with the graphics API Qt already uses, and
   nothing new touches the game.
+- **D-16 (Q5):** after a game closes, Ludoris reads the engine's own log once, read-only, and keeps only
+  recognized items.
+- **D-11 extension (Q6):** Unity's settings key in `HKCU` is read like a settings file.
+- No rule change for these WP6 sources:
+  - Unreal's user `Engine.ini` and `Scalability.ini`, which sit in the same known folder as `GameUserSettings.ini`
+    (already D-11);
+  - pak and IoStore headers in the install folder (inspection scope);
+  - PresentMon's extra columns (the same event stream).
 
 ### Design choices already made; do not reopen without new evidence
 | Choice | Reason |
@@ -109,9 +139,14 @@ What stays true:
 | The flow view uses each recording's own stored hardware snapshot, not today's hardware | A recording describes the PC as it was |
 | Findings are the only source of "bottleneck" marks | The diagram must not invent a second diagnosis |
 | 3D with QRhiWidget and Ludoris's own renderer; no Qt Quick 3D or QML | Q4: Qt Quick 3D is GPLv3-only; QRhiWidget is LGPL and already in Qt Widgets |
-| Shaders are compiled to `.qsb` at build time by `qsb` (from vcpkg's `qtshadertools`, a host tool). `qsb` and the shader tools never ship in the ZIP. | The `qsb` tool is GPLv3 and the runtime library is LGPL. Only Ludoris's own compiled shaders ship, as data. If the licence review in WP6 disagrees, bake shaders at runtime with the LGPL `QShaderBaker` instead. |
+| Shaders are compiled to `.qsb` at build time by `qsb` (from vcpkg's `qtshadertools`, a host tool). `qsb` and the shader tools never ship in the ZIP. | The `qsb` tool is GPLv3 and the runtime library is LGPL. Only Ludoris's own compiled shaders ship, as data. If the licence review in WP8 disagrees, bake shaders at runtime with the LGPL `QShaderBaker` instead. |
 | The 3D view renders only on change: camera move, hover, or flow animation while visible. It releases its GPU resources when hidden. | No graphics-card work while the page is closed or the game runs |
 | Text labels are a 2D layer painted with QPainter over the 3D view, at projected anchor points | Crisp text at every scaling, the same fonts as the app, and accessible |
+| The game analysis combines recordings only within one **setup**: same build, same hardware, same stated settings, same kind of recording. Other setups are shown beside it, never averaged in. | Averaging a 1080p recording with a 4K one, or numbers from before and after a driver update, would describe neither |
+| Combined average FPS is total frames ÷ total time. Combined percentiles and 1% low come from the summed frame-time histograms each recording already stores. | The mean of averages over-weights short recordings; summed histograms give exact pooling within 0.25 ms |
+| The card's Avg FPS and 1% low become the game analysis numbers for the current setup; its "when · length" line still names the newest recording | The card and the game page must agree |
+| The game analysis is computed when shown, from stored summaries, findings and facts, and kept in memory. Nothing derived is stored. | Same as `code_explain` and traits: better rules reach old recordings without a migration |
+| Engine facts come from files, Windows' and PresentMon's event streams, and existing measurements. Ludoris never connects to an engine's profiler or trace port, never launches with arguments, and never reads game memory. | The standing rules; Unity's player connection and Unreal Insights both mean talking to the running game |
 
 ---
 
@@ -179,12 +214,29 @@ What stays true:
   | D13 | Fewer frames shown than drawn |
   | D14 | Frame rate fell |
   | D15 | Other programs' code inside the game |
+- **Combining recordings.**
+  - Each recording's summary stores a frame-time histogram: 400 bins of 0.25 ms covering 0 to 100 ms, plus an
+    overflow count and duration (`analysis/metrics/frame_metrics.h:24`, `frame_metrics.cpp:174`).
+  - `analysis/compare/run_descriptor.h` has `loadGameRuns(db, game)` and `RunMetrics`.
+  - `analysis/compare/fields.h` has `compareFields`, `differingFields` and `sameConfiguration` over the condition,
+    hardware, build and collector fields.
+  - Nothing combines recordings yet, except traits, which merge the recordings of one build.
+- **Engines today.**
+  - `inspection_rules.json` has `engine.unity.player`, `.data`, `.il2cpp`, `.mono`, `engine.unreal.engine_binaries`,
+    `.paks`, `.shipping_exe`, `.prereq` and `.pipeline_cache`.
+  - The signature scan (GAME_INSIGHT WP3) includes Unreal version banners.
+  - `inspection/gamecode/` and REA name IL2CPP functions during deeper analysis.
+  - `traits.cpp:443` maps thread names to roles with one generic substring table, the same for every engine.
+- **PresentMon 2.6.1** (`docs/dev/presentmon-help-2.6.1.txt`) has beta options. Ludoris does not use them yet.
+  - `--track_pc_latency`: app timing from games that emit PC Latency events, such as NVIDIA Reflex games.
+  - `--track_hybrid_present`: marks cross-adapter copies.
+  - `--track_app_timing` and `--track_frame_type`: need Intel-PresentMon provider instrumentation.
 
 ---
 
 ## 4. Work packages
 
-Backend packages (WP1 to WP4) come first, each verified through the CLI and tests. The UI packages (WP5 to WP7) build
+Backend packages (WP1 to WP6) come first, each verified through the CLI and tests. The UI packages (WP7 to WP9) build
 on them. Sizes are relative: S, M or L.
 
 ### WP1. Official title and launcher (M)
@@ -332,7 +384,7 @@ once, in code and in the user guide:
 - The overlay start.
 - The Capture page, which shows "Careful mode: Easy Anti-Cheat found in the game folder. Off: thread details, in-game
   readout."
-- The game page header and Settings tab (WP5).
+- The game page header and Settings tab (WP7).
 - The report: "Thread details were off: anti-cheat (…)".
 
 **CLI:** `games protection <id>` prints the state, products, sources and plan. `capture start` prints the plan.
@@ -437,11 +489,300 @@ New `application/flow.{h,cpp}`: `loadFlow(store, session, FlowWindow)`.
 - an old snapshot;
 - a time window narrows the numbers.
 
-### WP5. Game page and recent sessions (L)
+### WP5. Game analysis across all recordings (L)
+
+**Goal.** The game page's verdict and overall results come from every recording of the game. Each recording keeps
+its own report, unchanged.
+
+**Inputs.** Every completed local recording of the game (`loadGameRuns`), each with:
+- its `RunDescriptor` (conditions, hardware, build, collector);
+- its summaries, including the frame-time histograms;
+- its findings, one-second window features, session facts and traits.
+
+Imported recordings, which come from other PCs, are listed as "Other PCs". They are never mixed into this PC's
+numbers or drawing.
+
+**Setups**
+- Group recordings with the existing field comparison (`compareFields`, `sameConfiguration`): same build, same
+  hardware fields, same stated or detected settings (resolution, preset, upscaler, frame cap), same kind of recording
+  (baseline or detailed).
+- Recordings whose settings are unknown join a setup only when everything known agrees, and the setup is labelled
+  "settings not stated".
+- The current setup is the setup of the newest included recording. The headline numbers describe it. Each other
+  setup is listed with its recordings, total time, and differences from the current one.
+- **Included recordings:**
+  - every completed baseline recording, except those under 2 minutes, which are listed as left out;
+  - a recording the player leaves out ("Leave out of game analysis", a per-recording flag stored with the session in
+    migration 0005) is excluded until put back.
+
+**Numbers for a setup**
+- Average FPS is total frames ÷ total active time.
+- Percentiles and 1% low come from the summed histograms. The method note states the 0.25 ms bin width and how
+  frames over 100 ms are counted.
+- Frames shown come from the same calculation on the `displayed` domain.
+- Stutters per hour.
+- Spread: lowest and highest recording average and 1% low, with the count.
+- Trend: one point per recording over time, with markers where the build, driver, hardware or settings changed.
+
+**Findings across recordings, per rule.** For each rule: triggered in N of M recordings, the share of time, the
+highest confidence, and the most common classification. The game-level status follows a fixed table in
+`analysis/game/game_rules_config.h`, versioned starting at 1.0.0:
+
+| Status | When |
+|---|---|
+| Recurring | triggered in at least 2 recordings and in at least half of the setup's recordings or time |
+| Occasional | triggered, but below Recurring |
+| Seen once | triggered in one recording out of two or more |
+| Gone after a change | triggered in every recording before a setup change and in none of at least two after it; shown under "What changed" |
+| Not seen | evaluated in every recording, never triggered |
+| Cannot be checked | unavailable in every recording |
+
+The game-level confidence is the most common confidence among the recordings where the rule triggered. It is never
+higher than the best single recording's.
+
+**Strengths and weaknesses.** New `analysis/game/strengths.{h,cpp}`, with thresholds in the config and a rules
+version.
+- **Weaknesses:** Recurring findings, ordered by severity and share of time. Each says "in N of M recordings" and
+  links to the recording that shows it most clearly.
+- **Strengths:** measured qualities that meet a threshold across the setup. Each states its numbers and count.
+  Starting catalogue:
+  - even pacing: 1% low ≥ 75 % of the average;
+  - rare stutters: under 1 per 10 minutes, over at least 30 minutes;
+  - every frame reaches the screen: shown ≥ 98 % of drawn;
+  - processor headroom: busiest thread under 70 % of a core at p95, and the game using under half of the logical
+    processors. This one needs thread data; otherwise no claim is made.
+  - video memory headroom: peak at most 80 % of the total;
+  - system memory headroom: available memory never under 20 %;
+  - steady memory: no D09 in any recording of 30 minutes or more;
+  - no storage stalls: D06 evaluated in every recording and never triggered;
+  - no heat or power slowdown: no thermal clock-event reason in any window, and no D10;
+  - the frame rate holds over long play: no D14 in recordings of 30 minutes or more.
+- A strength needs at least two recordings, or 30 minutes in total. Below that, the page says "Too little recorded
+  to name strengths yet".
+- A strength is suppressed when a related finding is Recurring.
+- Every item lists its sources: recordings, metrics and rule ids.
+- Engine facts from WP6 may appear, with their own confidence, for example "Unreal: the game thread was the busiest
+  thread in 5 of 7 recordings".
+
+**Verdict.** A deterministic template in plain words:
+1. The basis: "Across 7 recordings (9 h 20 min) on this PC, with the current build and settings".
+2. What set the pace, and how often: "the graphics card in 6 of 7".
+3. The headline numbers.
+4. The top weakness, then the top strength.
+5. The biggest open question, and the guided experiment that would answer it (GAME_INSIGHT "Find out").
+
+Wording follows the confidence categories.
+
+**What changed.** The current setup against the previous one: changes in average, 1% low and stutters, which fields
+differ (build, driver, settings), and findings that are "Gone after a change" or new.
+
+**Flow across recordings.** `loadGameFlow(store, game, setup)` feeds WP9's "All recordings" view.
+- It pools the one-second window features of every included recording in the setup: time-weighted averages, with
+  p95 and maximum over all pooled windows.
+- It uses the setup's hardware snapshot (one hardware configuration by definition).
+- Marks come from Recurring and Occasional findings, with "N of M" badges. "Sets the pace" is the most frequent one.
+
+**Cost.**
+- Computed on the worker thread and kept in memory, keyed by the game, the included recordings and their analysis
+  versions.
+- Recordings whose summaries are out of date are re-analysed first (`ensureAnalyzed`, as `loadHistory` does), with
+  progress shown.
+- Target: under 300 ms for 50 recordings, without the flow. The flow pools windows only when it is shown.
+
+**CLI:**
+- `games analysis <id> [--setup current|all|<n>] [--json]` prints the verdict, numbers, findings table, strengths,
+  weaknesses and setups.
+- `games flow <id> [--setup …]`.
+- `sessions include <id> yes|no`.
+
+**Tests**
+- Synthetic multi-recording games:
+  - the time-weighted average differs from the mean of averages, and the test asserts the right one;
+  - pooled histograms match pooling the raw frames within the bin width;
+  - setups split on a build, driver, settings or hardware change;
+  - Recurring, Occasional, Seen once and Gone after a change;
+  - strength thresholds and suppression.
+- Edge cases: a single recording, short recordings left out, a recording left out by the player, imported
+  recordings kept apart, detailed recordings in their own setup, a recording deleted.
+
+### WP6. Unity and Unreal: the most Ludoris can learn from outside (L)
+
+**Principle.** Everything here comes from:
+- files on disk: the install folder and the game's own user folders;
+- Windows' and PresentMon's system event streams;
+- the existing outside measurements.
+
+Nothing attaches to the game or talks to it. That rules out Unity's player connection and profiler, Unreal Insights,
+console commands, and launch arguments such as `-log` or `-trace`. Nothing reads the game's memory or module list.
+
+Careful mode (WP2) applies as usual: file reads and system streams stay on. Items that need thread names say "Not
+available: anti-cheat" and use the fallback named for them.
+
+**Rule files.** New versioned `src/inspection/rules/engine_rules.json`. Every name in it cites its public source:
+- engine docs or public source for Unreal module and thread names;
+- Unity docs, or the locally built Unity fixtures (read only, never started), for Unity names.
+
+**Never guess names.** Only recognized names and values are stored, cut at 64 characters, never surrounding text or
+file lists.
+
+#### A. From the files (every inspection, game closed or not)
+
+**Unity**
+- **Version:** from `UnityPlayer.dll` (already read), confirmed by the version string in the header of
+  `<Game>_Data\globalgamemanagers` or `data.unity3d`. Read only the first 64 KiB.
+- **Scripting:**
+  - IL2CPP: `GameAssembly.dll` plus `il2cpp_data\Metadata\global-metadata.dat`. The metadata header gives the
+    version; an unexpected header means "metadata encrypted or obfuscated".
+  - Mono: `Managed\*.dll`.
+- **Settings in `<Game>_Data\boot.config`** (plain text), recognized keys only: graphics jobs (and native graphics
+  jobs), incremental garbage collection time slice, scripting runtime, HDR display, single instance, VR, and the
+  player-connection keys, which indicate a development build. Confirm the key list against a fixture build.
+- **Company and product:** from `<Game>_Data\app.info` (two plain lines). They locate the game's user folder and
+  settings key (Q5, Q6).
+- **Render pipeline and packages:** exact-match recognized assembly names, either as `Managed\` file names (Mono) or
+  as strings in `global-metadata.dat` (IL2CPP, scanned like the signature scan).
+  - Pipelines: Universal or High Definition (otherwise Built-in).
+  - Entities, Burst (`lib_burst_generated.dll`), Addressables (`StreamingAssets\aa\`), Input System, Cinemachine,
+    Netcode / Mirror / Photon / FishNet, FMOD and Wwise for Unity, Timeline, VFX Graph, Steamworks.NET, upscaler
+    plugins.
+- **Content packing:** count and total size of `sharedassets*`, `resources.assets`, asset bundles and
+  `StreamingAssets`, as context for loading.
+
+**Unreal**
+- **Engine version:** the exact `++UE<n>+Release-<n.n>` banner from the signature scan, stored as a value, plus the
+  version resource.
+- **Build type:** Shipping, Test or Development, from the program's name. Non-shipping builds log more (Q5).
+- **Project name:** from `<Project>\Binaries\Win64\`. It locates `%LOCALAPPDATA%\<Project>\Saved\`.
+- **Containers (`Content\Paks\*.pak`, `*.utoc`, `*.ucas`):** read only the fixed pak footer and `.utoc` header:
+  - container format version;
+  - index encrypted, yes or no;
+  - encryption key present, yes or no (never the key or its id);
+  - compression methods (Oodle, Zlib, LZ4);
+  - IoStore flags (compressed, encrypted, signed, indexed);
+  - entry counts and sizes.
+
+  For an unencrypted pak index, store counts by kind only (maps, shader libraries, audio banks, movies), never names.
+  An encrypted index is never read.
+- **Shader and PSO caches shipped:** pipeline caches (the existing rule) and shader libraries (counts from readable
+  indexes). These change how D08 and shader warm-up are worded.
+- **Modules compiled in:** the program's readable data holds `/Script/<Module>` names for every reflected module.
+  A signature-scan family matches only names on the recognized list, for example:
+  - Niagara, Chaos, Landscape, Foliage, Water, PCG, MassEntity, StateTree, GameplayAbilities, EnhancedInput,
+    CommonUI;
+  - MetaSound, Wwise and FMOD integrations, Bink and media;
+  - Steam and EOS online subsystems;
+  - upscaler and Reflex plugins.
+
+  Verify every name against public Unreal sources. If the program's sections are encrypted (existing entropy check),
+  this is reported as not readable.
+- **Player overrides:** in `%LOCALAPPDATA%\<Project>\Saved\Config\Windows\`, alongside `GameUserSettings.ini`
+  (D-11), also read `Engine.ini` and `Scalability.ini`. Recognized keys only:
+  - scalability groups (`sg.*`), screen percentage, dynamic resolution and resolution quality;
+  - global illumination and reflection method, Nanite, ray tracing, virtual shadows;
+  - `t.MaxFPS`, VSync, `FrameRateLimit`;
+  - streaming pool size, shader pipeline cache settings, upscaler keys.
+
+  Extend `settings_parse.cpp` and `conditions_fill.cpp`.
+
+#### B. From recordings (every recording)
+
+**Engine thread roles** (needs thread names, so off in careful mode). New `engine_threads.json`, versioned, by
+engine and version range. It replaces the generic table in `traits.cpp:443` for known engines and keeps it as the
+fallback.
+- *Unreal:* GameThread; RenderThread; RHIThread; task-graph and foreground or background workers; audio; I/O
+  dispatcher; async loading; pool threads.
+- *Unity:* the main thread (the first thread created); the graphics device worker (render); job workers and
+  background job workers; async read and preload loading threads.
+- **Estimates:**
+  - In seconds that contain slow frames, which role's thread was busiest, and how often. "The game thread was the
+    busiest thread in 82 % of slow seconds" separates game-thread-bound from render-thread-bound play. GPU-bound play
+    comes from D01.
+  - Worker use: how many workers did real work.
+  - Confidence: "Possible", or "Likely" when supported by D02 or D03. Raise it only after the user's live test
+    confirms the names.
+- **Careful-mode fallback:** CPU-limit estimates without roles (D02, busiest-core share) and PC Latency timing, when
+  present.
+
+**Stutter patterns** (no thread names needed; analysis only):
+- **Periodic stutters:** regular spacing of stutter times. A period near Unreal's default garbage-collection
+  interval, or Unity stutters that line up with drops in private memory after growth, read "Possible: matches
+  garbage collection". The thresholds are tested on synthetic series.
+- **Streaming stutters:** stutters during read bursts on the game's disk (D06), plus I/O and loading-thread activity
+  when thread data exists.
+- **Shader warm-up across recordings** (uses WP5): on the same build and driver, compare the stutter rate of the
+  first recording with later ones, together with the driver shader-cache growth per recording.
+  - A large drop, with cache growth only at first, reads "Shaders were compiled during the first play and then
+    cached" (Likely).
+  - A new rise after a driver update is explained as expected.
+  - Unreal games that ship a pipeline cache are worded accordingly.
+
+**PresentMon beta options** (system event stream; allowed in careful mode):
+- `--track_pc_latency`: games that emit PC Latency events (NVIDIA Reflex titles, including many Unreal games) give
+  per-frame app timing, which splits a frame into game simulation, render submission and GPU, plus PC latency. This
+  is the most direct engine timing available without touching the game.
+  - Map the new columns in `field_map.h` and store them per frame (new nullable `frame_intervals` columns,
+    migration 0005).
+  - Show them in the report and the trace.
+  - Rules use them only after validation.
+- `--track_hybrid_present`: marks frames copied across adapters, for example a display on the integrated GPU while
+  the discrete GPU renders. Shown on the flow's display link (this PC has two adapters).
+- `--track_app_timing` and `--track_frame_type`: only if cheap. Otherwise "not reported".
+- **Validation:** check each option with the test renderer and `fake-node` CSV fixtures, and measure overhead with
+  `overhead.ps1`. Each is a preference, on by default only if its overhead is negligible.
+
+**Engine logs (Q5)**
+- **When:** once, after the game has closed, and only when the log's modified time falls inside the recording's run.
+  Read the last 4 MiB at most.
+- **Where:**
+  - Unity: `%USERPROFILE%\AppData\LocalLow\<Company>\<Product>\Player.log`.
+  - Unreal: `%LOCALAPPDATA%\<Project>\Saved\Logs\<Project>.log`. Shipping builds often write none, which reads
+    "not written by this game".
+- **What is kept:** `engine_log_rules.json` lists recognized patterns, and only these values are stored:
+  - engine version;
+  - graphics API, feature level and shader model;
+  - GPU name in use;
+  - VRAM reported;
+  - job worker count;
+  - Unity's memory set-up summary numbers;
+  - counts of shader or pipeline compile messages and asset load errors;
+  - a crash marker.
+
+  Never free text, paths, user names, network addresses or account names.
+
+**Unity settings key (Q6):** `HKCU\Software\<Company>\<Product>`, read-only.
+- Recognized keys only: screen width, height and fullscreen mode, quality level, and game keys that match the
+  settings vocabulary.
+- Strip the `_h<number>` suffix Unity adds to names.
+- The values fill conditions like D-11 settings.
+
+#### C. Where it shows
+- "How it works" gains an engine section (Unity or Unreal) grouping these facts by area, each with confidence and
+  sources.
+- WP5's verdict, strengths and weaknesses can cite engine facts.
+- The report shows PC Latency timing when present.
+- Careful-mode gaps say what was not available and why.
+
+**Tests**
+- **Unity, synthetic:** data folders with `boot.config`, `app.info`, metadata headers (good and unexpected), managed
+  assembly names, and metadata containing recognized names.
+- **Unity fixtures:** the locally built fixtures (`tools\build-unity-fixture.ps1`, read only, never started) in the
+  `gamecode` suite.
+- **Unreal, synthetic:** pak footers and `.utoc` headers built by test helpers from the public format, encrypted and
+  not; PE fixtures with `/Script/` strings and a version banner; `Engine.ini` and `Scalability.ini`.
+- **Analysis:** thread-role tables over fake thread samples; careful-mode fallbacks; periodicity on synthetic stutter
+  series; shader warm-up across synthetic recordings; PresentMon beta columns from CSV fixtures.
+- **Logs:** synthetic logs whose personal-looking lines must be dropped. Registry values through the fake reader.
+- **Live check, the user's:** Unity and Unreal games from their own library. Ludoris names the engine version, the
+  pipeline or modules, and the thread roles (outside careful mode), and plausible PC Latency timing for a Reflex game.
+
+### WP7. Game page and recent sessions (L)
 
 **Card and list.** The card shows: title (official) / launcher line (secondary, neutral icon) / "when · length" /
 rule / metrics. `kCardHeight` goes from 460 to 484, and the cover keeps its height. In the list view, the game column
 subline becomes "Steam · 4K · High".
+
+The card's Avg FPS and 1% low are the game analysis numbers for the current setup. Fill them in `loadLibrary` from a
+light version of WP5 (histograms and frame totals only).
 
 ```
 ┌──────────────────────────┐
@@ -476,12 +817,31 @@ opens it.
 
   | Tab | What it holds |
   |---|---|
-  | Overview | Tiles for the latest recording (avg, 1% low, shown, length, when); up to three findings with links; the system flow for the latest recording (WP7; until then a link to the report); the five most recent recordings and "All sessions" |
-  | Sessions | This game's history (today's HistoryPage). Opening a recording shows Report inside the tab, with Trace, Findings and Retest from there. An in-tab trail ("Sessions › <date and time> › Trace") and Back. |
+  | Overview | **The game analysis (WP5), built from all recordings.** See the layout below. |
+  | Sessions | This game's history (today's HistoryPage). Each row shows whether the recording is in the game analysis, with a toggle. Opening a recording shows Report inside the tab, with Trace, Findings and Retest from there. An in-tab trail ("Sessions › <date and time> › Trace") and Back. The report labels its numbers "This recording". |
   | Estimates | Before you play (EstimatePage) and Compare builds (ComparePage), side by side behind a two-way switch |
   | How it works | HowItWorksPage |
   | Files and code | File inspection (ProfilePage), Structure and evidence, Deeper analysis |
   | Settings | **Profile:** name and its source ("from Steam"), launcher and its source, program path, remember path, artwork. **The game's settings:** the settings-file, Windows and driver section, moved out of ProfilePage. **Anti-cheat and monitoring:** the WP2 plan and its reasons, plus the readout choice for this game (Q3) |
+
+**Overview layout** (the game analysis, top to bottom):
+
+```
+ Current setup · 7 recordings · 9 h 20 min ▾          (setup picker: current, each other setup, other PCs)
+┌ Verdict ─────────────────────────────────────────────────────────────────────────────────────┐
+│ Across 7 recordings on this PC … the graphics card sets the pace in 6 of 7 (Likely) …        │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+ Avg FPS   1% low   Shown   Stutters/h   Spread            Trend (one point per recording, change markers)
+┌ Strengths ───────────────────┐ ┌ Weaknesses ──────────────────┐
+│ ✓ Even pacing … 6 of 7       │ │ ▲ Waits between frames … 5/7 │
+└──────────────────────────────┘ └──────────────────────────────┘
+ System flow: All recordings ▾  [3D flow, WP9]          Findings across recordings (status, N of M, link)
+ Engine (Unity/Unreal facts, WP6) · What changed · Recent recordings → All sessions
+```
+
+- With no recordings, the Overview shows inspection facts, the estimate, and "Record a session to see how this game
+  runs".
+- With one recording, it says "Based on one recording" and shows no strengths.
 
 **Embedding the existing pages**
 - `Page` and the QWidget pages get an embedded mode. It hides their own title and subtitle row, because the header
@@ -517,7 +877,7 @@ and drops the drawer shot. Update `ui-lifecycle` wherever it used the drawer.
 **Tests:** `loadRecentSessions` covering order, paging, filters, a removed game, imported recordings and failed
 recordings. Desktop build, screenshot harness, and the three lifecycle modes.
 
-### WP6. 3D PC model on My hardware (L)
+### WP8. 3D PC model on My hardware (L)
 
 **Dependencies.** Add `qtshadertools` to the `desktop` feature in `vcpkg.json`, for the `qsb` host tool only. Record
 it in `docs/dev/ENVIRONMENT.md`, with the licence note from §2. No new Qt runtime DLL may enter the ZIP: compare the
@@ -536,7 +896,7 @@ with a transform, material, part id and label anchor. Units are millimetres, clo
   it, labelled DisplayPort or HDMI.
 - **Integrated GPU:** a marked area on the processor, with its own cable when it drives a display.
 - **Caps:** four drives and four displays, then a label "and N more".
-- **Power supply:** not drawn on My hardware, because it is not detectable. In the flow's power view (WP7) it is a
+- **Power supply:** not drawn on My hardware, because it is not detectable. In the flow's power view (WP9) it is a
   ghosted box labelled "not detectable".
 
 **Renderer.** New `desktop/pc3d/pc_view.{h,cpp}`, a `PcView : QRhiWidget` with the Direct3D 11 backend.
@@ -580,11 +940,16 @@ with a transform, material, part id and label anchor. Units are millimetres, clo
   GPUs, many drives, missing data) at 100 % and 150 %, plus the forced-fallback path.
 - Review the shots by eye before committing; the bar is "well drawn and matching the app".
 
-### WP7. System flow on the game page (L)
+### WP9. System flow on the game page (L)
 
-New `desktop/flow_view.{h,cpp}`: the 3D PC model (WP6's `PcView`) in flow mode, a narrative column, and a timeline.
-It appears on the game page Overview (latest recording), as "System flow" in any recording's report, and from a
-finding (that finding's moments).
+New `desktop/flow_view.{h,cpp}`: the 3D PC model (WP8's `PcView`) in flow mode, a narrative column, and a timeline.
+
+**Two modes**
+- **All recordings** (the default on the game page Overview): WP5's `loadGameFlow` for the chosen setup. Numbers are
+  pooled across the setup's recordings, and marks carry "N of M" badges. The timeline is replaced by the per-recording
+  trend: clicking a point switches to that recording.
+- **One recording:** WP4's `loadFlow`. This is "System flow" in any recording's report, and opens from a finding with
+  that finding's moments.
 
 **How it shows things**
 - **Data paths** are tubes along the board traces and cables (disk → processor, processor ↔ memory, processor → GPU
@@ -618,29 +983,34 @@ moments, Custom. A Play button steps through the one-second windows at 4×.
 - The animation's CPU cost check.
 - The lifecycle modes pass.
 
-### WP8. Checks, documents and hand-over (S)
+### WP10. Checks, documents and hand-over (S)
 
 - **Test runs:** release `all`, ASan `all`, `e2e`, `ui-lifecycle` in all three modes, `package`, `smoke`,
   `check-placeholders`, `check-publish`.
 - **Documents:**
-  - user guide: game page, sessions, launchers, careful mode with the activity table, drawing and flow;
+  - user guide: game page, the game analysis and how recordings are combined (setups, left-out recordings),
+    sessions, launchers, careful mode with the activity table, Unity and Unreal facts, drawing and flow;
   - `LIMITATIONS` (§6);
-  - `MASTER_PLAN` §3.3 (D-13, D-14, D-15, and the D-7 amendment);
+  - `MASTER_PLAN` §3.3 (D-13, D-14, D-15, D-16, the D-7 amendment and the D-11 extension);
   - `docs/validation/game-page.md` with the commands and results;
   - `IMPLEMENTATION_STATUS.md`.
 - **Hand-over:** back up the user's data, install the build, and give the user a live checklist:
   - their two games' titles and launchers;
   - careful mode on an anti-cheat game, if they have one;
   - the drawing matching their PC;
-  - a recording's flow.
+  - a recording's flow, and the game analysis after several recordings of one game;
+  - a Unity game and an Unreal game from their library: engine facts, thread roles (if no anti-cheat), and PC
+    Latency timing for a Reflex game.
 
 ---
 
 ## 5. Order, commits and checks
 
-Run WP1, then WP2, WP3 and WP4 (each verified through the CLI and tests), then WP5, WP6, WP7 and WP8. One commit and
-push per WP after its tests and both checks pass. WP3's CPU power probe is the only experiment, and it needs no
-admin.
+Run the backend first, each package verified through the CLI and tests: WP1, WP2, WP3, WP4, WP5, WP6. Then the
+interface: WP7, WP8, WP9, and finally WP10. One commit and push per WP after its tests and both checks pass.
+
+The only experiments are WP3's CPU power probe and WP6's PresentMon beta options. The PresentMon options are tried
+with the test renderer first. Neither needs admin.
 
 ---
 
@@ -655,6 +1025,10 @@ admin.
 | Per-process PCIe traffic and GPU power | Device totals, labelled "all programs" |
 | Launcher for a game that none of the lists name | "Launcher not identified", and the player can set it |
 | Anti-cheat whose files and services are not in the list | Careful mode only if it is found or the game is unchecked. The product list is versioned and grows. |
+| Engine settings and content inside encrypted paks | "Packed and encrypted: not readable"; only headers are used |
+| Per-frame split of game logic, rendering and GPU, for games that emit no PC Latency events | Per-second estimates from thread roles, labelled as estimates |
+| Engine thread roles in careful mode | "Not available: anti-cheat", with the estimate that does not need threads |
+| Which part of the game (menu, city, combat) a recording covers | Setups cannot tell; the player can leave a recording out of the game analysis |
 
 ---
 
@@ -673,6 +1047,14 @@ admin.
   back to List, and the log says why.
 - **Writing a renderer is the largest new code in this plan.** Keep it small: a handful of primitives, one lit shader,
   one edge pass, CPU picking, on-demand frames, and no general scene graph.
+- **Combined numbers hide differences between scenes.** Recordings of a menu and of a busy fight share a setup. The
+  game analysis shows the spread and each recording as its own point, lists short recordings as left out, and lets
+  the player leave any recording out.
+- **Engine thread names change between engine versions,** and cannot be checked here: the Unity fixtures are never
+  started, and there is no Unreal fixture. The role tables are versioned and cite their sources. Role-based estimates
+  stay "Possible" until the user's live test confirms them.
+- **PresentMon beta options may cost more or report nothing.** Measure overhead first. They stay off unless they
+  are cheap, and each is a preference.
 - **Shader tooling licence.** `qsb` is GPLv3 and is used only at build time. If a review finds that a problem, switch
   to runtime baking with the LGPL Qt Shader Tools library and accept one more DLL in the ZIP.
 
