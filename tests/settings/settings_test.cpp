@@ -157,6 +157,23 @@ TEST(GameSettings, AnUnrealGameIsFoundFromItsShippingExecutableOrLauncher) {
     EXPECT_EQ(fingerprintTree(dir.path()), before) << "nothing is written";
 }
 
+TEST(GameSettings, AnUnrealGamesOverrideFilesAreReadBesideItsUserSettings) {
+    TempDir dir("unreal-overrides");
+    TestRegistry registry;
+    const fs::path shipping = dir.path() / "Game" / "Fixture" / "Binaries" / "Win64" / "Fixture-Win64-Shipping.exe";
+    testing::writeFakeExe(shipping);
+    const fs::path config = dir.path() / "AppData" / "Fixture" / "Saved" / "Config" / "Windows";
+    writeText(config / "Engine.ini", "[SystemSettings]\nr.Nanite=0\nt.MaxFPS=90\nr.SomethingElse=1\n[Personal]\nName=Somebody\n");
+    writeText(config / "Scalability.ini", "[ShadowQuality@3]\nr.SomethingElse=2\n");
+
+    const auto files = readGameSettings({shipping, std::nullopt}, testRoots(dir, registry));
+    ASSERT_EQ(files.size(), 1u) << "a file without a recognized key is not listed";
+    EXPECT_EQ(files[0].fileName, "Engine.ini");
+    EXPECT_EQ(valueOf(files[0].items, "r.Nanite"), "0");
+    EXPECT_EQ(valueOf(files[0].items, "t.MaxFPS"), "90");
+    EXPECT_EQ(files[0].items.size(), 2u);
+}
+
 TEST(GameSettings, AUnityGameIsReadFromItsPlayerPrefs) {
     TempDir dir("unity");
     TestRegistry registry;

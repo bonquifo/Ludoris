@@ -15,7 +15,8 @@ namespace ludoris {
 
 // What a recognized key means. The key dictionary is in settings_parse.cpp.
 enum class SettingMeaning { FrameCap, BackgroundCap, VSync, RefreshRate, WindowMode, Width, Height, RenderScale,
-                            Upscaler, FrameGeneration, RayTracing, QualityPreset, QualityGroup, DynamicResolution, UpscalerQuality };
+                            Upscaler, FrameGeneration, RayTracing, QualityPreset, QualityGroup, DynamicResolution, UpscalerQuality,
+                            EngineOption };
 LUDORIS_ENUM(SettingMeaning, {SettingMeaning::FrameCap, "frame_cap"}, {SettingMeaning::BackgroundCap, "background_cap"},
              {SettingMeaning::VSync, "vsync"}, {SettingMeaning::RefreshRate, "refresh_rate"},
              {SettingMeaning::WindowMode, "window_mode"}, {SettingMeaning::Width, "width"},
@@ -24,7 +25,7 @@ LUDORIS_ENUM(SettingMeaning, {SettingMeaning::FrameCap, "frame_cap"}, {SettingMe
              {SettingMeaning::RayTracing, "ray_tracing"}, {SettingMeaning::QualityPreset, "quality_preset"},
              {SettingMeaning::QualityGroup, "quality_group"},
              {SettingMeaning::DynamicResolution, "dynamic_resolution"},
-             {SettingMeaning::UpscalerQuality, "upscaler_quality"})
+             {SettingMeaning::UpscalerQuality, "upscaler_quality"}, {SettingMeaning::EngineOption, "engine_option"})
 
 enum class SettingsLocation { LocalAppData, Registry, Documents, SavedGames, PlayerChosen, RoamingAppData, LocalAppDataLow };
 LUDORIS_ENUM(SettingsLocation, {SettingsLocation::LocalAppData, "local_app_data"},

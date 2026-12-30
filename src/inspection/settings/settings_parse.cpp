@@ -273,6 +273,19 @@ constexpr KeyRule kKeys[] = {
     {"overallquality", SettingMeaning::QualityPreset}, {"unitygraphicsquality", SettingMeaning::QualityPreset},
     {"busedynamicresolution", SettingMeaning::DynamicResolution},
     {"dynamicresolution", SettingMeaning::DynamicResolution},
+    // Unreal's own switches, which players and games put in Engine.ini and Scalability.ini.
+    {"t.maxfps", SettingMeaning::FrameCap},
+    {"r.dynamicres.operationmode", SettingMeaning::DynamicResolution},
+    {"r.dynamicglobalilluminationmethod", SettingMeaning::EngineOption},
+    {"r.reflectionmethod", SettingMeaning::EngineOption},
+    {"r.nanite", SettingMeaning::EngineOption},
+    {"r.shadow.virtual.enable", SettingMeaning::EngineOption},
+    {"r.raytracing", SettingMeaning::EngineOption},
+    {"r.streaming.poolsize", SettingMeaning::EngineOption},
+    {"r.shaderpipelinecache.enabled", SettingMeaning::EngineOption},
+    {"r.ngx.dlss.enable", SettingMeaning::EngineOption},
+    {"r.fidelityfx.fsr3.enabled", SettingMeaning::EngineOption},
+    {"r.xess.enabled", SettingMeaning::EngineOption},
 };
 
 constexpr KeyRule kVideoSectionKeys[] = {

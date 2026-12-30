@@ -131,6 +131,24 @@ std::optional<GameSettingsFile> readUnreal(const fs::path& exe, const SettingsRo
     return readFile(*newest, "unreal", SettingsLocation::LocalAppData, TextFormat::Ini);
 }
 
+// The player's Engine.ini and Scalability.ini beside it, when they set anything Ludoris knows.
+std::vector<GameSettingsFile> readUnrealOverrides(const fs::path& exe, const SettingsRoots& roots) {
+    std::vector<GameSettingsFile> out;
+    const std::string project = unrealProjectName(exe);
+    if (project.empty() || roots.localAppData.empty()) return out;
+    const fs::path base = roots.localAppData / pathFromUtf8(project) / "Saved" / "Config";
+    for (const auto& [file, id] : {std::pair{"Engine.ini", "unreal_engine"}, std::pair{"Scalability.ini", "unreal_scalability"}}) {
+        for (const char* platform : {"Windows", "WindowsNoEditor", "WindowsClient", "WinGDK"}) {
+            const fs::path candidate = base / platform / file;
+            if (!isFile(candidate)) continue;
+            auto read = readFile(candidate, id, SettingsLocation::LocalAppData, TextFormat::Ini);
+            if (read.status == MetricStatus::Ok && !read.items.empty()) out.push_back(std::move(read));
+            break;
+        }
+    }
+    return out;
+}
+
 struct RegCloser {
     void operator()(HKEY k) const { RegCloseKey(k); }
 };
@@ -480,6 +498,7 @@ std::optional<std::filesystem::path> locateSettingsFile(const std::filesystem::p
 std::vector<GameSettingsFile> readGameSettings(const GameSettingsRequest& request, const SettingsRoots& roots) {
     std::vector<GameSettingsFile> out;
     if (auto unreal = readUnreal(request.executable, roots)) out.push_back(std::move(*unreal));
+    for (auto& file : readUnrealOverrides(request.executable, roots)) out.push_back(std::move(file));
     if (auto unity = readUnity(request.executable, roots)) out.push_back(std::move(*unity));
     for (auto& file : readFromTable(request.executable, roots)) out.push_back(std::move(file));
     if (request.foundFile)

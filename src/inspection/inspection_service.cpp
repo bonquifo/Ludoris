@@ -10,6 +10,7 @@
 #include "../storage/profile_service.h"
 #include "../storage/repositories.h"
 #include "byte_source.h"
+#include "engine/engine_facts.h"
 #include "gamecode/code_layout.h"
 #include "pe_parser.h"
 #include "protection/anti_cheat.h"
@@ -262,6 +263,19 @@ void addUnityVersion(const std::filesystem::path& folder, const FolderScan* scan
         e.fileRelpath = entry.relPath;
         out.push_back(std::move(e));
         return;
+    }
+}
+
+// What the game's own files say about how a Unity or Unreal game was built.
+void addEngineFacts(const std::filesystem::path& exe, std::stop_token stop, nlohmann::json& facts, std::vector<InspectionEvidence>& out) {
+    const engine::EngineFacts found = engine::readEngineFacts(exe, stop);
+    if (found.engine.empty()) return;
+    facts = {{"engine", found.engine}, {"company", found.company}, {"product", found.product}, {"project", found.project}};
+    for (const auto& fact : found.facts) {
+        auto e = makeEvidence(EvidenceArea::Engine, "engine_files", fact.observed ? EvidenceStrength::Strong : EvidenceStrength::Weak,
+                              "engine." + found.engine + "." + fact.id, fact.value, fact.sentence, "Read from " + fact.how + ".");
+        e.peField = fact.area;
+        out.push_back(std::move(e));
     }
 }
 
@@ -554,6 +568,9 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
     }
 
     addUnityVersion(exe.parent_path(), scan ? &*scan : nullptr, evidence);
+    nlohmann::json engineFacts = nullptr;
+    if (options.folderScan) addEngineFacts(exe, stop, engineFacts, evidence);
+    if (stop.stop_requested()) return makeError(ErrorCode::Canceled, Subsystem::Inspection, "Inspection was canceled.");
     if (auto steam = steamGameFor(exe)) {
         std::error_code ec;
         if (std::filesystem::is_directory(steam->shaderCacheFolder, ec)) {
@@ -646,6 +663,7 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
     facts["deep"] = std::move(deepFacts);
     facts["signatures"] = std::move(signatureFacts);
     facts["protection"] = std::move(protectionFacts);
+    facts["engine"] = std::move(engineFacts);
     facts["rulesetVersion"] = embeddedRuleSet().rulesetVersion;
     facts["notes"] = notes;
     facts["summary"] = summarize(evidence);
