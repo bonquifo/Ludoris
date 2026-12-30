@@ -67,6 +67,9 @@ struct CaptureDeps {
     std::function<std::vector<std::pair<std::string, nlohmann::json>>(const std::filesystem::path&)> settingsSnapshot;
     // (game, process id of the recorded program). Optional.
     std::function<LaunchVerdict(const GameId&, std::uint32_t)> launchCheck;
+    // After a recording that ended because the game closed: what its engine log says, read once (program file, start and
+    // end of the recording in unix microseconds). Optional.
+    std::function<std::optional<nlohmann::json>(const std::filesystem::path&, std::int64_t, std::int64_t)> engineLog;
     std::int64_t headroomBytes = 512LL * 1024 * 1024;
     int scanIntervalMs = 500;
     int statusIntervalMs = 250;      // status snapshots are emitted at most 4 Hz
@@ -121,6 +124,7 @@ private:
     };
 
     void run(CaptureRequest request, SessionId id, WatchTarget target);
+    void readGameLog(const SessionId& id, UtcMicros ended);
     bool armedPhase(const CaptureRequest& request, ProcessWatcher& watcher, std::optional<BoundProcess>& bound, StopReason& endReason);
     void recordingPhase(const CaptureRequest& request, const SessionId& id, BoundProcess& bound, StopReason& reason);
     void post(Command c);

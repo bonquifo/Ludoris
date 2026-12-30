@@ -728,6 +728,7 @@ void CaptureService::recordingPhase(const CaptureRequest& armed, const SessionId
     }
     cleanup_["finalize"] = {{"frames", fin.value().frames}, {"sensorSamples", fin.value().sensorSamples}, {"events", fin.value().events},
                             {"streams", fin.value().streams}, {"stagingRemoved", fin.value().stagingRemoved}, {"rawRetained", fin.value().rawRetained}};
+    if (reason == StopReason::TargetExit && spec.finalState == CaptureState::Completed) readGameLog(id, spec.endUtc);
     (void)machine_.transition(spec.finalState);
     updateStatus([&](CaptureStatus& st) { st.state = machine_.state(); st.stopReason = reason; });
     if (counters.framesWritten == 0) {
@@ -735,6 +736,20 @@ void CaptureService::recordingPhase(const CaptureRequest& armed, const SessionId
         failureError_ = makeError(ErrorCode::Unavailable, Subsystem::Capture, "No frames were received from the game.",
                                   "The frame provider delivered no rows before the capture ended.", false,
                                   "Make sure the game was presenting frames while recording.");
+    }
+}
+
+// The game has closed: its engine's log is read once, and only recognized values are kept. A failure leaves the recording
+// as it is.
+void CaptureService::readGameLog(const SessionId& id, UtcMicros ended) {
+    if (!deps_.engineLog || executable_.empty()) return;
+    try {
+        const auto log = deps_.engineLog(executable_, startUtc_, ended.value);
+        if (!log) return;
+        auto g = deps_.store->lock();
+        (void)facts::append(g.db(), id, "engine_log", *log);
+    } catch (const std::exception&) {
+        logWarn("capture", "The game's engine log could not be read.");
     }
 }
 

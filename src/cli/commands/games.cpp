@@ -1,5 +1,6 @@
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/engine_section.h"
 #include "../../application/game_analysis.h"
 #include "../../application/game_identity.h"
 #include "../../application/protection_policy.h"
@@ -217,6 +218,21 @@ void registerGames(CLI::App& app, CliContext& ctx) {
                 if (!view) return fail(ctx, command, view.error());
                 ctx.exitCode = emitSuccess(command, nlohmann::json(view.value()));
             }
+        });
+    }
+    // ---- what is known about the game's engine ----
+    {
+        auto* cmd = games->add_subcommand("engine", "Show what a Unity or Unreal game's files and log say about how it works.");
+        auto id = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->callback([&ctx, id] {
+            GameId gid;
+            if (!parseGameId(ctx, "games engine", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games engine", store.error());
+            const auto section = application::engineSection(*store.value(), gid);
+            if (!section) return fail(ctx, "games engine", section.error());
+            ctx.exitCode = emitSuccess("games engine", nlohmann::json(section.value()));
         });
     }
     // ---- identify ----

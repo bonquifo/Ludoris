@@ -1,4 +1,5 @@
 // The flow of a recording, over SYNTHETIC sessions in temp stores. Every number here is test input, not a measurement.
+#include "application/engine_section.h"
 #include "application/flow.h"
 #include "application/game_analysis.h"
 #include "platform/uuid_gen.h"
@@ -294,6 +295,37 @@ TEST(GameAnalysisStore, ReadsEveryRecordingAndRemembersWhichOneIsLeftOut) {
     EXPECT_EQ(view.value().result.leftOut[0].reason, "left out by you");
     ASSERT_TRUE(setIncludedInAnalysis(*w.store, first, true).ok());
     EXPECT_EQ(loadGameAnalysis(*w.store, w.game, now).value().result.numbers.recordings, 2);
+}
+
+TEST(EngineSection, TheNewestReadableLogIsUsedAndOnlyItsRecognizedValuesAreWorded) {
+    World w;
+    const auto older = w.record({}, 50);
+    const auto newer = w.record({}, 50);
+    {
+        auto g = w.store->lock();
+        const nlohmann::json ok{{"engine", "unreal"}, {"status", "ok"},
+                                {"values", {{"engine_version", "5.3.2"}, {"graphics_api", "D3D12"}, {"shader_model", "SM6"}}},
+                                {"counts", {{"shader_messages", 2}, {"load_errors", 0}}}, {"crash", false}};
+        EXPECT_TRUE(facts::append(g.db(), older, "engine_log", ok).ok());
+        EXPECT_TRUE(facts::append(g.db(), newer, "engine_log", {{"engine", "unreal"}, {"status", "not_written"}}).ok());
+    }
+    const auto section = application::engineSection(*w.store, w.game);
+    ASSERT_TRUE(section);
+    EXPECT_EQ(section.value().engine, "unreal");
+    std::string all;
+    for (const auto& line : section.value().lines) all += line.text + "\n";
+    EXPECT_NE(all.find("engine version 5.3.2"), std::string::npos) << all;
+    EXPECT_NE(all.find("D3D12 at SM6"), std::string::npos) << all;
+    EXPECT_NE(all.find("2 messages"), std::string::npos) << all;
+    EXPECT_EQ(all.find("error"), std::string::npos) << all;  // none were logged
+}
+
+TEST(EngineSection, AGameWithNoEngineFactsAndNoLogHasNothingToSay) {
+    World w;
+    const auto section = application::engineSection(*w.store, w.game);
+    ASSERT_TRUE(section);
+    EXPECT_TRUE(section.value().engine.empty());
+    EXPECT_TRUE(section.value().lines.empty());
 }
 
 }  // namespace

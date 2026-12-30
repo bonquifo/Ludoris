@@ -103,7 +103,7 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP3 hardware facts for the drawing | done 2026-12-30: inventory 108, application 85, storage 77, capture 287 pass; CPU package power found without admin and now recorded ([game-page.md](docs/validation/game-page.md)) |
 | WP4 flow of a recording | done 2026-12-30: application tests 90/90 (GPU-bound, CPU-bound, finding and time windows, slowest moments, no NVML); CLI `sessions flow` checked on a test-renderer recording |
 | WP5 game analysis across recordings | done 2026-12-30: fast 1007/1007; synthetic multi-recording tests (time-weighted average, pooled percentiles, setup splits, finding statuses, strengths and suppression, left out/imported/detailed); CLI `games analysis`, `games flow`, `sessions include` |
-| WP6 Unity and Unreal | |
+| WP6 Unity and Unreal | done 2026-12-30: fast 1030/1030; facts from game files, engine thread roles, stutter patterns, PC Latency and cross-adapter columns, engine logs after the game closes (synthetic logs only; CLI `games engine`) |
 | WP7 game page and recent sessions | |
 | WP8 3D PC model | |
 | WP9 system flow view | |
@@ -120,6 +120,12 @@ Differs from the plan:
   app does by itself at start and before watching records it.
 - WP5: the pooled flow adds up the recordings' one-second sensor readings (not the five-second analysis windows), and a
   change of Windows build or of collector details does not start a new setup.
+- WP6: engine names, thread tables and facts are in code, not in `engine_rules.json`; only the log patterns are a data
+  file (`engine_log_rules.json`). Threads are numbered by creation time so that thread 1 is the main thread.
+- WP6: the new frame columns are in migration 0006, not 0005. `--track_app_timing` and `--track_frame_type` are not
+  used (they need Intel's instrumentation in the game).
+- WP6: overhead of the two PresentMon options is not measured separately (they add columns only); `overhead.ps1` runs
+  with them on in WP10.
 - WP3: the card's PCIe label shows the measured lane count and "when busy" when an idle card runs a lower generation.
 
 ## Earlier work: docs/plan/GAME_INSIGHT_PLAN.md

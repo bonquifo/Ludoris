@@ -319,6 +319,30 @@ TEST(CaptureServiceTest, TargetExitStopsTheCaptureAndSavesIt) {
     EXPECT_GT(out.value().finalize->frames, 0);
 }
 
+TEST(CaptureServiceTest, TheEngineLogIsReadOnceAfterTheGameClosesAndKeptWithTheRecording) {
+    Env env;
+    auto deps = env.deps();
+    int reads = 0;
+    deps.engineLog = [&](const std::filesystem::path& program, std::int64_t from, std::int64_t to) {
+        ++reads;
+        EXPECT_EQ(program.filename(), env.exe.filename());
+        EXPECT_LT(from, to);
+        return std::optional<nlohmann::json>(nlohmann::json{{"engine", "unity"}, {"status", "not_written"}});
+    };
+    CaptureService svc(std::move(deps));
+    ASSERT_TRUE(svc.arm(env.request()));
+    HelperProcess helper;
+    ASSERT_TRUE(helper.start(1500));
+    auto out = svc.wait();
+    ASSERT_TRUE(out);
+    EXPECT_EQ(reads, 1);
+    auto g = env.store->lock();
+    const auto facts = storage::facts::forSession(g.db(), out.value().session, "engine_log");
+    ASSERT_TRUE(facts);
+    ASSERT_EQ(facts.value().size(), 1u);
+    EXPECT_EQ(facts.value()[0].value.value("status", ""), "not_written");
+}
+
 TEST(CaptureServiceTest, WithNoLimitTheRecordingRunsUntilTheTargetExits) {
     Env env;
     CaptureService svc(env.deps());

@@ -1,5 +1,6 @@
 #include "default_deps.h"
 
+#include "../inspection/engine/engine_log.h"
 #include "../platform/text.h"
 #include "etw/detailed_trace_provider.h"
 #include "observers/environment_observer.h"
@@ -37,6 +38,10 @@ CaptureDeps makeSystemCaptureDeps(storage::Store& store, std::shared_ptr<invento
         return std::unique_ptr<ICaptureProvider>(new presentmon::PresentMonProvider(std::move(o)));
     };
     d.settingsSnapshot = options.settingsSnapshot;
+    d.engineLog = [](const std::filesystem::path& program, std::int64_t from, std::int64_t to) {
+        namespace engine = inspection::engine;
+        return engine::readEngineLog(engine::readEngineFacts(program), engine::userLogFolders(), from, to);
+    };
     d.makeAuxProviders = [hardware, detailed = options.detailedTraceProviders, snapshot = options.settingsSnapshot](const CaptureRequest& req) {
         std::vector<std::unique_ptr<ICaptureProvider>> out;
         if (detailed && req.scopes.detailedTrace) {
