@@ -1,5 +1,6 @@
 // The flow of a recording, over SYNTHETIC sessions in temp stores. Every number here is test input, not a measurement.
 #include "application/flow.h"
+#include "application/game_analysis.h"
 #include "platform/uuid_gen.h"
 #include "storage/repositories.h"
 #include "support/temp_dir.h"
@@ -32,6 +33,7 @@ struct World {
     GameId game;
     BuildId build;
     SnapshotId snapshot;
+    int recorded = 0;
 
     World() {
         store = std::move(Store::open(dir.path() / "data")).value();
@@ -81,7 +83,7 @@ struct World {
         s.state = CaptureState::Completed;
         s.completeness = "complete";
         s.adapterKey = kAdapter;
-        s.startUtc = UtcMicros(1000);
+        s.startUtc = UtcMicros(1000 + 1000 * ++recorded);
         TestConditions c;
         c.capMode = CapMode::Uncapped;
         s.conditions = c;
@@ -246,6 +248,52 @@ TEST(Flow, WithoutNvmlTheCardsNumbersAreAbsentWithAStatus) {
     EXPECT_FALSE(util->average);
     EXPECT_EQ(util->status, MetricStatus::NotCollected);
     EXPECT_EQ(view.value().part("gpu")->find("gpu.held_power"), nullptr) << "no reasons were read, so none are listed";
+}
+
+TEST(GameFlow, AllRecordingsOfTheSetupAreAddedTogether) {
+    World w;
+    Options slow;
+    slow.ms = 20.0;
+    w.record({}, 18000);          // 180 s at 100 frames a second
+    w.record(slow, 9000);         // 180 s at 50
+    const auto flow = loadGameFlow(*w.store, w.game, {UtcMicros(100'000), 0});
+    ASSERT_TRUE(flow) << flow.error().userMessage << flow.error().technicalDetail;
+    const auto& f = flow.value();
+    EXPECT_EQ(f.windowText, "All 2 recordings");
+    EXPECT_NEAR(f.seconds, 360.0, 2.0);
+    EXPECT_NEAR(*f.part("display")->find("display.drawn")->average, 75.0, 1.0);
+    EXPECT_NEAR(*f.part("gpu")->find("gpu.util")->average, 99.0, 1e-9);
+    EXPECT_EQ(f.paceBy, "gpu");
+    EXPECT_EQ(f.paceText, "The graphics card set the pace in 2 of 2");
+    EXPECT_TRUE(std::any_of(f.marks.begin(), f.marks.end(), [](const FlowMark& m) { return m.ruleId == "D01" && m.partId == "gpu"; }));
+    EXPECT_TRUE(f.series.empty());
+}
+
+TEST(GameAnalysisStore, ReadsEveryRecordingAndRemembersWhichOneIsLeftOut) {
+    World w;
+    const auto first = w.record({}, 18000);
+    w.record({}, 18000);
+    const Now now{UtcMicros(100'000), 0};
+    auto view = loadGameAnalysis(*w.store, w.game, now);
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    EXPECT_EQ(view.value().gameName, "Synthetic Game");
+    ASSERT_EQ(view.value().recordings.size(), 2u);
+    EXPECT_EQ(view.value().result.numbers.recordings, 2);
+    EXPECT_NEAR(*view.value().result.numbers.avgFps, 100.0, 1.0);
+    ASSERT_EQ(view.value().setupNames.size(), 1u);
+    EXPECT_NE(view.value().setupNames[0].find("ettings not stated"), std::string::npos);
+    const nlohmann::json j = view.value();
+    EXPECT_EQ(j["numbers"]["recordings"], 2);
+    EXPECT_TRUE(j["numbers"]["shownFps"].is_null());
+
+    ASSERT_TRUE(setIncludedInAnalysis(*w.store, first, false).ok());
+    view = loadGameAnalysis(*w.store, w.game, now);
+    ASSERT_TRUE(view);
+    EXPECT_EQ(view.value().result.numbers.recordings, 1);
+    ASSERT_EQ(view.value().result.leftOut.size(), 1u);
+    EXPECT_EQ(view.value().result.leftOut[0].reason, "left out by you");
+    ASSERT_TRUE(setIncludedInAnalysis(*w.store, first, true).ok());
+    EXPECT_EQ(loadGameAnalysis(*w.store, w.game, now).value().result.numbers.recordings, 2);
 }
 
 }  // namespace

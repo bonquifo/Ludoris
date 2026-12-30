@@ -1,7 +1,8 @@
-// `sessions analyze|metrics|timeline|findings|explain|evidence|flow|delete`: offline analysis of recorded sessions.
+// `sessions analyze|metrics|timeline|findings|explain|evidence|flow|include|delete`: offline analysis of recorded sessions.
 #include "../commands.h"
 #include "../store_access.h"
 #include "../../application/flow.h"
+#include "../../application/game_analysis.h"
 #include "../../application/settings_capture.h"
 #include "../../analysis/services/diagnostic_service.h"
 #include "../../analysis/services/session_service.h"
@@ -118,6 +119,22 @@ void registerAnalysis(CLI::App& app, CliContext& ctx) {
             auto view = application::loadFlow(*store.value(), id, window);
             if (!view) return fail(ctx, "sessions flow", view.error());
             ctx.exitCode = emitSuccess("sessions flow", nlohmann::json(view.value()));
+        });
+    }
+    {
+        auto* cmd = ses->add_subcommand("include", "Count a recording in its game's analysis (yes), or leave it out (no).");
+        auto sid = std::make_shared<std::string>();
+        auto answer = std::make_shared<std::string>();
+        cmd->add_option("id", *sid, "Session id")->required();
+        cmd->add_option("answer", *answer, "yes or no")->required()->check(CLI::IsMember({"yes", "no"}));
+        cmd->callback([&ctx, sid, answer] {
+            SessionId id;
+            if (!parseSession(ctx, "sessions include", *sid, id)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "sessions include", store.error());
+            const auto done = application::setIncludedInAnalysis(*store.value(), id, *answer == "yes");
+            if (!done) return fail(ctx, "sessions include", done.error());
+            ctx.exitCode = emitSuccess("sessions include", nlohmann::json{{"id", id}, {"included", *answer == "yes"}});
         });
     }
     {

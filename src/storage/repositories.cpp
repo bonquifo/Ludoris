@@ -732,6 +732,24 @@ Result<std::vector<SessionRow>> withStates(Connection& db, const std::vector<Cap
     return out;
 }
 
+Status setExcluded(Connection& db, const SessionId& id, bool excluded) {
+    LUDORIS_TRY(st, db.prepare("UPDATE sessions SET excluded_from_analysis = ? WHERE id = ?;"));
+    st.value().bind(1, static_cast<std::int64_t>(excluded ? 1 : 0)).bind(2, id.toString());
+    return st.value().run();
+}
+
+Result<std::vector<std::string>> excludedForGame(Connection& db, const GameId& id) {
+    LUDORIS_TRY(st, db.prepare("SELECT id FROM sessions WHERE game_id = ? AND excluded_from_analysis = 1;"));
+    st.value().bind(1, id.toString());
+    std::vector<std::string> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) break;
+        out.push_back(st.value().text(0));
+    }
+    return out;
+}
+
 Result<std::int64_t> countForGame(Connection& db, const GameId& id) {
     LUDORIS_TRY(st, db.prepare("SELECT COUNT(*) FROM sessions WHERE game_id = ?;"));
     st.value().bind(1, id.toString());

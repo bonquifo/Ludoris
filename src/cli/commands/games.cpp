@@ -1,5 +1,6 @@
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/game_analysis.h"
 #include "../../application/game_identity.h"
 #include "../../application/protection_policy.h"
 #include "../../application/settings_capture.h"
@@ -181,6 +182,41 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             const auto view = application::howItWorks(*store.value(), gid, wanted);
             if (!view) return fail(ctx, "games traits", view.error());
             ctx.exitCode = emitSuccess("games traits", application::howItWorksJson(view.value()));
+        });
+    }
+    // ---- analysis and flow over all recordings ----
+    for (const bool flow : {false, true}) {
+        auto* cmd = games->add_subcommand(flow ? "flow" : "analysis",
+                                          flow ? "Show how work moved through the PC over all of a game's recordings."
+                                               : "Show what all of a game's recordings say: verdict, numbers, strengths and weaknesses.");
+        auto id = std::make_shared<std::string>();
+        auto setup = std::make_shared<std::string>("current");
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("--setup", *setup, "current (default), all, or the number of a setup from the analysis");
+        cmd->callback([&ctx, id, setup, flow] {
+            const std::string command = flow ? "games flow" : "games analysis";
+            GameId gid;
+            if (!parseGameId(ctx, command, *id, gid)) return;
+            analysis::game::SetupChoice choice;
+            if (*setup == "all") choice.kind = analysis::game::SetupChoice::Kind::All;
+            else if (*setup != "current") {
+                if (setup->empty() || setup->size() > 4 || setup->find_first_not_of("0123456789") != std::string::npos)
+                    return fail(ctx, command, makeError(ErrorCode::InvalidArgument, Subsystem::Cli,
+                                                        "'" + *setup + "' is not current, all or the number of a setup."));
+                choice = {analysis::game::SetupChoice::Kind::Index, std::stoi(*setup)};
+            }
+            // Writing is needed for recordings that have not been analysed yet.
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, command, store.error());
+            if (flow) {
+                const auto view = application::loadGameFlow(*store.value(), gid, application::systemNow(), choice);
+                if (!view) return fail(ctx, command, view.error());
+                ctx.exitCode = emitSuccess(command, nlohmann::json(view.value()));
+            } else {
+                const auto view = application::loadGameAnalysis(*store.value(), gid, application::systemNow(), choice);
+                if (!view) return fail(ctx, command, view.error());
+                ctx.exitCode = emitSuccess(command, nlohmann::json(view.value()));
+            }
         });
     }
     // ---- identify ----

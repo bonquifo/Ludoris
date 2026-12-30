@@ -160,6 +160,9 @@ Status update(Connection& db, const SessionRow& s);
 // Surrogate integer key of the session (used by the detail tables).
 Result<std::int64_t> sid(Connection& db, const SessionId& id);
 Result<std::vector<SessionRow>> forGame(Connection& db, const GameId& id);
+// Whether the player leaves a recording out of the game analysis, and which recordings of a game are left out.
+Status setExcluded(Connection& db, const SessionId& id, bool excluded);
+Result<std::vector<std::string>> excludedForGame(Connection& db, const GameId& id);
 Result<std::vector<SessionRow>> withStates(Connection& db, const std::vector<CaptureState>& states);
 Result<std::int64_t> countForGame(Connection& db, const GameId& id);
 // Removes comparison_runs/estimates that depend on the session, then the session (detail rows cascade).

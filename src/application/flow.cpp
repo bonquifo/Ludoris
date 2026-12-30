@@ -364,15 +364,6 @@ std::vector<FlowCore> coreBusy(const Recording& r, const Intervals& intervals) {
 
 // ---- marks ------------------------------------------------------------------------------------------------------------------------
 
-std::vector<std::string> partsFor(const std::string& rule) {
-    static const std::map<std::string, std::vector<std::string>> table = {
-        {"D01", {"gpu"}},    {"D02", {"cpu"}},     {"D03", {"cpu"}},          {"D04", {"memory"}},   {"D05", {"gpu"}},
-        {"D06", {"disk"}},   {"D07", {"pcie"}},    {"D08", {"gpu", "disk"}},  {"D09", {"memory"}},   {"D10", {"gpu"}},
-        {"D11", {"display"}}, {"D12", {"other"}},  {"D13", {"display"}},      {"D14", {"timeline"}}, {"D15", {"other"}}};
-    const auto found = table.find(rule);
-    return found == table.end() ? std::vector<std::string>{} : found->second;
-}
-
 std::vector<FlowMark> marksOf(const Recording& r) {
     std::vector<FlowMark> out;
     for (const auto& f : r.findings) {
@@ -380,7 +371,7 @@ std::vector<FlowMark> marksOf(const Recording& r) {
         const std::string rule = f.value("ruleId", "");
         std::string text = f.value("title", "");
         if (rule == "D03") text += " (one thread)";
-        for (const auto& part : partsFor(rule))
+        for (const auto& part : partsOfRule(rule))
             out.push_back({part, rule, f.value("id", ""), f.value("severity", ""), f.value("confidence", ""), text});
     }
     return out;
@@ -389,22 +380,6 @@ std::vector<FlowMark> marksOf(const Recording& r) {
 int confidenceRank(const nlohmann::json& f) {
     const std::string c = f.value("confidence", "");
     return c == "observed" ? 3 : c == "likely" ? 2 : c == "possible" ? 1 : 0;
-}
-
-void pace(const Recording& r, FlowView& view) {
-    const nlohmann::json* gpu = triggered(r, "D01");
-    const nlohmann::json* cpu = triggered(r, "D02");
-    const nlohmann::json* cap = triggered(r, "D11");
-    const auto set = [&](const char* by, const nlohmann::json& f, const std::string& text) {
-        view.paceBy = by;
-        view.paceText = text + " (" + f.value("confidence", std::string("possible")) + ")";
-    };
-    if (cap && confidenceRank(*cap) >= std::max(gpu ? confidenceRank(*gpu) : 0, cpu ? confidenceRank(*cpu) : 0))
-        return set("display_cap", *cap, "A frame cap or vertical sync set the pace");
-    if (gpu && (!cpu || confidenceRank(*gpu) >= confidenceRank(*cpu))) return set("gpu", *gpu, "The graphics card set the pace");
-    if (cpu) return set("cpu", *cpu, "The processor set the pace");
-    view.paceBy = "not_determined";
-    view.paceText = "What set the pace could not be determined";
 }
 
 // One point a second for the timeline.
@@ -451,7 +426,116 @@ std::string componentFor(const Recording& r, const PcModel& model, const std::st
     return {};
 }
 
+// Puts the recordings one after another, so that every figure is taken over all their readings. Channel names that
+// carry a number Windows may give differently each time (a drive, an adapter's memory) are made the same.
+void append(Recording& into, const Recording& next, double offset) {
+    const std::string memoryPrefix = std::string(sm::kGpuProcessMemDedicated) + ".";
+    const auto offsetNs = static_cast<std::int64_t>(offset * 1e9);
+    for (const auto& channel : next.channels) {
+        std::string metric = channel.metric;
+        if (metric.rfind(memoryPrefix, 0) == 0) metric = memoryPrefix + "pooled";
+        else if (metric.rfind("disk.", 0) == 0)
+            if (const auto dot = metric.find('.', 5); dot != std::string::npos) metric = "disk.0" + metric.substr(dot);
+        const bool perEntity = metric == std::string(sm::kCoreBusy);
+        auto found = std::find_if(into.channels.begin(), into.channels.end(), [&](const analysis::SensorChannel& c) {
+            return c.metric == metric && (!perEntity || c.entityId == channel.entityId);
+        });
+        if (found == into.channels.end()) {
+            into.channels.push_back(channel);
+            into.channels.back().metric = metric;
+            into.channels.back().points.clear();
+            found = std::prev(into.channels.end());
+        }
+        for (auto point : channel.points) {
+            point.startNs += offsetNs;
+            point.endNs += offsetNs;
+            found->points.push_back(point);
+        }
+    }
+    for (auto frame : next.frames.frames) {
+        frame.seconds += offset;
+        into.frames.frames.push_back(frame);
+    }
+    for (const double seconds : next.shownSeconds) into.shownSeconds.push_back(seconds + offset);
+    into.hasShownStream = into.hasShownStream && next.hasShownStream;
+}
+
+void fillParts(const Recording& r, FlowView& view) {
+    if (r.snapshot) view.model = buildPcModel(*r.snapshot, r.gameProgram);
+    view.parts = {diskPart(r, view.intervals),  memoryPart(r, view.intervals), cpuPart(r, view.intervals),
+                  pciePart(r, view.intervals),  gpuPart(r, view.intervals),    displayPart(r, view.intervals),
+                  otherPart(r, view.intervals)};
+    for (auto& part : view.parts) part.componentId = componentFor(r, view.model, part.id);
+    view.cores = coreBusy(r, view.intervals);
+}
+
 }  // namespace
+
+std::vector<std::string> partsOfRule(const std::string& rule) {
+    static const std::map<std::string, std::vector<std::string>> table = {
+        {"D01", {"gpu"}},    {"D02", {"cpu"}},     {"D03", {"cpu"}},          {"D04", {"memory"}},   {"D05", {"gpu"}},
+        {"D06", {"disk"}},   {"D07", {"pcie"}},    {"D08", {"gpu", "disk"}},  {"D09", {"memory"}},   {"D10", {"gpu"}},
+        {"D11", {"display"}}, {"D12", {"other"}},  {"D13", {"display"}},      {"D14", {"timeline"}}, {"D15", {"other"}}};
+    const auto found = table.find(rule);
+    return found == table.end() ? std::vector<std::string>{} : found->second;
+}
+
+Pace paceFrom(const nlohmann::json& findings) {
+    Recording r;
+    r.findings = findings;
+    const nlohmann::json* gpu = triggered(r, "D01");
+    const nlohmann::json* cpu = triggered(r, "D02");
+    const nlohmann::json* cap = triggered(r, "D11");
+    const auto say = [](const char* by, const nlohmann::json& f, const std::string& text) {
+        return Pace{by, text + " (" + f.value("confidence", std::string("possible")) + ")"};
+    };
+    if (cap && confidenceRank(*cap) >= std::max(gpu ? confidenceRank(*gpu) : 0, cpu ? confidenceRank(*cpu) : 0))
+        return say("display_cap", *cap, "A frame cap or vertical sync set the pace");
+    if (gpu && (!cpu || confidenceRank(*gpu) >= confidenceRank(*cpu))) return say("gpu", *gpu, "The graphics card set the pace");
+    if (cpu) return say("cpu", *cpu, "The processor set the pace");
+    return {};
+}
+
+Result<FlowView> loadPooledFlow(storage::Store& store, const std::vector<SessionId>& sessions) {
+    if (sessions.empty()) return makeError(ErrorCode::NotFound, Subsystem::Analysis, "There are no recordings to add together.");
+    Recording all;
+    double offset = 0;
+    bool first = true;
+    for (const auto& id : sessions) {
+        LUDORIS_TRY(loaded, loadRecording(store, id));
+        Recording& next = loaded.value();
+        if (first) {
+            all.session = next.session;
+            all.gameProgram = next.gameProgram;
+            all.snapshot = next.snapshot;
+            all.observed = next.observed;
+            all.hasShownStream = next.hasShownStream;
+            first = false;
+        }
+        append(all, next, offset);
+        offset += recordingSeconds(next) + 1.0;   // a gap, so that no second holds readings of two recordings
+    }
+    FlowView view;
+    view.session = all.session.id;
+    view.game = all.session.gameId;
+    view.windowText = sessions.size() == 1 ? std::string("One recording") : "All " + std::to_string(sessions.size()) + " recordings";
+    view.intervals = {{0.0, offset}};
+    // The gaps are not recorded time.
+    view.recordingSeconds = offset - static_cast<double>(sessions.size());
+    view.seconds = view.recordingSeconds;
+    fillParts(all, view);
+    // Per-second figures divide by the recorded time, not by the stretch that includes the gaps.
+    for (auto& part : view.parts) {
+        if (part.id != "display") continue;
+        for (auto& v : part.values) {
+            if (!v.average || (v.id != "display.drawn" && v.id != "display.shown")) continue;
+            v.average = *v.average * offset / view.seconds;
+        }
+    }
+    view.paceBy = "not_determined";
+    view.paceText.clear();
+    return view;
+}
 
 const FlowValue* FlowPart::find(const std::string& valueId) const {
     for (const auto& v : values)
@@ -499,13 +583,10 @@ Result<FlowView> loadFlow(storage::Store& store, const SessionId& session, const
     for (auto& [from, to] : view.intervals) to = std::min(to, end);
     view.intervals = merged(std::move(view.intervals));
     view.seconds = total(view.intervals);
-    pace(r, view);
-    if (r.snapshot) view.model = buildPcModel(*r.snapshot, r.gameProgram);
-    view.parts = {diskPart(r, view.intervals),  memoryPart(r, view.intervals), cpuPart(r, view.intervals),
-                  pciePart(r, view.intervals),  gpuPart(r, view.intervals),    displayPart(r, view.intervals),
-                  otherPart(r, view.intervals)};
-    for (auto& part : view.parts) part.componentId = componentFor(r, view.model, part.id);
-    view.cores = coreBusy(r, view.intervals);
+    const Pace pace = paceFrom(r.findings);
+    view.paceBy = pace.by;
+    view.paceText = pace.text;
+    fillParts(r, view);
     view.marks = marksOf(r);
     view.series = seriesOf(r);
     return view;

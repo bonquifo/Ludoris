@@ -1,0 +1,362 @@
+#include "game_analysis.h"
+
+#include "../analysis/analysis_version.h"
+#include "../analysis/compare/comparison_service.h"
+#include "../analysis/compare/run_descriptor.h"
+#include "../analysis/rules/rules_config.h"
+#include "../analysis/services/diagnostic_service.h"
+#include "../capture/sensors/sensor_metrics.h"
+#include "../storage/repositories.h"
+#include "format.h"
+#include "sessions.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <set>
+
+namespace ludoris::application {
+namespace {
+
+namespace sm = capture::sensor_metrics;
+namespace game_analysis = analysis::game;
+
+std::optional<double> numberAt(const nlohmann::json& j, const char* key) {
+    if (!j.is_object() || !j.contains(key)) return std::nullopt;
+    const auto& v = j[key];
+    if (v.is_number()) return v.get<double>();
+    if (v.is_object() && v.contains("value") && v["value"].is_number()) return v["value"].get<double>();
+    return std::nullopt;
+}
+
+struct Summary {
+    std::int64_t frames = 0;
+    double seconds = 0;
+    nlohmann::json full, hitches;
+};
+
+Result<std::map<std::string, Summary>> summariesOf(storage::Connection& db, const SessionId& id) {
+    LUDORIS_TRY(st, db.prepare("SELECT domain, metrics_json FROM summaries WHERE session_id = ? AND selector = ? AND algorithm_version = ? "
+                               "ORDER BY domain, id;"));
+    st.value().bind(1, id.toString()).bind(2, std::string(storage::kWholeSessionSelector)).bind(3, std::string(analysis::kMetricsVersion));
+    std::map<std::string, Summary> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) break;
+        const auto doc = nlohmann::json::parse(st.value().text(1), nullptr, false);
+        if (!doc.is_object()) continue;
+        Summary s;
+        s.full = doc.value("full", nlohmann::json::object());
+        s.hitches = doc.value("hitches", nlohmann::json::object());
+        s.seconds = numberAt(s.full, "active_seconds").value_or(0);
+        s.frames = s.full.value("counts", nlohmann::json::object()).value("eligible", std::int64_t{0});
+        out.emplace(st.value().text(0), std::move(s));
+    }
+    return out;
+}
+
+// The readings of the channels whose metric is `metric`, in one list.
+Result<std::vector<double>> readingsOf(storage::Connection& db, std::int64_t sid, const std::string& metric) {
+    LUDORIS_TRY(st, db.prepare("SELECT s.value FROM sensor_channels c JOIN sensor_samples s ON s.session_sid = c.session_sid AND "
+                               "s.channel_id = c.channel_id WHERE c.session_sid = ? AND c.metric = ? AND s.status = 'ok';"));
+    st.value().bind(1, sid).bind(2, metric);
+    std::vector<double> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) break;
+        out.push_back(st.value().f64(0));
+    }
+    return out;
+}
+
+std::optional<double> p95Of(std::vector<double> values) {
+    if (values.empty()) return std::nullopt;
+    const auto at = static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(values.size()))) - 1;
+    std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(at), values.end());
+    return values[at];
+}
+
+Result<game_analysis::Signals> signalsOf(storage::Connection& db, const storage::SessionRow& session) {
+    game_analysis::Signals out;
+    LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
+    std::optional<HardwareSnapshot> snapshot;
+    if (session.snapshotId)
+        if (auto s = storage::snapshots::get(db, *session.snapshotId)) snapshot = s.value();
+
+    LUDORIS_TRY(busiest, readingsOf(db, sid.value(), std::string(sm::kBusiestThreadCores)));
+    out.busiestThreadP95 = p95Of(std::move(busiest.value()));
+    LUDORIS_TRY(cores, readingsOf(db, sid.value(), std::string(sm::kCpuProcessCores)));
+    out.gameCoresP95 = p95Of(std::move(cores.value()));
+    if (snapshot && snapshot->cpu.logicalProcessors > 0) out.logicalProcessors = snapshot->cpu.logicalProcessors;
+
+    const std::string key = session.adapterKey.value_or("");
+    LUDORIS_TRY(vram, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "memory_used_bytes")));
+    if (snapshot && !vram.value().empty())
+        for (const auto& gpu : snapshot->gpus)
+            if (gpu.adapterKey == key && gpu.dedicatedVramBytes.hasValue() && *gpu.dedicatedVramBytes.value > 0)
+                out.vramPeakShare = *std::max_element(vram.value().begin(), vram.value().end()) / static_cast<double>(*gpu.dedicatedVramBytes.value);
+
+    LUDORIS_TRY(available, readingsOf(db, sid.value(), std::string(sm::kMemSystemAvailable)));
+    if (snapshot && !available.value().empty() && snapshot->memory.installedPhysicalBytes.hasValue() &&
+        *snapshot->memory.installedPhysicalBytes.value > 0)
+        out.ramAvailableMinShare = *std::min_element(available.value().begin(), available.value().end()) /
+                                   static_cast<double>(*snapshot->memory.installedPhysicalBytes.value);
+
+    LUDORIS_TRY(reasons, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "clock_event_reasons")));
+    if (!reasons.value().empty()) {
+        // Hardware slowdown 0x8, software and hardware thermal 0x20 and 0x40, power brake 0x80 (not the normal power limit).
+        out.heatOrHardwareSlowdown = std::any_of(reasons.value().begin(), reasons.value().end(),
+                                                 [](double v) { return (static_cast<std::uint64_t>(v) & (0x8 | 0x20 | 0x40 | 0x80)) != 0; });
+    }
+    return out;
+}
+
+// What one finished recording measured. A recording never changes once it is finished, so it is read once while
+// Ludoris runs; whether the player leaves it out is read every time.
+Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const storage::SessionRow& session) {
+    static std::mutex mutex;
+    static std::map<std::string, game_analysis::RecordingFacts> cache;
+    const std::string key = session.id.toString() + "|" + std::string(analysis::kMetricsVersion) + "|" + analysis::kRulesVersion;
+    {
+        const std::lock_guard lock(mutex);
+        if (const auto found = cache.find(key); found != cache.end()) return found->second;
+    }
+
+    game_analysis::RecordingFacts out;
+    out.sessionId = session.id.toString();
+    out.startUtc = session.startUtc ? session.startUtc->value : 0;
+    out.imported = session.origin == SessionOrigin::Imported;
+    out.detailed = session.kind == SessionKind::Detailed;
+
+    if (!out.imported) {
+        auto findings = analysis::DiagnosticService(store).findings(session.id);
+        auto guard = store.lock();
+        auto& db = guard.db();
+        auto run = analysis::loadRunDescriptor(db, session.id);
+        if (!run) {
+            if (run.error().code != ErrorCode::InvalidState) return run.error();
+            return out;                       // nothing was analysable: no frames
+        }
+        out.fields = run.value().fields;
+        LUDORIS_TRY(summaries, summariesOf(db, session.id));
+        const Summary* primary = nullptr;
+        for (const char* domain : {"app_frame", "app_present", "displayed"})
+            if (const auto found = summaries.value().find(domain); found != summaries.value().end()) {
+                primary = &found->second;
+                break;
+            }
+        if (primary) {
+            out.frames = primary->frames;
+            out.activeSeconds = primary->seconds;
+            const auto histogram = primary->full.value("histogram", nlohmann::json::object());
+            if (histogram.contains("counts")) out.histogram = histogram.at("counts").get<std::vector<std::int64_t>>();
+            out.overflowCount = histogram.value("overflow_count", std::int64_t{0});
+            out.overflowDurationMs = histogram.value("overflow_duration_ms", 0.0);
+            if (primary->hitches.contains("events") && primary->hitches["events"].is_array())
+                out.stutters = static_cast<std::int64_t>(primary->hitches["events"].size());
+        }
+        if (const auto shown = summaries.value().find("displayed"); shown != summaries.value().end() && primary != &shown->second) {
+            out.shownFrames = shown->second.frames;
+            out.shownSeconds = shown->second.seconds;
+        }
+        if (findings && findings.value().is_array()) {
+            for (const auto& f : findings.value()) {
+                if (!f.is_object()) continue;
+                out.rules.push_back({f.value("ruleId", ""), f.value("title", ""), f.value("state", ""), f.value("classification", ""),
+                                     f.value("confidence", ""), f.value("severity", ""), f.value("plain", ""), f.value("coverage", 0.0)});
+            }
+            out.pace = paceFrom(findings.value()).by;
+        }
+        LUDORIS_TRY(signals, signalsOf(db, session));
+        out.signals = signals.value();
+        if (out.shownFrames && out.shownSeconds && *out.shownSeconds > 0 && out.frames > 0 && out.activeSeconds > 0)
+            out.signals.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
+                                     (static_cast<double>(out.frames) / out.activeSeconds);
+    }
+    const std::lock_guard lock(mutex);
+    cache.insert_or_assign(key, out);
+    return out;
+}
+
+std::string setupName(const game_analysis::Setup& setup) {
+    namespace f = analysis::field;
+    const auto at = [&](const char* name) {
+        const auto found = setup.fields.find(name);
+        return found == setup.fields.end() ? std::string() : found->second;
+    };
+    std::string out;
+    const auto add = [&](std::string text) {
+        if (text.empty()) return;
+        if (text.front() >= 'a' && text.front() <= 'z') text.front() = static_cast<char>(text.front() - 'a' + 'A');
+        out += (out.empty() ? "" : kDot) + text;
+    };
+    const std::string resolution = at(f::kResolution);
+    if (const auto x = resolution.find('x'); x != std::string::npos)
+        add(resolutionText(std::atoi(resolution.c_str()), std::atoi(resolution.c_str() + x + 1)));
+    add(at(f::kQualityPreset));
+    if (const std::string upscaler = at(f::kUpscaler); !upscaler.empty()) add(upscaler == "native" ? upscaler : "upscaler " + upscaler);
+    if (const std::string cap = at(f::kFrameCap); !cap.empty()) add(cap == "uncapped" ? "no frame cap" : cap);
+    if (!setup.settingsStated) add("settings not stated");
+    if (setup.detailed) add("detailed recordings");
+    return out;
+}
+
+}  // namespace
+
+const GameRecording* GameAnalysisView::find(const std::string& sessionId) const {
+    for (const auto& r : recordings)
+        if (r.id.toString() == sessionId) return &r;
+    return nullptr;
+}
+
+Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& game, const Now& now,
+                                          const game_analysis::SetupChoice& choice, const AnalysisProgress& progress) {
+    GameAnalysisView view;
+    view.game = game;
+    std::vector<storage::SessionRow> rows;
+    std::set<std::string> leftOut;
+    {
+        auto guard = store.lock();
+        LUDORIS_TRY(profile, storage::games::get(guard.db(), game));
+        view.gameName = profile.value().profile.displayName;
+        LUDORIS_TRY(all, storage::sessions::forGame(guard.db(), game));
+        for (auto& s : all.value())
+            if (s.state == CaptureState::Completed) rows.push_back(std::move(s));
+        LUDORIS_TRY(excluded, storage::sessions::excludedForGame(guard.db(), game));
+        leftOut.insert(excluded.value().begin(), excluded.value().end());
+    }
+    std::sort(rows.begin(), rows.end(), [](const storage::SessionRow& a, const storage::SessionRow& b) {
+        return (a.startUtc ? a.startUtc->value : 0) > (b.startUtc ? b.startUtc->value : 0);
+    });
+
+    std::vector<game_analysis::RecordingFacts> facts;
+    int done = 0;
+    for (const auto& s : rows) {
+        if (progress) progress(done++, static_cast<int>(rows.size()));
+        // A recording that cannot be analysed (no frames, for example) is listed as left out.
+        if (s.origin == SessionOrigin::Local && !store.readOnly()) (void)analysis::ensureAnalyzed(store, s.id);
+        LUDORIS_TRY(one, factsOf(store, s));
+        one.value().leftOutByPlayer = leftOut.count(s.id.toString()) > 0;
+        facts.push_back(std::move(one.value()));
+
+        GameRecording r;
+        r.id = s.id;
+        r.title = runTitle(storedConditions(s.conditions), s.label);
+        r.startUtc = s.startUtc ? s.startUtc->value : 0;
+        r.when = r.startUtc ? day(UtcMicros(r.startUtc), now.utc, now.offsetMinutes) : std::string(kDash);
+        r.length = duration(s.activeDurationNs);
+        r.imported = s.origin == SessionOrigin::Imported;
+        r.leftOut = leftOut.count(s.id.toString()) > 0;
+        r.detailed = s.kind == SessionKind::Detailed;
+        view.recordings.push_back(std::move(r));
+    }
+    view.result = game_analysis::analyzeGame(std::move(facts), choice);
+    for (const auto& setup : view.result.setups) view.setupNames.push_back(setupName(setup));
+    return view;
+}
+
+Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const Now& now, const game_analysis::SetupChoice& choice) {
+    LUDORIS_TRY(view, loadGameAnalysis(store, game, now, choice));
+    const auto& result = view.value().result;
+    std::vector<SessionId> ids;
+    for (const auto& text : result.sessions)
+        if (const auto* r = view.value().find(text)) ids.push_back(r->id);
+    LUDORIS_TRY(flow, loadPooledFlow(store, ids));
+    FlowView& out = flow.value();
+
+    for (const auto& rule : result.rules) {
+        if (rule.status != game_analysis::RuleStatus::Recurring && rule.status != game_analysis::RuleStatus::Occasional) continue;
+        const std::string text = rule.title + ", in " + std::to_string(rule.triggered) + " of " + std::to_string(rule.total);
+        for (const auto& part : partsOfRule(rule.ruleId)) out.marks.push_back({part, rule.ruleId, {}, rule.severity, rule.confidence, text});
+    }
+    out.paceBy = result.paceCount > 0 ? result.paceBy : "not_determined";
+    if (result.paceCount > 0) {
+        const std::string what = result.paceBy == "gpu"   ? "The graphics card set the pace"
+                                 : result.paceBy == "cpu" ? "The processor set the pace"
+                                                          : "A frame cap or vertical sync set the pace";
+        out.paceText = what + " in " + std::to_string(result.paceCount) + " of " + std::to_string(result.paceTotal);
+    } else {
+        out.paceText = "What set the pace could not be determined";
+    }
+    return flow;
+}
+
+Status setIncludedInAnalysis(storage::Store& store, const SessionId& session, bool included) {
+    auto guard = store.lock();
+    LUDORIS_TRY(row, storage::sessions::get(guard.db(), session));
+    (void)row;
+    return storage::sessions::setExcluded(guard.db(), session, !included);
+}
+
+void to_json(nlohmann::json& j, const GameAnalysisView& view) {
+    const auto optional = [](const std::optional<double>& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); };
+    const auto numbers = [&](const game_analysis::Numbers& n) {
+        return nlohmann::json{{"recordings", n.recordings},
+                              {"seconds", n.seconds},
+                              {"frames", n.frames},
+                              {"avgFps", optional(n.avgFps)},
+                              {"onePercentLowFps", optional(n.onePercentLowFps)},
+                              {"p50Ms", optional(n.p50Ms)},
+                              {"p95Ms", optional(n.p95Ms)},
+                              {"p99Ms", optional(n.p99Ms)},
+                              {"shownFps", optional(n.shownFps)},
+                              {"stuttersPerHour", optional(n.stuttersPerHour)},
+                              {"avgFpsRange", {optional(n.lowestAvgFps), optional(n.highestAvgFps)}},
+                              {"onePercentLowRange", {optional(n.lowestLowFps), optional(n.highestLowFps)}}};
+    };
+    const auto items = [](const std::vector<game_analysis::Item>& list) {
+        nlohmann::json out = nlohmann::json::array();
+        for (const auto& i : list)
+            out.push_back({{"id", i.id}, {"text", i.text}, {"sessions", i.sessions}, {"rules", i.rules}, {"metrics", i.metrics}});
+        return out;
+    };
+    const auto& a = view.result;
+    nlohmann::json setups = nlohmann::json::array();
+    for (std::size_t i = 0; i < a.setups.size(); ++i) {
+        const auto& s = a.setups[i];
+        nlohmann::json differences = nlohmann::json::array();
+        for (const auto& d : s.differences)
+            differences.push_back({{"field", game_analysis::fieldTitle(d.field)}, {"current", d.current}, {"other", d.other}});
+        setups.push_back({{"index", i},
+                          {"name", i < view.setupNames.size() ? view.setupNames[i] : std::string()},
+                          {"current", static_cast<int>(i) == a.currentSetup},
+                          {"sessions", s.sessions},
+                          {"differences", differences},
+                          {"numbers", numbers(s.numbers)}});
+    }
+    nlohmann::json rules = nlohmann::json::array();
+    for (const auto& r : a.rules)
+        rules.push_back({{"rule", r.ruleId}, {"title", r.title}, {"status", game_analysis::ruleStatusName(r.status)},
+                         {"triggered", r.triggered}, {"evaluated", r.evaluated}, {"total", r.total}, {"share", r.share},
+                         {"confidence", r.confidence}, {"severity", r.severity}, {"clearestSession", r.clearestSession}});
+    nlohmann::json trend = nlohmann::json::array();
+    for (const auto& t : a.trend) {
+        nlohmann::json changed = nlohmann::json::array();
+        for (const auto& name : t.changed) changed.push_back(game_analysis::fieldTitle(name));
+        trend.push_back({{"session", t.sessionId}, {"startUtc", t.startUtc}, {"avgFps", optional(t.avgFps)},
+                         {"onePercentLowFps", optional(t.onePercentLowFps)}, {"changed", changed}, {"setup", t.setup}});
+    }
+    nlohmann::json leftOut = nlohmann::json::array();
+    for (const auto& l : a.leftOut) leftOut.push_back({{"session", l.sessionId}, {"reason", l.reason}});
+    j = {{"version", a.version},
+         {"game", view.game},
+         {"name", view.gameName},
+         {"shownSetup", a.shown ? nlohmann::json(*a.shown) : nlohmann::json("all")},
+         {"verdict", a.verdict},
+         {"numbers", numbers(a.numbers)},
+         {"rules", rules},
+         {"weaknesses", items(a.weaknesses)},
+         {"strengths", items(a.strengths)},
+         {"strengthsNote", a.strengthsNote},
+         {"pace", {{"by", a.paceBy}, {"count", a.paceCount}, {"of", a.paceTotal}}},
+         {"whatChanged", a.whatChanged},
+         {"openQuestion", a.openQuestion},
+         {"setups", setups},
+         {"trend", trend},
+         {"leftOut", leftOut},
+         {"otherPcs", a.otherPcs},
+         {"method", a.method}};
+}
+
+}  // namespace ludoris::application

@@ -77,6 +77,19 @@ struct FlowView {
 
 Result<FlowView> loadFlow(storage::Store& store, const SessionId& session, const FlowWindow& window = {});
 
+// What set the pace, going by one recording's findings.
+struct Pace {
+    std::string by = "not_determined";         // gpu | cpu | display_cap | not_determined
+    std::string text = "What set the pace could not be determined";
+};
+Pace paceFrom(const nlohmann::json& findings);
+
+// The same figures over several recordings made on the same hardware and settings: every reading counts once, so a
+// longer recording weighs more. The PC is drawn from the newest one. Marks, pace and the timeline are left empty.
+Result<FlowView> loadPooledFlow(storage::Store& store, const std::vector<SessionId>& sessions);
+// The parts of the PC a rule's finding is about ("disk", "gpu", ..., or "timeline").
+std::vector<std::string> partsOfRule(const std::string& ruleId);
+
 // "85 %", "12.4 GB", "a dash" when absent.
 std::string flowValueText(const FlowValue& value, bool peak = false);
 

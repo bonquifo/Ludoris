@@ -102,7 +102,7 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP2 anti-cheat check and careful mode | done 2026-12-30: fast 982/982; `x64-desktop-dev` builds; no real anti-cheat seen (lists written in the tests) |
 | WP3 hardware facts for the drawing | done 2026-12-30: inventory 108, application 85, storage 77, capture 287 pass; CPU package power found without admin and now recorded ([game-page.md](docs/validation/game-page.md)) |
 | WP4 flow of a recording | done 2026-12-30: application tests 90/90 (GPU-bound, CPU-bound, finding and time windows, slowest moments, no NVML); CLI `sessions flow` checked on a test-renderer recording |
-| WP5 game analysis across recordings | |
+| WP5 game analysis across recordings | done 2026-12-30: fast 1007/1007; synthetic multi-recording tests (time-weighted average, pooled percentiles, setup splits, finding statuses, strengths and suppression, left out/imported/detailed); CLI `games analysis`, `games flow`, `sessions include` |
 | WP6 Unity and Unreal | |
 | WP7 game page and recent sessions | |
 | WP8 3D PC model | |
@@ -118,6 +118,8 @@ Differs from the plan:
 - WP2: Denuvo Anti-Cheat is not listed (only third-party pages name its files).
 - WP2: a game last inspected with the shorter list counts as unknown (careful) until it is checked again, which the
   app does by itself at start and before watching records it.
+- WP5: the pooled flow adds up the recordings' one-second sensor readings (not the five-second analysis windows), and a
+  change of Windows build or of collector details does not start a new setup.
 - WP3: the card's PCIe label shows the measured lane count and "when busy" when an idle card runs a lower generation.
 
 ## Earlier work: docs/plan/GAME_INSIGHT_PLAN.md
