@@ -101,7 +101,7 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP1 official title, launcher, cover art | done 2026-12-30: `test.ps1 -Preset x64-debug -Suite fast` 974/974; CLI checked with a synthetic Steam library |
 | WP2 anti-cheat check and careful mode | done 2026-12-30: fast 982/982; `x64-desktop-dev` builds; no real anti-cheat seen (lists written in the tests) |
 | WP3 hardware facts for the drawing | done 2026-12-30: inventory 108, application 85, storage 77, capture 287 pass; CPU package power found without admin and now recorded ([game-page.md](docs/validation/game-page.md)) |
-| WP4 flow of a recording | |
+| WP4 flow of a recording | done 2026-12-30: application tests 90/90 (GPU-bound, CPU-bound, finding and time windows, slowest moments, no NVML); CLI `sessions flow` checked on a test-renderer recording |
 | WP5 game analysis across recordings | |
 | WP6 Unity and Unreal | |
 | WP7 game page and recent sessions | |

@@ -1,6 +1,7 @@
-// `sessions analyze|metrics|timeline|findings|explain|evidence|delete`: offline analysis of recorded sessions.
+// `sessions analyze|metrics|timeline|findings|explain|evidence|flow|delete`: offline analysis of recorded sessions.
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/flow.h"
 #include "../../application/settings_capture.h"
 #include "../../analysis/services/diagnostic_service.h"
 #include "../../analysis/services/session_service.h"
@@ -89,6 +90,34 @@ void registerAnalysis(CLI::App& app, CliContext& ctx) {
             auto result = analysis::SessionService(*store.value()).timeline(id, *request);
             if (!result) return fail(ctx, "sessions timeline", result.error());
             ctx.exitCode = emitSuccess("sessions timeline", result.value());
+        });
+    }
+    {
+        auto* cmd = ses->add_subcommand("flow", "Show how a recording's work moved through the PC: numbers per part, and what set the pace.");
+        auto sid = std::make_shared<std::string>();
+        auto from = std::make_shared<double>(0);
+        auto to = std::make_shared<double>(0);
+        auto slowest = std::make_shared<bool>(false);
+        auto rule = std::make_shared<std::string>();
+        cmd->add_option("id", *sid, "Session id")->required();
+        auto* fromOpt = cmd->add_option("--from", *from, "Start of the range in seconds on the session clock");
+        auto* toOpt = cmd->add_option("--to", *to, "End of the range in seconds")->needs(fromOpt);
+        fromOpt->needs(toOpt);
+        cmd->add_flag("--slowest", *slowest, "Only the seconds holding the slowest frames")->excludes(fromOpt);
+        cmd->add_option("--finding", *rule, "Only while this rule applied, for example D06")->excludes(fromOpt)->excludes("--slowest");
+        cmd->callback([&ctx, sid, from, to, slowest, rule, fromOpt] {
+            SessionId id;
+            if (!parseSession(ctx, "sessions flow", *sid, id)) return;
+            // Writing is needed only for a session that has not been analysed yet.
+            auto store = openStore(ctx, OpenMode::ReadWrite);
+            if (!store) return fail(ctx, "sessions flow", store.error());
+            application::FlowWindow window;
+            if (fromOpt->count() > 0) window = {application::FlowWindow::Kind::Range, *from, *to, ""};
+            else if (*slowest) window.kind = application::FlowWindow::Kind::Slowest;
+            else if (!rule->empty()) window = {application::FlowWindow::Kind::Finding, 0, 0, *rule};
+            auto view = application::loadFlow(*store.value(), id, window);
+            if (!view) return fail(ctx, "sessions flow", view.error());
+            ctx.exitCode = emitSuccess("sessions flow", nlohmann::json(view.value()));
         });
     }
     {

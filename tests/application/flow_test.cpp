@@ -1,0 +1,251 @@
+// The flow of a recording, over SYNTHETIC sessions in temp stores. Every number here is test input, not a measurement.
+#include "application/flow.h"
+#include "platform/uuid_gen.h"
+#include "storage/repositories.h"
+#include "support/temp_dir.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+using namespace ludoris;
+using namespace ludoris::application;
+using namespace ludoris::storage;
+
+constexpr const char* kAdapter = "pci:0000:01:00.0";
+
+struct Options {
+    double ms = 10.0;
+    double gpuShare = 0.96;
+    double gpuUtil = 99.0;
+    double cpuShare = 0.3;
+    bool nvml = true;
+    int stallAt = -1;
+};
+
+struct World {
+    ludoris::testing::TempDir dir{"flow"};
+    std::unique_ptr<Store> store;
+    GameId game;
+    BuildId build;
+    SnapshotId snapshot;
+
+    World() {
+        store = std::move(Store::open(dir.path() / "data")).value();
+        auto g = store->lock();
+        GameRow row;
+        row.profile.id = game = newId<GameTag>();
+        row.profile.displayName = "Synthetic Game";
+        row.profile.selectedPath = "C:\\Games\\Synthetic\\game.exe";
+        row.profile.rememberPath = true;
+        row.profile.createdUtc = row.profile.updatedUtc = UtcMicros(1);
+        row.pathIdentity = std::string(64, 'a');
+        EXPECT_TRUE(games::insert(g.db(), row).ok());
+        GameBuild b;
+        b.id = build = newId<BuildTag>();
+        b.gameId = game;
+        b.sha256 = std::string(64, 'b');
+        b.fileSize = ByteCount(1000);
+        b.modifiedUtc = UtcMicros(1);
+        EXPECT_TRUE(builds::insert(g.db(), b, UtcMicros(1)).ok());
+        HardwareSnapshot s;
+        s.id = snapshot = newId<SnapshotTag>();
+        s.collectedUtc = UtcMicros(1);
+        s.cpu.brand = "Test CPU 8-Core";
+        s.cpu.physicalCores = 8;
+        s.cpu.logicalProcessors = 16;
+        GpuInfo gpu;
+        gpu.adapterKey = kAdapter;
+        gpu.name = "Test Card";
+        gpu.isNvidia = true;
+        gpu.dedicatedVramBytes = Measured<std::int64_t>::ok(16LL << 30);
+        gpu.powerLimitWatts = Measured<double>::ok(300.0);
+        s.gpus = {gpu};
+        StorageInfo disk;
+        disk.volume = "C:";
+        disk.busType = Measured<std::string>::ok("NVMe");
+        s.storage = {disk};
+        EXPECT_TRUE(snapshots::insert(g.db(), s).ok());
+    }
+
+    SessionId record(const Options& o = {}, int frames = 3000) {
+        auto g = store->lock();
+        SessionRow s;
+        s.id = newId<SessionTag>();
+        s.gameId = game;
+        s.buildId = build;
+        s.snapshotId = snapshot;
+        s.state = CaptureState::Completed;
+        s.completeness = "complete";
+        s.adapterKey = kAdapter;
+        s.startUtc = UtcMicros(1000);
+        TestConditions c;
+        c.capMode = CapMode::Uncapped;
+        s.conditions = c;
+        s.captureProfile = {{"sampleIntervalMs", 1000}, {"scopes", CaptureScopes{}}};
+        s.createdUtc = s.updatedUtc = UtcMicros(1);
+        EXPECT_TRUE(sessions::insert(g.db(), s).ok());
+        const auto sid = sessions::sid(g.db(), s.id).value();
+        StreamRow stream;
+        stream.id = newId<StreamTag>().toString();
+        stream.swapchainKey = "0x1";
+        stream.domain = FrameDomain::AppFrame;
+        stream.attribution = {{"status", "verified"}};
+        const auto streamSid = capture_rows::insertStream(g.db(), s.id, stream).value();
+        auto tx = Transaction::begin(g.db());
+        double elapsedMs = 0;
+        for (int i = 0; i < frames; ++i) {
+            // Uneven like a real game, so that no frame rate looks like a cap; the average stays at `ms`.
+            const double uneven = o.ms * (0.8 + 0.4 * std::fmod(i * 0.6180339887, 1.0));
+            const double duration = i == o.stallAt ? 80.0 : uneven;
+            elapsedMs += duration;
+            FrameRow f;
+            f.seq = i;
+            f.elapsedNs = static_cast<std::int64_t>(elapsedMs * 1e6);
+            f.durationMs = duration;
+            f.gpuBusyMs = duration * o.gpuShare;
+            f.cpuBusyMs = duration * o.cpuShare;
+            EXPECT_TRUE(capture_rows::insertFrame(g.db(), sid, streamSid, f).ok());
+        }
+        const int seconds = static_cast<int>(frames * o.ms / 1000.0);
+        const auto channel = [&](int ordinal, MetricScope scope, const std::string& entity, const std::string& metric,
+                                 const std::string& unit, auto valueAt) {
+            ChannelRow row{ordinal, scope, entity, metric, unit, "test"};
+            EXPECT_TRUE(capture_rows::insertChannel(g.db(), sid, row).ok());
+            for (int i = 0; i < seconds; ++i) {
+                SensorRow r;
+                r.channelId = ordinal;
+                r.seq = i;
+                r.startNs = i * 1'000'000'000LL;
+                r.endNs = r.startNs + 1'000'000'000LL;
+                r.value = valueAt(i);
+                r.status = MetricStatus::Ok;
+                EXPECT_TRUE(capture_rows::insertSensor(g.db(), sid, r).ok());
+            }
+        };
+        if (o.nvml) {
+            channel(0, MetricScope::Device, kAdapter, "gpu.pci_0000_01_00_0.utilization_percent", "percent", [&](int) { return o.gpuUtil; });
+            channel(1, MetricScope::Device, kAdapter, "gpu.pci_0000_01_00_0.power_w", "watts",
+                    [&](int i) { return i < seconds / 2 ? 100.0 : 200.0; });
+            channel(2, MetricScope::Device, kAdapter, "gpu.pci_0000_01_00_0.clock_event_reasons", "bitmask",
+                    [&](int i) { return i < seconds / 2 ? 0.0 : 4.0; });
+        }
+        channel(3, MetricScope::System, "", "cpu.system.percent", "percent", [](int) { return 40.0; });
+        channel(4, MetricScope::Process, "7", "cpu.process.percent_of_system", "percent", [](int) { return 25.0; });
+        channel(5, MetricScope::Process, "7", "cpu.process.cores", "core_equivalents", [](int) { return 4.0; });
+        EXPECT_TRUE(tx.value().commit().ok());
+        return s.id;
+    }
+
+    void addFinding(const SessionId& session, const std::string& rule, const std::string& confidence, double fromSeconds, double toSeconds) {
+        auto g = store->lock();
+        auto st = g.db().prepare("INSERT INTO findings(id, session_id, window_start_ns, window_end_ns, rule_id, rule_version, classification, "
+                                 "severity, confidence, alternatives_json, retest_json, explanation_json, created_utc) "
+                                 "VALUES(?,?,?,?,?,'t','t','warning',?,'[]','[]',?,1);");
+        const std::string id = newUuid().toString();
+        const auto from = static_cast<std::int64_t>(fromSeconds * 1e9), to = static_cast<std::int64_t>(toSeconds * 1e9);
+        const nlohmann::json doc = {{"id", id},     {"ruleId", rule},   {"state", "triggered"}, {"title", "Finding " + rule},
+                                    {"severity", "warning"}, {"confidence", confidence}, {"startNs", from}, {"endNs", to}};
+        st.value().bind(1, id).bind(2, session.toString()).bind(3, from).bind(4, to).bind(5, rule).bind(6, confidence).bind(7, doc.dump());
+        EXPECT_TRUE(st.value().run().ok());
+    }
+};
+
+TEST(Flow, AGraphicsBoundRecordingSaysTheCardSetThePace) {
+    World w;
+    const auto session = w.record();
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    const auto& f = view.value();
+    EXPECT_EQ(f.paceBy, "gpu") << f.paceText;
+    ASSERT_EQ(f.parts.size(), 7u);
+    EXPECT_EQ(f.parts.front().id, "disk");
+    const auto* gpu = f.part("gpu");
+    ASSERT_NE(gpu, nullptr);
+    EXPECT_EQ(gpu->componentId, "gpu0");
+    EXPECT_NEAR(*gpu->find("gpu.util")->average, 99.0, 1e-9);
+    EXPECT_NEAR(*gpu->find("gpu.power")->maximum, 200.0, 1e-9);
+    EXPECT_NEAR(*gpu->find("gpu.held_power")->average, 50.0, 2.0);
+    EXPECT_EQ(*gpu->find("gpu.vram_total")->average, static_cast<double>(16LL << 30));
+    EXPECT_FALSE(gpu->find("gpu.vram")->average) << "video memory was not recorded";
+    EXPECT_EQ(gpu->find("gpu.vram")->status, MetricStatus::NotCollected);
+    EXPECT_EQ(flowValueText(*gpu->find("gpu.vram")), "\xE2\x80\x94");
+    EXPECT_NEAR(*f.part("other")->find("other.cpu")->average, 15.0, 1e-9);
+    EXPECT_NEAR(*f.part("display")->find("display.drawn")->average, 100.0, 1.0);
+    EXPECT_FALSE(f.part("display")->find("display.shown")->average);
+    EXPECT_FALSE(f.series.empty());
+    EXPECT_NEAR(*f.series.front().gpuPercent, 99.0, 1e-9);
+    EXPECT_TRUE(std::any_of(f.marks.begin(), f.marks.end(), [](const FlowMark& m) { return m.ruleId == "D01" && m.partId == "gpu"; }));
+    const nlohmann::json j = f;
+    EXPECT_EQ(j["pace"]["by"], "gpu");
+    EXPECT_TRUE(j["parts"][0]["values"][0]["average"].is_null());
+}
+
+TEST(Flow, AProcessorBoundRecordingSaysTheProcessorSetThePace) {
+    World w;
+    Options o;
+    o.gpuShare = 0.3;
+    o.gpuUtil = 40.0;
+    o.cpuShare = 0.97;   // the processor side is busy for nearly the whole of each frame
+    const auto session = w.record(o);
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view);
+    EXPECT_EQ(view.value().paceBy, "cpu") << view.value().paceText;
+}
+
+TEST(Flow, FindingsMarkTheirPartsAndAWindowNarrowsTheNumbers) {
+    World w;
+    const auto session = w.record();
+    ASSERT_TRUE(loadFlow(*w.store, session));   // analysed once, then a storage stall is added by hand
+    w.addFinding(session, "D06", "likely", 20, 25);
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view);
+    const auto marked = [&](const char* rule, const char* part) {
+        return std::any_of(view.value().marks.begin(), view.value().marks.end(),
+                           [&](const FlowMark& m) { return m.ruleId == rule && m.partId == part; });
+    };
+    EXPECT_TRUE(marked("D06", "disk"));
+
+    const auto narrowed = loadFlow(*w.store, session, {FlowWindow::Kind::Finding, 0, 0, "D06"});
+    ASSERT_TRUE(narrowed) << narrowed.error().userMessage;
+    EXPECT_NEAR(narrowed.value().seconds, 5.0, 1e-6);
+    EXPECT_NEAR(*narrowed.value().part("gpu")->find("gpu.power")->average, 200.0, 1e-9);
+
+    const auto range = loadFlow(*w.store, session, {FlowWindow::Kind::Range, 2, 8, ""});
+    ASSERT_TRUE(range);
+    EXPECT_NEAR(*range.value().part("gpu")->find("gpu.power")->average, 100.0, 1e-9);
+    EXPECT_FALSE(loadFlow(*w.store, session, {FlowWindow::Kind::Range, 8, 2, ""}));
+    EXPECT_FALSE(loadFlow(*w.store, session, {FlowWindow::Kind::Finding, 0, 0, "D09"}));
+}
+
+TEST(Flow, TheSlowestMomentsAreTheSecondsHoldingTheSlowestFrames) {
+    World w;
+    Options o;
+    o.stallAt = 1500;   // about second 15
+    const auto session = w.record(o);
+    const auto view = loadFlow(*w.store, session, {FlowWindow::Kind::Slowest, 0, 0, ""});
+    ASSERT_TRUE(view);
+    bool holds = false;
+    for (const auto& [from, to] : view.value().intervals) holds = holds || (from <= 15.08 && 15.08 <= to);
+    EXPECT_TRUE(holds);
+    EXPECT_LT(view.value().seconds, view.value().recordingSeconds);
+}
+
+TEST(Flow, WithoutNvmlTheCardsNumbersAreAbsentWithAStatus) {
+    World w;
+    Options o;
+    o.nvml = false;
+    const auto session = w.record(o);
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view);
+    const auto* util = view.value().part("gpu")->find("gpu.util");
+    ASSERT_NE(util, nullptr);
+    EXPECT_FALSE(util->average);
+    EXPECT_EQ(util->status, MetricStatus::NotCollected);
+    EXPECT_EQ(view.value().part("gpu")->find("gpu.held_power"), nullptr) << "no reasons were read, so none are listed";
+}
+
+}  // namespace
