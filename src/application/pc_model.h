@@ -27,6 +27,7 @@ struct PcComponent {
     bool integrated = false;               // built into the processor
     bool empty = false;                    // an empty slot
     std::optional<int> fans;               // graphics cards, when reported
+    std::string warning;                   // something worth attention, such as fewer lanes than the card can use
 };
 
 struct PcLink {

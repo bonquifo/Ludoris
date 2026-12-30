@@ -16,7 +16,7 @@ QColor statusColor(application::CardStatus status);
 class CardDelegate : public QStyledItemDelegate {
     Q_OBJECT
 public:
-    static constexpr int kCardHeight = 460;
+    static constexpr int kCardHeight = 484;
     static constexpr int kGap = 18;
 
     CardDelegate(const LibraryModel& model, QObject* parent) : QStyledItemDelegate(parent), model_(model) {}

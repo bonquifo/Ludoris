@@ -57,6 +57,33 @@ private:
     application::TraceView view_;
 };
 
+// Average and 1% low of each recording of a game, oldest on the left, with a mark before a recording where something
+// changed (settings, driver, build). Recordings without figures leave a gap.
+class TrendChart : public QWidget {
+    Q_OBJECT
+public:
+    struct Point {
+        std::optional<double> avgFps, lowFps;
+        bool changed = false;
+        QString detail;            // for the tooltip: when, figures and what changed
+    };
+    explicit TrendChart(std::vector<Point> points, QWidget* parent = nullptr);
+    QSize minimumSizeHint() const override { return {320, 170}; }
+
+signals:
+    void picked(int index);   // a recording's point was clicked
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    bool event(QEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+
+private:
+    double xOf(std::size_t index) const;
+
+    std::vector<Point> points_;
+};
+
 // One horizontal bar on a shared scale: a measured value fills from zero, a range covers only its span.
 class RangeBar : public QWidget {
     Q_OBJECT

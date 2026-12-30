@@ -174,7 +174,7 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             out.pace = paceFrom(findings.value()).by;
         }
         LUDORIS_TRY(signals, signalsOf(db, session));
-        out.signals = signals.value();
+        out.measured = signals.value();
         LUDORIS_TRY(observed, analysis::loadObservations(db, session.id, std::nullopt));
         out.shaderCacheGrowth = observed.value().shaderCacheBytesGrown;
         LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
@@ -188,7 +188,7 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             out.privateBytes.emplace_back(static_cast<double>(memory.value().i64(0)) / 1e9, memory.value().f64(1));
         }
         if (out.shownFrames && out.shownSeconds && *out.shownSeconds > 0 && out.frames > 0 && out.activeSeconds > 0)
-            out.signals.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
+            out.measured.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
                                      (static_cast<double>(out.frames) / out.activeSeconds);
     }
     const std::lock_guard lock(mutex);
@@ -338,7 +338,8 @@ Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const N
     for (const auto& rule : result.rules) {
         if (rule.status != game_analysis::RuleStatus::Recurring && rule.status != game_analysis::RuleStatus::Occasional) continue;
         const std::string text = rule.title + ", in " + std::to_string(rule.triggered) + " of " + std::to_string(rule.total);
-        for (const auto& part : partsOfRule(rule.ruleId)) out.marks.push_back({part, rule.ruleId, {}, rule.severity, rule.confidence, text});
+        for (const auto& part : partsOfRule(rule.ruleId))
+            out.marks.push_back({part, rule.ruleId, {}, rule.severity, rule.confidence, text, rule.triggered, rule.total});
     }
     out.paceBy = result.paceCount > 0 ? result.paceBy : "not_determined";
     if (result.paceCount > 0) {

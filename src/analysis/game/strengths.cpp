@@ -77,7 +77,7 @@ Strengths strengthsOf(const std::vector<const RecordingFacts*>& recordings, cons
         add("rare_stutters", "Stutters are rare: " + whole(*numbers.stuttersPerHour) + " an hour, over " + counted(recordings.size()) + ".",
             recordings, {}, {"stutters per hour"});
 
-    const auto shown = worstOf(recordings, [](const RecordingFacts& r) { return r.signals.shownShare; }, false);
+    const auto shown = worstOf(recordings, [](const RecordingFacts& r) { return r.measured.shownShare; }, false);
     if (!shown.from.empty() && shown.value >= config.shownShare && !recurring(rules, {"D13"}))
         add("all_frames_shown", "Every frame reaches the screen: at least " + whole(100.0 * std::min(shown.value, 1.0)) +
                                     " % of the frames drawn were shown in each of " + counted(shown.from.size()) + ".",
@@ -88,7 +88,7 @@ Strengths strengthsOf(const std::vector<const RecordingFacts*>& recordings, cons
     double busiest = 0, cores = 0;
     bool roomy = true;
     for (const auto* r : recordings) {
-        const auto& s = r->signals;
+        const auto& s = r->measured;
         if (!s.busiestThreadP95 || !s.gameCoresP95 || !s.logicalProcessors || *s.logicalProcessors <= 0) continue;
         threaded.push_back(r);
         busiest = std::max(busiest, *s.busiestThreadP95);
@@ -101,13 +101,13 @@ Strengths strengthsOf(const std::vector<const RecordingFacts*>& recordings, cons
                                 " logical processors busy, in " + counted(threaded.size()) + ".",
             threaded, {}, {"busiest thread", "cores kept busy"});
 
-    const auto vram = worstOf(recordings, [](const RecordingFacts& r) { return r.signals.vramPeakShare; }, true);
+    const auto vram = worstOf(recordings, [](const RecordingFacts& r) { return r.measured.vramPeakShare; }, true);
     if (!vram.from.empty() && vram.value <= config.vramPeakShare && !recurring(rules, {"D05"}))
         add("vram_headroom", "Video memory to spare: the most used was " + whole(100.0 * vram.value) + " % of the card's memory, over " +
                                  counted(vram.from.size()) + ".",
             vram.from, {}, {"video memory used"});
 
-    const auto ram = worstOf(recordings, [](const RecordingFacts& r) { return r.signals.ramAvailableMinShare; }, false);
+    const auto ram = worstOf(recordings, [](const RecordingFacts& r) { return r.measured.ramAvailableMinShare; }, false);
     if (!ram.from.empty() && ram.value >= config.ramAvailableShare && !recurring(rules, {"D04", "D09"}))
         add("ram_headroom", "System memory to spare: at least " + whole(100.0 * ram.value) + " % stayed free, over " +
                                 counted(ram.from.size()) + ".",
@@ -138,8 +138,8 @@ Strengths strengthsOf(const std::vector<const RecordingFacts*>& recordings, cons
     bool heated = false;
     for (const auto* r : recordings) {
         const RuleSeen* d10 = seen(*r, "D10");
-        heated = heated || (r->signals.heatOrHardwareSlowdown && *r->signals.heatOrHardwareSlowdown) || (d10 && d10->state == "triggered");
-        if (r->signals.heatOrHardwareSlowdown) cool.push_back(r);
+        heated = heated || (r->measured.heatOrHardwareSlowdown && *r->measured.heatOrHardwareSlowdown) || (d10 && d10->state == "triggered");
+        if (r->measured.heatOrHardwareSlowdown) cool.push_back(r);
     }
     if (!cool.empty() && !heated)
         add("no_thermal", "No slowdown from heat or the card's power circuits in any of " + counted(cool.size()) + ".", cool, {"D10"},

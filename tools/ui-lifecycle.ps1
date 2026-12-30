@@ -221,6 +221,8 @@ try {
     Write-Host ("  outside samples while recording: {0} (foreground: {1}, visible windows: {2})" -f $samples, $foreground, $visible)
     Write-Host ("  recorded {0:N1} s; ludoris.exe CPU {1:N2} % of one core (interface thread {2:N2} %)" -f `
         $result.recordingSeconds, $result.processCpuPercentOfOneCore, $result.uiThreadCpuPercentOfOneCore)
+    Write-Host ("  report open: {0:N2} % of one core with the drawing moving ({1}, window in front: {2}), {3:N2} % still" -f `
+        $result.reportOpenCpuPercentOfOneCore, $result.drawingAnimating, $result.windowActive, $result.reportStillCpuPercentOfOneCore)
     Write-Host "  results: .data\ui-lifecycle-$stamp\out"
     [IO.File]::WriteAllText((Join-Path $out 'summary.json'), (@{ samples = $samples; foreground = $foreground; visible = $visible
         sessions = $sessions; result = $result } | ConvertTo-Json -Depth 8))

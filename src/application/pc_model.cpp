@@ -107,6 +107,16 @@ void memory(const HardwareSnapshot& s, PcModel& model) {
     }
 }
 
+// "x8" at the end of a link label, as a number; 0 when it has none.
+int lanesOf(const std::string& label) {
+    const auto at = label.rfind(" x");
+    if (at == std::string::npos) return 0;
+    int lanes = 0;
+    for (std::size_t i = at + 2; i < label.size() && std::isdigit(static_cast<unsigned char>(label[i])); ++i)
+        lanes = lanes * 10 + (label[i] - '0');
+    return lanes;
+}
+
 // The lanes are as measured. The generation drops while a card is idle, so a lower one is given as "up to" the maximum.
 std::string cardLink(const GpuInfo& g) {
     const std::string now = pcieLabel(g.pcieCurrent);
@@ -141,6 +151,10 @@ void graphics(const HardwareSnapshot& s, PcModel& model, std::map<std::string, s
             c.lines.push_back(std::to_string(*g.fanCount.value) + (*g.fanCount.value == 1 ? " fan" : " fans"));
         }
         if (g.driverVersion.hasValue()) c.lines.push_back("Driver " + *g.driverVersion.value);
+        const int now = lanesOf(pcieLabel(g.pcieCurrent));
+        const int most = lanesOf(pcieLabel(g.pcieMaximum));
+        if (!c.integrated && now > 0 && most > now)
+            c.warning = "Running on " + std::to_string(now) + " of " + std::to_string(most) + " PCIe lanes";
         if (!c.integrated) {
             model.links.push_back({c.id, "cpu", PcLinkKind::Pcie, cardLink(g)});
         }
@@ -284,6 +298,7 @@ void to_json(nlohmann::json& j, const PcModel& model) {
                                {"lines", c.lines},     {"status", c.status},         {"usedForRecording", c.usedForRecording},
                                {"holdsGame", c.holdsGame}, {"integrated", c.integrated}, {"empty", c.empty}};
         if (!c.reason.empty()) item["reason"] = c.reason;
+        if (!c.warning.empty()) item["warning"] = c.warning;
         if (!c.source.empty()) item["source"] = c.source;
         item["fans"] = c.fans ? nlohmann::json(*c.fans) : nlohmann::json(nullptr);
         components.push_back(std::move(item));

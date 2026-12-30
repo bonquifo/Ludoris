@@ -248,7 +248,7 @@ LibraryPage::LibraryPage(AppController& controller, QWidget* parent) : QWidget(p
     auto* footer = new QHBoxLayout;
     footer->setSpacing(10);
     footer->addWidget(makeIcon("clock", theme::kSecondary, 17));
-    footer->addWidget(makeLabel(tr("Performance figures are from each game\xE2\x80\x99s latest analysed baseline capture."), "note"));
+    footer->addWidget(makeLabel(tr("Figures are over each game\xE2\x80\x99s recordings with its current setup, or its latest analysed one."), "note"));
     footer->addStretch();
     auto* history = makeButton(tr("Session history") + QStringLiteral("  \u2192"), "link");
     connect(history, &QPushButton::clicked, this, &LibraryPage::historyRequested);

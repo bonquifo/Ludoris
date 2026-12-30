@@ -138,7 +138,6 @@ QPlainTextEdit#code:focus { border: 2px solid #c0f572; }
 QFrame#panel { background: #191d20; border: 1px solid #303539; border-radius: 10px; }
 QFrame#dropZone { background: #15191c; border: 1px dashed #56636a; border-radius: 9px; }
 QFrame#rule { background: #303539; max-height: 1px; min-height: 1px; border: none; }
-QFrame#drawer { background: #191e21; border-left: 1px solid #363c40; }
 
 QPushButton { background: #22272b; border: 1px solid #3b4348; border-radius: 7px; min-height: 39px; padding: 0 16px;
               font-weight: 600; }
@@ -161,6 +160,12 @@ QPushButton[variant="nav"] { text-align: left; background: transparent; border: 
 QPushButton[variant="nav"]:hover { background: #303538; }
 QPushButton[variant="nav"]:checked { background: #293327; color: #c0f572; font-weight: 600; }
 QPushButton[variant="nav"]:focus { border: 2px solid #c0f572; }
+
+QPushButton[variant="tab"] { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+                             color: #b9c0c6; min-height: 36px; padding: 0 6px; font-weight: 600; }
+QPushButton[variant="tab"]:hover { color: #f4f6f7; }
+QPushButton[variant="tab"]:checked { color: #f4f6f7; border-bottom: 2px solid #c0f572; }
+QPushButton[variant="tab"]:focus { color: #c0f572; border-bottom: 2px solid #c0f572; }
 
 QPushButton[variant="pick"] { background: #181c1f; border: 1px solid #363c40; border-radius: 8px; min-height: 41px;
                               padding: 0 14px; font-weight: 400; }

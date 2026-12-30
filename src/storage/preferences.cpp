@@ -111,6 +111,7 @@ const std::vector<PrefDef>& preferenceDefinitions() {
         v.push_back(enumPref("layout.filter", "layout", "all",
                              enumNames({"all", "with_reports", "inspected", "added_only", "missing"}), "Game library filter"));
         v.push_back(stringPref("layout.search", "layout", 256, "Game library search text"));
+        v.push_back(enumPref("ui.hardware_view", "layout", "3d", enumNames({"3d", "list"}), "How My hardware shows the PC"));
         v.push_back(intPref("capture.sample_interval_ms", "capture", 1000, 250, 5000, "Hardware sensor sampling interval (ms)"));
         v.push_back(intPref("capture.record_limit_s", "capture", 0, 60, 7200, "Maximum recording length (seconds; 0 = until the game closes)"));
         v.back().zeroMeansNone = true;

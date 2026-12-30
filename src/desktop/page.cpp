@@ -14,6 +14,7 @@ Page::Page(const QString& title, QWidget* parent) : QWidget(parent) {
     setObjectName("page");
     setAttribute(Qt::WA_StyledBackground);
     auto* outer = new QVBoxLayout(this);
+    outer_ = outer;
     outer->setContentsMargins(32, 27, 32, 0);
     outer->setSpacing(14);
 
@@ -59,6 +60,13 @@ quint64 Page::begin(const QString& message) {
 void Page::setStatus(const QString& message) {
     status_->setText(message);
     status_->setVisible(!message.isEmpty());
+}
+
+void Page::setEmbedded(bool embedded) {
+    embedded_ = embedded;
+    outer_->setContentsMargins(embedded ? 0 : 32, embedded ? 0 : 27, embedded ? 0 : 32, 0);
+    title_->setVisible(!embedded);
+    subtitle_->setVisible(!embedded);
 }
 
 void Page::setTitle(const QString& title) { title_->setText(title); }

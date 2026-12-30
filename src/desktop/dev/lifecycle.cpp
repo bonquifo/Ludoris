@@ -2,6 +2,7 @@
 
 #include "../capture_controller.h"
 #include "../main_window.h"
+#include "../pc3d/pc_view.h"
 #include "../performance_pages.h"
 #include "../tray.h"
 
@@ -14,6 +15,7 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTimer>
 
 #include <windows.h>
@@ -201,6 +203,40 @@ int runLifecycle(QApplication& app, MainWindow& window, CaptureController& captu
                 if (run->since.elapsed() < 6000) return;
                 run->result["reportShown"] = window.report().isVisible();
                 window.grab().save(out.filePath("report.png"));
+                // What the moving drawing of the report costs, with it scrolled into view and the window in front.
+                window.activateWindow();
+                for (auto* drawing : window.findChildren<pc3d::PcView*>()) {
+                    if (!drawing->isVisible()) continue;
+                    for (QWidget* up = drawing->parentWidget(); up; up = up->parentWidget())
+                        if (auto* area = qobject_cast<QScrollArea*>(up)) {
+                            area->ensureWidgetVisible(drawing);
+                            break;
+                        }
+                }
+                next(7);
+                return;
+            case 7:
+                if (run->since.elapsed() < 2000) return;
+                run->process = processCpu();
+                next(8);
+                return;
+            case 8: {
+                if (run->since.elapsed() < 8000) return;
+                bool moving = false;
+                for (auto* drawing : window.findChildren<pc3d::PcView*>()) moving = moving || drawing->animating();
+                run->result["drawingAnimating"] = moving;
+                run->result["windowActive"] = window.isActiveWindow();
+                run->result["reportOpenCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
+                window.grab().save(out.filePath("report-flow.png"));
+                // The same page with the drawing standing still, so that the animation's own cost is the difference.
+                for (auto* drawing : window.findChildren<pc3d::PcView*>()) drawing->stillForInspection(true);
+                run->process = processCpu();
+                next(9);
+                return;
+            }
+            case 9:
+                if (run->since.elapsed() < 8000) return;
+                run->result["reportStillCpuPercentOfOneCore"] = 100.0 * (processCpu() - run->process) / (run->since.elapsed() / 1000.0);
                 finish({});
                 return;
             default: return;

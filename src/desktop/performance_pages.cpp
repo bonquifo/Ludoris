@@ -1,10 +1,13 @@
 #include "performance_pages.h"
 
+#include "flow_view.h"
+
 #include "how_pages.h"
 
 #include "analysis/report/report_service.h"
 #include "analysis/services/session_service.h"
 #include "application/format.h"
+#include "application/game_analysis.h"
 #include "charts.h"
 #include "platform/text.h"
 #include "theme.h"
@@ -15,10 +18,12 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QMessageBox>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace ludoris::desktop {
 
@@ -106,13 +111,13 @@ void HistoryPage::show(const application::HistoryView& view) {
         auto* grid = new QGridLayout;
         grid->setHorizontalSpacing(18);
         grid->setVerticalSpacing(0);
-        const int stretches[] = {31, 20, 20, 20, 0, 0};
-        for (int i = 0; i < 6; ++i) grid->setColumnStretch(i, stretches[i]);
-        const QStringList headings{tr("RUN"), tr("DURATION"), tr("AVG FPS"), tr("1% LOW"), tr("REPORT")};
+        const int stretches[] = {31, 20, 20, 20, 0, 0, 0};
+        for (int i = 0; i < 7; ++i) grid->setColumnStretch(i, stretches[i]);
+        const QStringList headings{tr("RUN"), tr("DURATION"), tr("AVG FPS"), tr("1% LOW"), tr("REPORT"), tr("IN ANALYSIS")};
         for (int i = 0; i < headings.size(); ++i) grid->addWidget(makeLabel(headings[i], "eyebrow"), 0, i);
         int row = 1;
         for (const auto& run : group.runs) {
-            grid->addWidget(makeRule(), row++, 0, 1, 6);
+            grid->addWidget(makeRule(), row++, 0, 1, 7);
             auto* names = new QVBoxLayout;
             names->setContentsMargins(0, 13, 0, 13);
             names->setSpacing(2);
@@ -143,12 +148,30 @@ void HistoryPage::show(const application::HistoryView& view) {
                 QMenu menu;
                 menu.addAction(tr("Open report"), this, [this, view, id] { emit navigate(to(Screen::Report, view, id)); });
                 menu.addAction(tr("Inspect timeline"), this, [this, view, id] { emit navigate(to(Screen::Trace, view, id)); });
-                menu.addAction(tr("Export\xE2\x80\xA6"), this, [this, id] { exportSession(id); });
+                menu.addAction(tr("Export\xE2\x80\xA6"), this, [this, id] {
+                    exportSessionDialog(this, controller_, id, [this](const QString& text) { setStatus(text); });
+                });
                 menu.addSeparator();
-                menu.addAction(tr("Delete\xE2\x80\xA6"), this, [this, id] { removeSession(id); });
+                menu.addAction(tr("Delete\xE2\x80\xA6"), this, [this, id] {
+                    confirmRemoveSession(this, controller_, id, [this](const QString& error) {
+                        this->open(game_);
+                        if (!error.isEmpty()) setStatus(error);
+                    });
+                });
                 menu.exec(more->mapToGlobal(QPoint(0, more->height())));
             });
-            grid->addWidget(more, row, 5, Qt::AlignRight | Qt::AlignVCenter);
+            grid->addWidget(more, row, 6, Qt::AlignRight | Qt::AlignVCenter);
+            // Only finished recordings are part of the game analysis.
+            if (run.completed) {
+                auto* included = new ToggleSwitch(tr("%1 %2 is part of the game analysis").arg(qs(run.title), qs(run.subtitle)));
+                included->setChecked(run.included);
+                included->setToolTip(tr("Off leaves this recording out of the game analysis."));
+                connect(included, &QAbstractButton::toggled, this, [this, id = run.id](bool on) {
+                    const auto saved = application::setIncludedInAnalysis(controller_.store(), id, on);
+                    if (!saved) setStatus(qs(saved.error().userMessage));
+                });
+                grid->addWidget(included, row, 5, Qt::AlignLeft | Qt::AlignVCenter);
+            }
             ++row;
         }
         layout->addLayout(grid);
@@ -183,18 +206,19 @@ void HistoryPage::show(const application::HistoryView& view) {
     body()->addStretch();
 }
 
-void HistoryPage::exportSession(const SessionId& session) {
+void exportSessionDialog(QWidget* parent, AppController& controller, const SessionId& session,
+                         const std::function<void(const QString&)>& status) {
     QString chosen;
-    const QString path = QFileDialog::getSaveFileName(
-        this, tr("Export session report"), QString(), tr("Web page (*.html);;JSON (*.json);;CSV (*.csv)"), &chosen);
+    const QString path = QFileDialog::getSaveFileName(parent, HistoryPage::tr("Export session report"), QString(),
+                                                      HistoryPage::tr("Web page (*.html);;JSON (*.json);;CSV (*.csv)"), &chosen);
     if (path.isEmpty()) return;
     const auto format = path.endsWith(".json", Qt::CaseInsensitive) ? analysis::ExportFormat::Json
                         : path.endsWith(".csv", Qt::CaseInsensitive) ? analysis::ExportFormat::Csv
                                                                      : analysis::ExportFormat::Html;
-    const bool includePaths = controller_.flag("privacy.include_paths_in_exports");
-    setStatus(tr("Exporting\xE2\x80\xA6"));
-    AppController* c = &controller_;
-    controller_.run(
+    const bool includePaths = controller.flag("privacy.include_paths_in_exports");
+    status(HistoryPage::tr("Exporting\xE2\x80\xA6"));
+    AppController* c = &controller;
+    controller.run(
         [c, session, format, includePaths, file = std::filesystem::path(path.toStdWString())] {
             analysis::ReportService reports(c->store(), storage::RedactionContext::fromEnvironment(includePaths));
             if (auto observed = application::sessionTraits(c->store(), session))
@@ -202,34 +226,33 @@ void HistoryPage::exportSession(const SessionId& session) {
             const auto result = reports.exportSession(session, format, file);
             return result ? std::string() : result.error().userMessage;
         },
-        [this, path](std::string error) {
-            setStatus(error.empty() ? tr("Saved %1").arg(QFileInfo(path).fileName()) : qs(error));
+        [status, path](std::string error) {
+            status(error.empty() ? HistoryPage::tr("Saved %1").arg(QFileInfo(path).fileName()) : qs(error));
         });
 }
 
-void HistoryPage::removeSession(const SessionId& session) {
-    if (QMessageBox::question(this, tr("Delete session"),
-                              tr("Delete this recording and its analysis from this PC? This cannot be undone."),
+void confirmRemoveSession(QWidget* parent, AppController& controller, const SessionId& session,
+                          const std::function<void(const QString&)>& removed) {
+    if (QMessageBox::question(parent, HistoryPage::tr("Delete session"),
+                              HistoryPage::tr("Delete this recording and its analysis from this PC? This cannot be undone."),
                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
         return;
-    AppController* c = &controller_;
-    controller_.run(
+    AppController* c = &controller;
+    controller.run(
         [c, session] {
             analysis::SessionService sessions(c->store());
             const auto result = sessions.remove(session);
             return result ? std::string() : result.error().userMessage;
         },
-        [this](std::string error) {
-            open(game_);
-            if (!error.empty()) setStatus(qs(error));
-        });
+        [removed](std::string error) { removed(qs(error)); });
 }
 
 // ---- report ----
 
 ReportPage::ReportPage(AppController& controller, QWidget* parent) : Page(tr("Session report"), parent), controller_(controller) {}
 
-void ReportPage::open(const std::optional<SessionId>& session) {
+void ReportPage::open(const std::optional<SessionId>& session, const std::optional<std::string>& rule) {
+    rule_ = rule;
     const quint64 ticket = begin(session ? tr("Reading the recording\xE2\x80\xA6") : QString());
     if (!session) {
         showEmpty(tr("No session chosen"), tr("Open a recording from session history."), tr("Go to Sessions"), to(Screen::Sessions));
@@ -251,6 +274,8 @@ void ReportPage::show(const application::ReportView& view) {
     addAction(tr("Inspect timeline"), "", "trace", to(Screen::Trace, view.game, view.session));
     addAction(tr("View findings"), "primary", "search", to(Screen::Findings, view.game, view.session));
 
+    // The game page's numbers come from every recording; these are this one's.
+    body()->addWidget(makeLabel(tr("THIS RECORDING"), "eyebrow"));
     auto* tiles = makePanel();
     auto* tileRow = new QHBoxLayout(tiles);
     tileRow->setContentsMargins(0, 0, 0, 0);
@@ -358,6 +383,24 @@ void ReportPage::show(const application::ReportView& view) {
         about->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
         connect(about, &QPushButton::clicked, this, [this, items = view.observed] { showTraits(window(), items); });
         body()->addWidget(about);
+    }
+    // Where the work went in this recording.
+    auto* flow = new FlowPanel(controller_);
+    connect(flow, &FlowPanel::navigate, this, &ReportPage::navigate);
+    body()->addWidget(flow);
+    application::FlowWindow window;
+    if (rule_) window = {application::FlowWindow::Kind::Finding, 0, 0, *rule_};
+    flow->showRecording(view.session, window);
+    if (rule_) {
+        auto once = std::make_shared<QMetaObject::Connection>();
+        *once = connect(flow, &FlowPanel::loaded, this, [this, flow, once] {
+            disconnect(*once);
+            for (QWidget* up = flow->parentWidget(); up; up = up->parentWidget())
+                if (auto* area = qobject_cast<QScrollArea*>(up)) {
+                    area->ensureWidgetVisible(flow, 0, 0);
+                    break;
+                }
+        });
     }
     for (const auto& note : view.notes) body()->addWidget(makeLabel(qs(note), "note", true));
 }
@@ -556,6 +599,11 @@ void FindingsPage::show(const application::FindingsView& view) {
         for (const auto& l : finding.limitations) more << QStringLiteral("\u2022 ") + qs(l);
         if (!more.isEmpty()) text->setToolTip(tr("Also possible, and limits of this check:\n%1").arg(more.join('\n')));
         list->addWidget(text);
+        if (!finding.ruleId.empty() && finding.badge != application::Badge::Clear) {
+            Destination moments = to(Screen::Report, view.game, view.session);
+            moments.rule = finding.ruleId;
+            list->addWidget(link(tr("Show in system flow"), moments));
+        }
     }
     if (!view.alsoClear.empty() || !view.notChecked.empty()) {
         list->addWidget(makeRule());

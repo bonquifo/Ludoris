@@ -15,7 +15,10 @@ class QVBoxLayout;
 namespace ludoris::desktop {
 
 enum class Screen { Library, AddGame, Profile, Hardware, Estimate, Capture, Sessions, Report, Trace, Findings, Retest, Compare,
-                    Preferences, Limited };
+                    Preferences, Limited, Game };
+
+// The tabs of the game page, in order.
+enum class GameTab { Overview, Sessions, Estimates, HowItWorks, Files, Settings };
 
 struct Destination {
     Screen screen = Screen::Library;
@@ -24,6 +27,8 @@ struct Destination {
     std::optional<SessionId> other;                  // the retest of a comparison
     std::optional<double> seconds;                   // a moment to show in the trace
     std::optional<TestConditions> conditions;        // to pre-fill an estimate or a capture
+    std::optional<GameTab> tab;                      // for Screen::Game
+    std::optional<std::string> rule;                 // a finding whose moments the report's system flow shows
 };
 
 // Text from the backend is UTF-8.
@@ -33,6 +38,8 @@ class Page : public QWidget {
     Q_OBJECT
 public:
     Page(const QString& title, QWidget* parent = nullptr);
+    // Inside the game page, which shows the game: no title or subtitle of its own, and no outer margins.
+    void setEmbedded(bool embedded);
 
 signals:
     void navigate(const ludoris::desktop::Destination& destination);
@@ -58,6 +65,8 @@ protected:
 private:
     QLabel* title_ = nullptr;
     QLabel* subtitle_ = nullptr;
+    QVBoxLayout* outer_ = nullptr;
+    bool embedded_ = false;
     QLabel* status_ = nullptr;
     QHBoxLayout* actions_ = nullptr;
     QVBoxLayout* body_ = nullptr;

@@ -19,16 +19,12 @@ namespace ludoris::desktop {
 
 class AddGamePage;
 class CapturePage;
-class ComparePage;
-class EstimatePage;
-class FindingsPage;
+class GamePage;
 class HistoryPage;
 class PreferencesPage;
+class RecentPage;
 class ReportPage;
-class RetestPage;
-class TracePage;
 class Tray;
-class Drawer;
 class HardwarePage;
 class LibraryPage;
 class ProfilePage;
@@ -51,23 +47,27 @@ public:
     void showAddGame();
     // Brings the window forward on "Add a game" with `path` chosen; the player still starts the inspection.
     void openPath(const QString& path);
+    // The game page of the chosen game, on its Overview or a given tab.
+    void showGame(GameTab tab = GameTab::Overview);
     void showProfile();
     void showStructure();
     void showHowItWorks();
     void showHardware();
-    // The game the profile pages describe: the one last opened.
+    void showRecent();
+    // The game the pages describe: the one last opened.
     void chooseGame(const ludoris::GameId& game);
 
     LibraryPage& library() { return *library_; }
     AddGamePage& addGame() { return *addGame_; }
-    Drawer& drawer() { return *drawer_; }
-    ProfilePage& profile() { return *profile_; }
-    StructurePage& structure() { return *structure_; }
-    HowItWorksPage& howItWorks() { return *howItWorks_; }
+    GamePage& gamePage() { return *gamePage_; }
+    ProfilePage& profile();
+    StructurePage& structure();
+    HowItWorksPage& howItWorks();
     HardwarePage& hardware() { return *hardware_; }
+    RecentPage& recent() { return *recent_; }
     storage::Store* libraryStore() { return &controller_.store(); }
-    HistoryPage& history() { return *history_; }
-    ReportPage& report() { return *report_; }
+    HistoryPage& history();
+    ReportPage& report();
     Tray& tray() { return *tray_; }
     Overlay& overlay() { return *overlay_; }
     // Puts the window on screen (from the tray). Never called while a recording is running unless the player asked.
@@ -92,6 +92,9 @@ private:
     // Closing the window keeps Ludoris in the tray (asked for directly, or because it is watching for games).
     bool staysInTray();
     void finishCapture(const SessionId& session, const GameId& game);
+    // The game a recording belongs to.
+    std::optional<GameId> gameOf(const std::optional<SessionId>& session);
+    void showGamePage();
     // Stop & save, discard, keep running or stay: asked before anything would end a capture.
     void confirmEndCapture();
     void quit();
@@ -102,17 +105,11 @@ private:
     AutoCapture* watch_ = nullptr;
     std::unique_ptr<Overlay> overlay_;   // a window of its own, so it can sit over the game while this one is hidden
     CapturePage* capturePage_ = nullptr;
-    HistoryPage* history_ = nullptr;
-    ReportPage* report_ = nullptr;
-    TracePage* trace_ = nullptr;
-    FindingsPage* findings_ = nullptr;
-    RetestPage* retest_ = nullptr;
-    EstimatePage* estimate_ = nullptr;
-    ComparePage* compare_ = nullptr;
+    GamePage* gamePage_ = nullptr;
+    RecentPage* recent_ = nullptr;
     PreferencesPage* preferences_ = nullptr;
     QPushButton* captureNav_ = nullptr;
     QPushButton* sessionsNav_ = nullptr;
-    QPushButton* compareNav_ = nullptr;
     QPushButton* preferencesNav_ = nullptr;
     QLabel* captureDot_ = nullptr;
     QLabel* captureText_ = nullptr;
@@ -123,13 +120,9 @@ private:
     QLabel* crumb_ = nullptr;
     QLabel* gpu_ = nullptr;
     QPushButton* gamesNav_ = nullptr;
-    QPushButton* profileNav_ = nullptr;
     QPushButton* hardwareNav_ = nullptr;
     HardwarePage* hardware_ = nullptr;
     std::optional<GameId> game_;
-    ProfilePage* profile_ = nullptr;
-    StructurePage* structure_ = nullptr;
-    HowItWorksPage* howItWorks_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     LibraryPage* library_ = nullptr;
     AddGamePage* addGame_ = nullptr;
@@ -138,7 +131,6 @@ private:
     QPushButton* offerAdd_ = nullptr;
     QPushButton* offerRefuse_ = nullptr;
     QPushButton* offerClose_ = nullptr;
-    Drawer* drawer_ = nullptr;
 };
 
 }  // namespace ludoris::desktop

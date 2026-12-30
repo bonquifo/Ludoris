@@ -37,7 +37,9 @@ machine; its builds are only read by tests, never started.
 ## Reproducing the build
 ```
 powershell -File tools\bootstrap.ps1            # vcpkg at the pin, PresentMon 2.6.1, REA + Node.js (hash-verified)
-# Desktop presets only: vcpkg also builds Qt 6.12.1 (qtbase with widgets, png, jpeg; qtsvg) on first configure.
+# Desktop presets only: vcpkg also builds Qt 6.12.1 (qtbase with widgets, png, jpeg; qtsvg; qtshadertools) on first
+# configure. qtshadertools is used only for its qsb tool, which compiles the 3D drawing's shaders (GLSL to HLSL) at
+# build time; no file of it is linked or shipped. It is offered under LGPL 3, like the rest of Qt used here.
 # The binary cache it leaves in external\vcpkg-binary-cache\ is local only and ignored by git.
 powershell -File tools\build.ps1 -Preset x64-release
 powershell -File tools\test.ps1 -Preset x64-release -Suite fast

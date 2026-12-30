@@ -266,7 +266,9 @@ TEST(GameFlow, AllRecordingsOfTheSetupAreAddedTogether) {
     EXPECT_NEAR(*f.part("gpu")->find("gpu.util")->average, 99.0, 1e-9);
     EXPECT_EQ(f.paceBy, "gpu");
     EXPECT_EQ(f.paceText, "The graphics card set the pace in 2 of 2");
-    EXPECT_TRUE(std::any_of(f.marks.begin(), f.marks.end(), [](const FlowMark& m) { return m.ruleId == "D01" && m.partId == "gpu"; }));
+    EXPECT_TRUE(std::any_of(f.marks.begin(), f.marks.end(), [](const FlowMark& m) {
+        return m.ruleId == "D01" && m.partId == "gpu" && m.recordings >= 1 && m.recordings <= m.of && m.of == 2;
+    }));
     EXPECT_TRUE(f.series.empty());
 }
 

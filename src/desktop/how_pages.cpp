@@ -98,6 +98,24 @@ void addItems(QVBoxLayout* into, const std::vector<application::TraitItem>& item
     into->addStretch();
 }
 
+// What the engine's own files and log say, with where each line was read.
+void addEngine(QVBoxLayout* into, const application::EngineSection& section) {
+    into->addWidget(makeLabel(section.engine == "unity" ? QStringLiteral("UNITY ENGINE")
+                              : section.engine == "unreal" ? QStringLiteral("UNREAL ENGINE") : QStringLiteral("ENGINE"),
+                              "eyebrow"));
+    for (const auto& line : section.lines) {
+        auto* row = new QWidget;
+        auto* column = new QVBoxLayout(row);
+        column->setContentsMargins(0, 6, 0, 6);
+        column->setSpacing(2);
+        column->addWidget(makeLabel(text(line.text), "secondary", true));
+        column->addWidget(makeLabel(text(line.how) + (line.observed ? QString() : HowItWorksPage::tr(" Likely, not certain.")),
+                                    "note", true));
+        row->setAccessibleName(text(line.text));
+        into->addWidget(row);
+    }
+}
+
 }  // namespace
 
 void showTraits(QWidget* parent, const std::vector<application::TraitItem>& items) {
@@ -123,14 +141,16 @@ HowItWorksPage::HowItWorksPage(AppController& controller, QWidget* parent) : QWi
     heading->setSpacing(12);
     auto* titles = new QVBoxLayout;
     titles->setSpacing(2);
-    titles->addWidget(makeLabel(tr("How this game works"), "h1"));
+    title_ = makeLabel(tr("How this game works"), "h1");
+    titles->addWidget(title_);
     subtitle_ = makeLabel({}, "secondary", true);
     titles->addWidget(subtitle_);
     heading->addLayout(titles, 1);
-    auto* back = makeButton(tr("Back to profile"), {}, "back");
-    connect(back, &QPushButton::clicked, this, &HowItWorksPage::backRequested);
-    heading->addWidget(back, 0, Qt::AlignVCenter);
+    back_ = makeButton(tr("Back to profile"), {}, "back");
+    connect(back_, &QPushButton::clicked, this, &HowItWorksPage::backRequested);
+    heading->addWidget(back_, 0, Qt::AlignVCenter);
     page->addLayout(heading);
+    page_ = page;
     status_ = makeLabel({}, "secondary", true);
     page->addWidget(status_);
 
@@ -181,6 +201,12 @@ HowItWorksPage::HowItWorksPage(AppController& controller, QWidget* parent) : QWi
     describe();
 }
 
+void HowItWorksPage::setEmbedded(bool embedded) {
+    page_->setContentsMargins(embedded ? 0 : 32, embedded ? 0 : 27, embedded ? 0 : 32, embedded ? 0 : 24);
+    title_->setVisible(!embedded);
+    back_->setVisible(!embedded);
+}
+
 void HowItWorksPage::setGame(const std::optional<GameId>& game) {
     if (game != game_) {
         status_->clear();
@@ -206,7 +232,7 @@ void HowItWorksPage::reload() {
     controller_.run(
         [controller, id = *game_] {
             return Loaded{application::howItWorks(controller->store(), id), application::experimentsFor(controller->store(), id),
-                          application::experimentSessions(controller->store(), id)};
+                          application::experimentSessions(controller->store(), id), application::engineSection(controller->store(), id)};
         },
         [this, generation](Loaded loaded) {
             if (generation == generation_) show(loaded);
@@ -225,6 +251,7 @@ void HowItWorksPage::show(const Loaded& loaded) {
     if (view.otherBuildRecordings > 0)
         subtitle += tr("; %n of another version of the program left out", nullptr, view.otherBuildRecordings);
     subtitle_->setText(subtitle);
+    if (loaded.engine && !loaded.engine.value().lines.empty()) addEngine(items_, loaded.engine.value());
     addItems(items_, view.items, [this](const std::string& experiment) {
         const int index = question_->findData(text(experiment));
         if (index >= 0) question_->setCurrentIndex(index);

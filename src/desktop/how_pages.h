@@ -2,6 +2,7 @@
 // "How this game works" (GAME_INSIGHT_PLAN WP6 and WP7): what the files, settings and recordings show, with how sure each
 // item is and why, and the guided experiments that answer what they leave open.
 #include "app_controller.h"
+#include "application/engine_section.h"
 #include "application/experiments.h"
 #include "application/traits_explain.h"
 
@@ -27,6 +28,8 @@ public:
 
     void setGame(const std::optional<GameId>& game);
     void reload();
+    // Inside the game page: no title, way back or outer margins of its own.
+    void setEmbedded(bool embedded);
 
 signals:
     void backRequested();
@@ -37,6 +40,7 @@ private:
         Result<application::HowItWorksView> view;
         Result<std::vector<application::ExperimentView>> experiments;
         Result<std::vector<application::SessionChoice>> sessions;
+        Result<application::EngineSection> engine;
     };
     void show(const Loaded& loaded);
     void showExperiments(const Loaded& loaded);
@@ -49,6 +53,9 @@ private:
     std::vector<application::SessionChoice> sessions_;
     quint64 generation_ = 0;
 
+    QVBoxLayout* page_ = nullptr;
+    QLabel* title_ = nullptr;
+    QPushButton* back_ = nullptr;
     QLabel* subtitle_ = nullptr;
     QLabel* status_ = nullptr;
     QVBoxLayout* items_ = nullptr;

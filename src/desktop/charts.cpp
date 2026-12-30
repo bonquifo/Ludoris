@@ -4,10 +4,12 @@
 #include "page.h"
 #include "theme.h"
 
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QToolTip>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -25,6 +27,92 @@ double ceiling(double value) {
 }
 
 }  // namespace
+
+TrendChart::TrendChart(std::vector<Point> points, QWidget* parent) : QWidget(parent), points_(std::move(points)) {
+    setAccessibleName(tr("Trend over the recordings"));
+    QStringList lines;
+    for (const auto& p : points_) lines << p.detail;
+    setAccessibleDescription(lines.join(QStringLiteral("; ")));
+}
+
+double TrendChart::xOf(std::size_t index) const {
+    const double left = 46, right = width() - 18;
+    if (points_.size() < 2) return (left + right) / 2;
+    return left + 10 + (right - left - 20) * static_cast<double>(index) / static_cast<double>(points_.size() - 1);
+}
+
+void TrendChart::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF plot = QRectF(rect()).adjusted(46, 8, -18, -26);
+    double highest = 0;
+    for (const auto& point : points_) highest = std::max({highest, point.avgFps.value_or(0), point.lowFps.value_or(0)});
+    if (highest <= 0) {
+        p.setPen(theme::kSecondary);
+        p.drawText(rect(), Qt::AlignCenter, tr("No figures yet."));
+        return;
+    }
+    const double top = std::ceil(highest * 1.15 / 10.0) * 10.0;
+    const auto y = [&](double fps) { return plot.bottom() - plot.height() * std::clamp(fps / top, 0.0, 1.0); };
+    p.setFont(theme::font(12));
+    for (int i = 0; i <= 2; ++i) {
+        const double value = top * i / 2;
+        p.setPen(QPen(QColor(0x30, 0x35, 0x39), 1));
+        p.drawLine(QPointF(plot.left(), y(value)), QPointF(plot.right(), y(value)));
+        p.setPen(theme::kSecondary);
+        p.drawText(QRectF(0, y(value) - 9, 40, 18), Qt::AlignRight | Qt::AlignVCenter, QString::number(value, 'f', 0));
+    }
+    for (std::size_t i = 1; i < points_.size(); ++i) {
+        if (!points_[i].changed) continue;
+        const double x = (xOf(i - 1) + xOf(i)) / 2;
+        p.setPen(QPen(theme::kOrange, 1, Qt::DashLine));
+        p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+    }
+    const auto series = [&](const QColor& color, const auto& value) {
+        std::optional<QPointF> last;
+        for (std::size_t i = 0; i < points_.size(); ++i) {
+            const std::optional<double> v = value(points_[i]);
+            if (!v) {
+                last.reset();
+                continue;
+            }
+            const QPointF at(xOf(i), y(*v));
+            p.setPen(QPen(color, 2));
+            if (last) p.drawLine(*last, at);
+            p.setBrush(color);
+            p.drawEllipse(at, 3.5, 3.5);
+            last = at;
+        }
+    };
+    series(theme::kLime, [](const Point& point) { return point.avgFps; });
+    series(theme::kBlue, [](const Point& point) { return point.lowFps; });
+    p.setPen(theme::kLime);
+    p.drawText(QRectF(plot.left(), plot.bottom() + 6, 90, 18), Qt::AlignLeft, tr("Average FPS"));
+    p.setPen(theme::kBlue);
+    p.drawText(QRectF(plot.left() + 104, plot.bottom() + 6, 80, 18), Qt::AlignLeft, tr("1% low"));
+    p.setPen(theme::kOrange);
+    p.drawText(QRectF(plot.left() + 190, plot.bottom() + 6, 200, 18), Qt::AlignLeft, tr("Dashed: something changed"));
+}
+
+void TrendChart::mousePressEvent(QMouseEvent* event) {
+    for (std::size_t i = 0; i < points_.size(); ++i)
+        if (std::fabs(xOf(i) - event->position().x()) < 14) return emit picked(static_cast<int>(i));
+}
+
+bool TrendChart::event(QEvent* event) {
+    if (event->type() == QEvent::ToolTip) {
+        const auto* help = static_cast<QHelpEvent*>(event);
+        std::optional<std::size_t> nearest;
+        for (std::size_t i = 0; i < points_.size(); ++i)
+            if (std::fabs(xOf(i) - help->pos().x()) < 14 &&
+                (!nearest || std::fabs(xOf(i) - help->pos().x()) < std::fabs(xOf(*nearest) - help->pos().x())))
+                nearest = i;
+        if (nearest) QToolTip::showText(help->globalPos(), points_[*nearest].detail, this);
+        else QToolTip::hideText();
+        return true;
+    }
+    return QWidget::event(event);
+}
 
 FrameChart::FrameChart(std::vector<application::ChartBucket> buckets, std::vector<application::Spike> spikes,
                        std::optional<double> targetFps, double seconds, QWidget* parent)

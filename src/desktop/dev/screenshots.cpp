@@ -4,18 +4,22 @@
 
 #include "../add_game_page.h"
 #include "../conditions_dialog.h"
-#include "../drawer.h"
+#include "../flow_view.h"
+#include "../game_page.h"
 #include "../hardware_page.h"
 #include "../library_page.h"
 #include "../main_window.h"
 #include "../overlay.h"
+#include "../pc3d/pc_view.h"
 #include "../profile_pages.h"
 #include "../tray.h"
 #include "application/estimate.h"
+#include "application/flow.h"
 #include "application/sessions.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAccessible>
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
@@ -71,6 +75,126 @@ void audit(const QWidget& window, const QString& screen, QStringList& out) {
     out << QStringLiteral("%1: %2 controls checked").arg(screen).arg(controls);
 }
 
+// Example machines, to look at the drawing in shapes this PC does not have.
+application::PcModel exampleMachine(const QString& shape) {
+    using application::PcComponent;
+    using application::PcKind;
+    using application::PcLinkKind;
+    application::PcModel m;
+    const bool laptop = shape == "laptop";
+    m.formFactor = laptop ? "laptop" : "desktop";
+    const auto add = [&m](const std::string& id, PcKind kind, const std::string& title, std::vector<std::string> lines) {
+        PcComponent c;
+        c.id = id;
+        c.kind = kind;
+        c.title = title;
+        c.lines = std::move(lines);
+        c.source = "example";
+        m.components.push_back(std::move(c));
+    };
+    const int cards = shape == "two-cards" ? 2 : 1;
+    const bool integrated = shape != "two-cards" && shape != "missing";
+    const int memorySlots = shape == "laptop" ? 2 : shape == "many-drives" ? 8 : 4;
+    const int drives = shape == "many-drives" ? 7 : shape == "laptop" ? 1 : 2;
+    const int screens = shape == "many-drives" ? 5 : shape == "two-cards" ? 3 : shape == "laptop" ? 2 : 1;
+    add("board", PcKind::Board, laptop ? "Laptop mainboard" : "Mainboard", {"Example board"});
+    add("cpu", PcKind::Processor, "AMD Ryzen 7 7800X3D 8-Core Processor", {"8 cores, 16 threads", "96 MB L3 cache"});
+    for (int i = 0; i < memorySlots; ++i) {
+        const bool filled = shape == "many-drives" || i < 2;
+        add("mem" + std::to_string(i), PcKind::MemorySlot, filled ? "16 GB DDR5 memory" : "Empty memory slot",
+            filled ? std::vector<std::string>{"6000 MT/s"} : std::vector<std::string>{});
+        m.components.back().empty = !filled;
+        if (filled) m.links.push_back({m.components.back().id, "cpu", PcLinkKind::Memory, "DDR5 6000 MT/s"});
+    }
+    for (int i = 0; i < cards; ++i) {
+        const std::string id = "gpu" + std::to_string(i);
+        add(id, PcKind::Graphics, i == 0 ? "NVIDIA GeForce RTX 4080" : "NVIDIA GeForce RTX 3060",
+            {"16 GB video memory", "Up to PCIe 4.0 x16"});
+        m.components.back().usedForRecording = i == 0;
+        if (shape != "missing") m.components.back().fans = i == 0 ? 3 : 2;
+        if (i == 1) m.components.back().warning = "Running on 4 of 16 PCIe lanes";
+        m.links.push_back({id, "cpu", PcLinkKind::Pcie, i == 1 ? "PCIe 4.0 x4" : "PCIe 4.0 x16"});
+    }
+    if (integrated) {
+        add("gpu" + std::to_string(cards), PcKind::Graphics, "AMD Radeon Graphics", {"Built into the processor"});
+        m.components.back().integrated = true;
+    }
+    for (int i = 0; i < drives; ++i) {
+        const std::string id = "drive" + std::to_string(i);
+        const bool nvme = i < 2;
+        add(id, PcKind::Drive, nvme ? "Example NVMe 2 TB" : "Example SATA 4 TB", {nvme ? "2 TB NVMe SSD" : "4 TB SATA HDD"});
+        m.components.back().holdsGame = i == 0;
+        m.links.push_back({id, nvme ? "cpu" : "board", nvme ? PcLinkKind::Pcie : PcLinkKind::Sata, nvme ? "PCIe 4.0 x4" : "SATA"});
+    }
+    for (int i = 0; i < screens; ++i) {
+        const std::string id = "display" + std::to_string(i);
+        add(id, PcKind::Display, laptop && i == 0 ? "Built-in screen" : "Example monitor", {"2560 \u00D7 1440 at 165 Hz"});
+        m.links.push_back({i == 1 && integrated ? "gpu" + std::to_string(cards) : "gpu0", id, PcLinkKind::Display,
+                           laptop && i == 0 ? "internal" : "DisplayPort"});
+    }
+    if (shape == "missing") {
+        auto& drive = m.components[m.components.size() - 2];
+        drive.status = MetricStatus::Ambiguous;
+        drive.reason = "Windows did not say which drive holds this volume";
+    }
+    return m;
+}
+
+// Brings the system flow of the page on screen into view; false when there is none.
+bool showFlow(const QWidget& window) {
+    for (auto* flow : window.findChildren<FlowPanel*>()) {
+        if (!flow->isVisibleTo(&window)) continue;
+        for (QWidget* up = flow->parentWidget(); up; up = up->parentWidget())
+            if (auto* area = qobject_cast<QScrollArea*>(up)) {
+                area->verticalScrollBar()->setValue(flow->mapTo(area->widget(), QPoint(0, 0)).y() - 8);
+                return true;
+            }
+    }
+    return false;
+}
+
+// One real recording's figures, changed into a case this PC does not produce on request.
+application::FlowView exampleFlow(application::FlowView view, const QString& shape) {
+    const auto value = [&view](const char* part, const char* id, double average, double maximum) {
+        for (auto& p : view.parts) {
+            if (p.id != part) continue;
+            for (auto& v : p.values) {
+                if (v.id != id) continue;
+                v.average = average;
+                v.maximum = maximum;
+                v.status = MetricStatus::Ok;
+            }
+        }
+    };
+    view.marks.clear();
+    if (shape == "cpu-bound") {
+        value("gpu", "gpu.util", 46, 61);
+        value("cpu", "cpu.cores", 6.4, 7.9);
+        value("cpu", "cpu.busiest_thread", 98, 100);
+        view.paceBy = "cpu";
+        view.paceText = "The processor set the pace (possible)";
+        view.marks.push_back({"cpu", "cpu.thread", "", "warning", "possible", "One thread of the game was busy nearly all the time"});
+    } else if (shape == "storage-stall") {
+        value("disk", "disk.read", 2.1e9, 3.4e9);
+        value("disk", "disk.queue", 14, 61);
+        view.paceBy = "not_determined";
+        view.paceText = "What set the pace could not be determined";
+        view.marks.push_back({"disk", "storage.stall", "", "warning", "possible", "Frames stalled while the drive was busy"});
+    } else {   // no-nvml: nothing from NVIDIA's library
+        view.paceBy = "not_determined";
+        view.paceText = "What set the pace could not be determined";
+        for (auto& p : view.parts) {
+            if (p.id != "gpu" && p.id != "pcie") continue;
+            for (auto& v : p.values) {
+                v.average.reset();
+                v.maximum.reset();
+                v.status = MetricStatus::Unsupported;
+            }
+        }
+    }
+    return view;
+}
+
 }  // namespace
 
 int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDirectory) {
@@ -121,10 +245,23 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
     if (window.library().shownGames() > 0) {
         const auto game = application::loadLibrary(*window.libraryStore(), {}, application::systemNow());
         if (game && !game.value().games.empty()) {
-            window.drawer().open(game.value().games.front());
-            shot("18-overview");
-            window.drawer().close();
             window.chooseGame(game.value().games.front().id);
+            window.showGame(GameTab::Overview);
+            settle(3000);
+            shot("18-game-overview");
+            if (showFlow(window)) {
+                settle(4000);
+                shot("18-game-overview-flow");
+            }
+            window.showGame(GameTab::Sessions);
+            settle(3000);
+            shot("18-game-sessions");
+            window.showGame(GameTab::Estimates);
+            settle(3000);
+            shot("18-game-estimates");
+            window.showGame(GameTab::Settings);
+            settle(3000);
+            shot("18-game-settings");
             window.showProfile();
             shot("04-profile");
             window.showStructure();
@@ -155,9 +292,38 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
             window.showLibrary();
         }
     }
+    window.showRecent();
+    settle(5000);
+    shot("26-recent-sessions");
     window.showHardware();
     settle(8000);
     shot("05-hardware");
+    window.hardware().drawing().selectPart(QStringLiteral("cpu"));
+    emit window.hardware().drawing().partChosen(QStringLiteral("cpu"));
+    shot("05-hardware-chosen");
+    for (const char* shape : {"two-cards", "laptop", "many-drives", "missing"}) {
+        window.hardware().drawing().setScene(pc3d::buildScene(exampleMachine(shape)));
+        shot(QStringLiteral("27-drawing-") + shape);
+    }
+    window.hardware().showList(true);
+    shot("05-hardware-list");
+    window.hardware().showList(false);
+    if (auto* drawing = QAccessible::queryAccessibleInterface(&window.hardware().drawing())) {
+        QStringList names;
+        for (int i = 0; i < drawing->childCount(); ++i)
+            if (auto* part = drawing->child(i)) names << part->text(QAccessible::Name);
+        accessibility << QStringLiteral("drawing: %1 parts for a screen reader: %2").arg(names.size()).arg(names.join(QStringLiteral("; ")));
+    }
+    {   // what one frame of the drawing costs; reading it back is included, so the frame itself takes less
+        pc3d::PcView& drawing = window.hardware().drawing();
+        QElapsedTimer timer;
+        timer.start();
+        const int frames = 100;
+        for (int i = 0; i < frames; ++i) drawing.grabFramebuffer();
+        accessibility << QStringLiteral("drawing: %1 ms a frame with read-back, %2 x %3")
+                             .arg(static_cast<double>(timer.nsecsElapsed()) / 1e6 / frames, 0, 'f', 2)
+                             .arg(drawing.width()).arg(drawing.height());
+    }
     window.showAddGame();
     shot("03-add-game");
     {
@@ -206,6 +372,37 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
     page(Screen::Sessions, "15-history");
     if (!runs.empty()) {
         page(Screen::Report, "09-report", 6000, runs.front());
+        if (showFlow(window)) {
+            settle(4000);
+            shot("09-report-flow");
+            for (auto* button : window.findChildren<QAbstractButton*>())
+                if (button->isVisibleTo(&window) && button->text() == QStringLiteral("Power")) {
+                    button->click();
+                    break;
+                }
+            settle(1500);
+            shot("09-report-power");
+            for (auto* button : window.findChildren<QAbstractButton*>())
+                if (button->isVisibleTo(&window) && button->text() == QStringLiteral("Data")) {
+                    button->click();
+                    break;
+                }
+            for (auto* drawing : window.findChildren<pc3d::PcView*>())
+                if (drawing->isVisibleTo(&window)) drawing->stillForInspection(true);
+            settle(1000);
+            shot("09-report-still");
+            for (auto* drawing : window.findChildren<pc3d::PcView*>()) drawing->stillForInspection(false);
+            if (const auto real = application::loadFlow(*window.libraryStore(), runs.front())) {
+                for (auto* panel : window.findChildren<FlowPanel*>()) {
+                    if (!panel->isVisibleTo(&window)) continue;
+                    for (const char* shape : {"cpu-bound", "storage-stall", "no-nvml"}) {
+                        panel->showForInspection(exampleFlow(real.value(), shape));
+                        settle(1500);
+                        shot(QStringLiteral("28-flow-") + shape);
+                    }
+                }
+            }
+        }
         page(Screen::Trace, "10-trace", 6000, runs.front());
         page(Screen::Findings, "11-findings", 6000, runs.front());
     }
@@ -241,6 +438,12 @@ int renderScreenshots(QApplication&, MainWindow& window, const QString& outputDi
         if (!picture.save(out.filePath(name + ".png"))) ++failures;
         window.overlay().hide();
     };
+    // Last, because no drawing tries Direct3D again after this.
+    window.showHardware();
+    settle(6000);
+    window.hardware().drawing().failForInspection();
+    shot("05-hardware-no-3d");
+
     readout(143.6, 6.96, QStringLiteral("22-readout"));
     readout(std::nullopt, std::nullopt, QStringLiteral("23-readout-no-frames"));
     QFile report(out.filePath("accessibility.txt"));

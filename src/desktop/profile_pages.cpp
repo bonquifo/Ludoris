@@ -26,12 +26,13 @@ QString tone(application::Certainty certainty) {
 }
 
 // A heading with its subtitle on the left and the page's actions on the right.
-QHBoxLayout* makeHeading(const QString& title, QLabel** subtitle) {
+QHBoxLayout* makeHeading(const QString& title, QLabel** titleLabel, QLabel** subtitle) {
     auto* heading = new QHBoxLayout;
     heading->setSpacing(12);
     auto* titles = new QVBoxLayout;
     titles->setSpacing(2);
-    titles->addWidget(makeLabel(title, "h1"));
+    *titleLabel = makeLabel(title, "h1");
+    titles->addWidget(*titleLabel);
     *subtitle = makeLabel({}, "secondary");
     titles->addWidget(*subtitle);
     heading->addLayout(titles, 1);
@@ -56,14 +57,111 @@ QWidget* makeScroll(QVBoxLayout** content) {
 struct ProfileLoad {
     Result<application::GameProfileView> view;
     application::DeepAnalysis deep;
-    Result<application::GameSettingsView> settings;
 };
 
 }  // namespace
 
+SettingsNowPanel::SettingsNowPanel(AppController& controller, QWidget* parent) : QWidget(parent), controller_(controller) {
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(8);
+    outer->addWidget(makeScroll(&settings_), 1);
+    error_ = makeLabel({}, "error", true);
+    error_->hide();
+    outer->addWidget(error_);
+    auto* files = new QHBoxLayout;
+    auto* choose = makeButton(tr("Choose settings file\xE2\x80\xA6"), "link", "file");
+    connect(choose, &QPushButton::clicked, this, [this] { chooseSettingsFile(false); });
+    files->addWidget(choose);
+    forgetFile_ = makeButton(tr("Forget the chosen file"), "link");
+    forgetFile_->hide();
+    connect(forgetFile_, &QPushButton::clicked, this, [this] { chooseSettingsFile(true); });
+    files->addWidget(forgetFile_);
+    files->addStretch();
+    outer->addLayout(files);
+}
+
+void SettingsNowPanel::setGame(const std::optional<GameId>& game) {
+    if (game != game_) {
+        clearLayout(settings_);
+        error_->hide();
+    }
+    game_ = game;
+    reload();
+}
+
+void SettingsNowPanel::reload() {
+    const quint64 generation = ++generation_;
+    if (!game_) return;
+    AppController* controller = &controller_;
+    controller_.run([controller, id = *game_] { return application::gameSettingsNow(controller->store(), id); },
+                    [this, generation](Result<application::GameSettingsView> settings) {
+                        if (generation == generation_) show(settings);
+                    });
+}
+
+void SettingsNowPanel::show(const Result<application::GameSettingsView>& settings) {
+    clearLayout(settings_);
+    const bool found = settings && !settings.value().foundFile.empty();
+    forgetFile_->setVisible(found || (settings && !settings.value().chosenFile.empty()));
+    forgetFile_->setText(found ? tr("Stop reading the found file") : tr("Forget the chosen file"));
+    if (!settings) {
+        settings_->addWidget(makeLabel(text(settings.error().userMessage), "secondary", true));
+        settings_->addStretch();
+        return;
+    }
+    const auto& view = settings.value();
+    for (const auto& conflict : view.conflicts) settings_->addWidget(makeLabel(text(conflict), {}, true));
+    if (!view.chosenFile.empty())
+        settings_->addWidget(makeLabel(tr("Also reading %1.").arg(text(view.chosenFile)), "note", true));
+    if (!view.foundFile.empty())
+        settings_->addWidget(makeLabel(tr("Found %1 in the game\xE2\x80\x99s settings folder.").arg(text(view.foundFile)), "note", true));
+    std::string source;
+    for (const auto& line : view.lines) {
+        if (line.source != source) {
+            source = line.source;
+            settings_->addSpacing(6);
+            settings_->addWidget(makeLabel(text(source), "eyebrow", true));
+        }
+        settings_->addWidget(makeLabel(text(line.name + ": " + line.value), "secondary", true));
+    }
+    if (view.lines.empty())
+        settings_->addWidget(makeLabel(tr("No settings were found for this game. Choose its settings file if you know where it is."),
+                                       "secondary", true));
+    for (const auto& note : view.notes) settings_->addWidget(makeLabel(text(note), "note", true));
+    settings_->addStretch();
+}
+
+void SettingsNowPanel::chooseSettingsFile(bool forget) {
+    if (!game_) return;
+    std::optional<std::filesystem::path> file;
+    if (!forget) {
+        const QString chosen = QFileDialog::getOpenFileName(window(), tr("Choose the game\xE2\x80\x99s settings file"), {},
+                                                            tr("Settings files (*.ini *.cfg *.txt *.json *.xml);;All files (*)"));
+        if (chosen.isEmpty()) return;
+        file = std::filesystem::path(chosen.toStdWString());
+    }
+    AppController* controller = &controller_;
+    controller_.run(
+        [controller, id = *game_, file] {
+            const auto saved = application::chooseSettingsFile(controller->store(), id, file);
+            return saved ? std::string() : saved.error().userMessage;
+        },
+        [this](std::string error) {
+            if (error.empty()) {
+                error_->hide();
+                reload();
+            } else {
+                error_->setText(text(error));
+                error_->show();
+            }
+        });
+}
+
 ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(parent), controller_(controller) {
     setObjectName("page");
     auto* outer = new QVBoxLayout(this);
+    outer_ = outer;
     outer->setContentsMargins(32, 27, 32, 24);
     stack_ = new QStackedWidget;
     outer->addWidget(stack_);
@@ -89,7 +187,7 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     auto* page = new QVBoxLayout(content_);
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(20);
-    auto* heading = makeHeading(tr("Game profile"), &subtitle_);
+    auto* heading = makeHeading(tr("Game profile"), &title_, &subtitle_);
     inspect_ = makeButton(tr("Inspect again"), {}, "scan");
     connect(inspect_, &QPushButton::clicked, this, [this] {
         if (busy_) operation_.request_stop();
@@ -166,28 +264,19 @@ ProfilePage::ProfilePage(AppController& controller, QWidget* parent) : QWidget(p
     connect(test, &QPushButton::clicked, this, &ProfilePage::captureRequested);
     gaps->addWidget(test);
     right->addWidget(unknown);
-    auto* settingsCard = makePanel();
-    auto* chosen = new QVBoxLayout(settingsCard);
-    chosen->setContentsMargins(23, 21, 23, 21);
-    chosen->setSpacing(8);
-    chosen->addWidget(makeLabel(tr("Settings now"), "h3"));
-    chosen->addWidget(makeScroll(&settings_), 1);
-    auto* files = new QHBoxLayout;
-    auto* choose = makeButton(tr("Choose settings file\xE2\x80\xA6"), "link", "file");
-    connect(choose, &QPushButton::clicked, this, [this] { chooseSettingsFile(false); });
-    files->addWidget(choose);
-    forgetFile_ = makeButton(tr("Forget the chosen file"), "link");
-    connect(forgetFile_, &QPushButton::clicked, this, [this] { chooseSettingsFile(true); });
-    files->addWidget(forgetFile_);
-    files->addStretch();
-    chosen->addLayout(files);
-    right->addWidget(settingsCard, 1);
+    right->addStretch();
     columns->addLayout(right, 100);
     page->addLayout(columns, 1);
     stack_->addWidget(content_);
 }
 
 ProfilePage::~ProfilePage() { operation_.request_stop(); }
+
+void ProfilePage::setEmbedded(bool embedded) {
+    outer_->setContentsMargins(embedded ? 0 : 32, embedded ? 0 : 27, embedded ? 0 : 32, embedded ? 0 : 24);
+    title_->setVisible(!embedded);
+    subtitle_->setVisible(!embedded);
+}
 
 void ProfilePage::setGame(const std::optional<GameId>& game) {
     if (busy_ && game != game_) operation_.request_stop();
@@ -209,9 +298,7 @@ void ProfilePage::reload() {
     AppController* controller = &controller_;
     controller_.run(
         [controller, id = *game_] {
-            ProfileLoad load{application::loadGameProfile(controller->store(), id, application::systemNow()),
-                             {},
-                             application::gameSettingsNow(controller->store(), id)};
+            ProfileLoad load{application::loadGameProfile(controller->store(), id, application::systemNow()), {}};
             load.deep = application::deepAnalysisStatus(controller->store(), id);
             return load;
         },
@@ -225,68 +312,11 @@ void ProfilePage::reload() {
                 show(*view_);
                 emit loaded(*view_);
             }
-            showSettings(load.settings);
             const bool available = load.deep.status == MetricStatus::Ok;
             deepReader_ = load.deep.reader;
             deep_->setProperty("available", available);
             deepReason_->setText(available ? QString() : tr("Deeper analysis is unavailable: %1").arg(text(load.deep.reason)));
             updateActions();
-        });
-}
-
-void ProfilePage::showSettings(const Result<application::GameSettingsView>& settings) {
-    clearLayout(settings_);
-    const bool found = settings && !settings.value().foundFile.empty();
-    forgetFile_->setVisible(found || (settings && !settings.value().chosenFile.empty()));
-    forgetFile_->setText(found ? tr("Stop reading the found file") : tr("Forget the chosen file"));
-    if (!settings) {
-        settings_->addWidget(makeLabel(text(settings.error().userMessage), "secondary", true));
-        settings_->addStretch();
-        return;
-    }
-    const auto& view = settings.value();
-    for (const auto& conflict : view.conflicts) settings_->addWidget(makeLabel(text(conflict), {}, true));
-    if (!view.chosenFile.empty())
-        settings_->addWidget(makeLabel(tr("Also reading %1.").arg(text(view.chosenFile)), "note", true));
-    if (!view.foundFile.empty())
-        settings_->addWidget(makeLabel(tr("Found %1 in the game\xE2\x80\x99s settings folder.").arg(text(view.foundFile)), "note", true));
-    std::string source;
-    for (const auto& line : view.lines) {
-        if (line.source != source) {
-            source = line.source;
-            settings_->addSpacing(6);
-            settings_->addWidget(makeLabel(text(source), "eyebrow", true));
-        }
-        settings_->addWidget(makeLabel(text(line.name + ": " + line.value), "secondary", true));
-    }
-    if (view.lines.empty())
-        settings_->addWidget(makeLabel(tr("No settings were found for this game. Choose its settings file if you know where it is."),
-                                       "secondary", true));
-    for (const auto& note : view.notes) settings_->addWidget(makeLabel(text(note), "note", true));
-    settings_->addStretch();
-}
-
-void ProfilePage::chooseSettingsFile(bool forget) {
-    if (!game_) return;
-    std::optional<std::filesystem::path> file;
-    if (!forget) {
-        const QString chosen = QFileDialog::getOpenFileName(window(), tr("Choose the game\xE2\x80\x99s settings file"), {},
-                                                            tr("Settings files (*.ini *.cfg *.txt *.json *.xml);;All files (*)"));
-        if (chosen.isEmpty()) return;
-        file = std::filesystem::path(chosen.toStdWString());
-    }
-    AppController* controller = &controller_;
-    controller_.run(
-        [controller, id = *game_, file] {
-            const auto saved = application::chooseSettingsFile(controller->store(), id, file);
-            return saved ? std::string() : saved.error().userMessage;
-        },
-        [this](std::string error) {
-            if (error.empty()) reload();
-            else {
-                status_->setText(text(error));
-                updateActions();
-            }
         });
 }
 
@@ -422,7 +452,8 @@ StructurePage::StructurePage(QWidget* parent) : QWidget(parent) {
     auto* page = new QVBoxLayout(this);
     page->setContentsMargins(32, 27, 32, 24);
     page->setSpacing(20);
-    auto* heading = makeHeading(tr("Structure and evidence"), &subtitle_);
+    page_ = page;
+    auto* heading = makeHeading(tr("Structure and evidence"), &title_, &subtitle_);
     auto* back = makeButton(tr("Back to profile"), {}, "back");
     connect(back, &QPushButton::clicked, this, &StructurePage::backRequested);
     heading->addWidget(back, 0, Qt::AlignVCenter);
@@ -474,6 +505,12 @@ StructurePage::StructurePage(QWidget* parent) : QWidget(parent) {
     detail->addWidget(makeTag(tr("Runtime evidence needed"), "warn"), 0, Qt::AlignLeft);
     columns->addWidget(right, 100);
     page->addLayout(columns, 1);
+}
+
+void StructurePage::setEmbedded(bool embedded) {
+    page_->setContentsMargins(embedded ? 0 : 32, embedded ? 0 : 27, embedded ? 0 : 32, embedded ? 0 : 24);
+    title_->setVisible(!embedded);
+    subtitle_->setVisible(!embedded);
 }
 
 void StructurePage::show(const application::GameProfileView& view) {

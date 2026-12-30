@@ -664,9 +664,14 @@ void to_json(nlohmann::json& j, const FlowView& view) {
         parts.push_back({{"id", p.id}, {"title", p.title}, {"component", p.componentId}, {"values", values}});
     }
     nlohmann::json marks = nlohmann::json::array();
-    for (const auto& m : view.marks)
+    for (const auto& m : view.marks) {
         marks.push_back({{"part", m.partId}, {"rule", m.ruleId}, {"finding", m.findingId}, {"severity", m.severity},
                          {"confidence", m.confidence}, {"text", m.text}});
+        if (m.of > 0) {
+            marks.back()["recordings"] = m.recordings;
+            marks.back()["of"] = m.of;
+        }
+    }
     nlohmann::json cores = nlohmann::json::array();
     for (const auto& c : view.cores) cores.push_back({{"core", c.id}, {"busyPercent", c.averagePercent}});
     nlohmann::json series = nlohmann::json::array();

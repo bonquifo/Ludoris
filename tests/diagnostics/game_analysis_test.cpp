@@ -144,7 +144,7 @@ TEST(GameAnalysis, AFindingThatStopsAfterAChangeIsSaidToBeGone) {
 
 TEST(GameAnalysis, StrengthsNeedEnoughRecordedTimeAndNoRecurringFindingAgainstThem) {
     auto one = recording("a", 1, 10.0, 600);
-    one.signals.vramPeakShare = 0.5;
+    one.measured.vramPeakShare = 0.5;
     const auto early = analyzeGame({one});
     EXPECT_TRUE(early.strengths.empty());
     EXPECT_EQ(early.strengthsNote, "Too little recorded to name strengths yet.");
@@ -153,7 +153,7 @@ TEST(GameAnalysis, StrengthsNeedEnoughRecordedTimeAndNoRecurringFindingAgainstTh
     std::vector<RecordingFacts> all;
     for (int i = 0; i < 2; ++i) {
         auto r = recording("r" + std::to_string(i), i, 10.0, 1800);
-        r.signals = {0.4, 3.0, 16, 0.5, 0.4, false, 0.999};
+        r.measured = {0.4, 3.0, 16, 0.5, 0.4, false, 0.999};
         r.rules = {rule("D06", "not_triggered"), rule("D09", "not_triggered"), rule("D14", "not_triggered")};
         all.push_back(r);
     }
@@ -163,9 +163,9 @@ TEST(GameAnalysis, StrengthsNeedEnoughRecordedTimeAndNoRecurringFindingAgainstTh
         EXPECT_TRUE(has(a.strengths, id)) << id;
 
     for (auto& r : all) r.rules.push_back(rule("D02", "triggered"));
-    all[0].signals.vramPeakShare = 0.95;
-    all[1].signals.heatOrHardwareSlowdown = true;
-    all[0].signals.shownShare = 0.9;
+    all[0].measured.vramPeakShare = 0.95;
+    all[1].measured.heatOrHardwareSlowdown = true;
+    all[0].measured.shownShare = 0.9;
     all[0].stutters = 100;
     const auto worse = analyzeGame(all);
     EXPECT_FALSE(has(worse.strengths, "cpu_headroom")) << "a recurring processor limit speaks against it";
@@ -174,7 +174,7 @@ TEST(GameAnalysis, StrengthsNeedEnoughRecordedTimeAndNoRecurringFindingAgainstTh
     EXPECT_FALSE(has(worse.strengths, "all_frames_shown"));
     EXPECT_FALSE(has(worse.strengths, "rare_stutters"));
     // Without thread figures nothing is claimed about the processor.
-    for (auto& r : all) { r.rules.clear(); r.signals.busiestThreadP95.reset(); }
+    for (auto& r : all) { r.rules.clear(); r.measured.busiestThreadP95.reset(); }
     EXPECT_FALSE(has(analyzeGame(all).strengths, "cpu_headroom"));
 }
 

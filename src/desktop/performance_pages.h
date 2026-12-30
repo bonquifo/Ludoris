@@ -4,7 +4,16 @@
 #include "application/report.h"
 #include "page.h"
 
+#include <functional>
+
 namespace ludoris::desktop {
+
+// The export and delete of one recording, shared by the session history and the recent sessions. `status` shows progress
+// or an error; `removed` runs after a delete, with the error if it failed.
+void exportSessionDialog(QWidget* parent, AppController& controller, const SessionId& session,
+                         const std::function<void(const QString&)>& status);
+void confirmRemoveSession(QWidget* parent, AppController& controller, const SessionId& session,
+                          const std::function<void(const QString&)>& removed);
 
 class HistoryPage : public Page {
     Q_OBJECT
@@ -14,8 +23,6 @@ public:
 
 private:
     void show(const application::HistoryView& view);
-    void exportSession(const SessionId& session);
-    void removeSession(const SessionId& session);
 
     AppController& controller_;
     std::optional<GameId> game_;
@@ -25,10 +32,13 @@ class ReportPage : public Page {
     Q_OBJECT
 public:
     explicit ReportPage(AppController& controller, QWidget* parent = nullptr);
-    void open(const std::optional<SessionId>& session);
+    // `rule`: a finding whose moments the system flow opens on.
+    void open(const std::optional<SessionId>& session, const std::optional<std::string>& rule = {});
 
 private:
     void show(const application::ReportView& view);
+
+    std::optional<std::string> rule_;
 
     AppController& controller_;
 };

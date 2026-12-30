@@ -119,7 +119,10 @@ void CardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, 
     double y = cover.bottom() + 17;
     drawText(p, {left, y, width - 22, 24}, text(game->name), theme::font(18, QFont::DemiBold, -0.3), theme::kText);
     drawChevron(p, {right - 6, y + 12}, hovered ? theme::kLime : QColor(0x9a, 0xa5, 0xac));
-    y += 30;
+    y += 28;
+    theme::icon("games", theme::kSecondary).paint(&p, QRectF(left, y + 3, 14, 14).toRect());
+    drawText(p, {left + 20, y, width - 20, 20}, text(game->launcherText), theme::font(14), theme::kSecondary);
+    y += 26;
     const QString when = game->latest ? text(game->latest->when + application::kDot + game->latest->length)
                                       : QObject::tr("No captures");
     drawText(p, {left, y, width, 20}, when, theme::font(14), QColor(0xad, 0xb6, 0xbc));
@@ -177,6 +180,7 @@ void RowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, c
             drawText(p, {x, middle - 24, textWidth, 24}, text(game->name), theme::font(17, QFont::DemiBold, -0.3), theme::kText);
             std::string subline = game->latest && !game->latest->settings.empty() ? game->latest->settings : game->executable;
             if (subline.empty()) subline = QObject::tr("Path not saved").toStdString();
+            subline = game->launcherText + application::kDot + subline;
             drawText(p, {x, middle + 4, textWidth, 20}, text(subline), theme::font(14), theme::kSecondary);
             break;
         }

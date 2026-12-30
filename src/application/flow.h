@@ -49,6 +49,7 @@ struct FlowMark {
     std::string severity;
     std::string confidence;
     std::string text;
+    int recordings = 0, of = 0;                // over several recordings: found in this many of them
 };
 
 struct FlowSecond {

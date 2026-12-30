@@ -1,23 +1,24 @@
 #include "main_window.h"
 
-#include "how_pages.h"
-
 #include "add_game_page.h"
 #include "application/game_identity.h"
 #include "application/protection_policy.h"
 #include "application/temporary.h"
 #include "capture/session_finalizer.h"
 #include "capture_page.h"
-#include "estimate_pages.h"
+#include "game_page.h"
+#include "how_pages.h"
 #include "performance_pages.h"
 #include "preferences_page.h"
 #include "tray.h"
 #include "auto_capture.h"
 #include "overlay.h"
-#include "drawer.h"
 #include "hardware_page.h"
+#include "pc3d/pc_view.h"
 #include "library_page.h"
 #include "profile_pages.h"
+#include "recent_page.h"
+#include "storage/repositories.h"
 #include "theme.h"
 #include "widgets.h"
 
@@ -69,28 +70,18 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     addGame_ = new AddGamePage(controller_);
     pages_->addWidget(library_);
     pages_->addWidget(addGame_);
-    profile_ = new ProfilePage(controller_);
-    structure_ = new StructurePage;
-    pages_->addWidget(profile_);
-    pages_->addWidget(structure_);
-    howItWorks_ = new HowItWorksPage(controller_);
-    pages_->addWidget(howItWorks_);
+    gamePage_ = new GamePage(controller_);
+    pages_->addWidget(gamePage_);
     hardware_ = new HardwarePage(controller_);
     pages_->addWidget(hardware_);
     capturePage_ = new CapturePage(controller_, capture_);
-    history_ = new HistoryPage(controller_);
-    report_ = new ReportPage(controller_);
-    trace_ = new TracePage(controller_);
-    findings_ = new FindingsPage(controller_);
-    retest_ = new RetestPage(controller_);
-    estimate_ = new EstimatePage(controller_);
-    compare_ = new ComparePage(controller_);
+    recent_ = new RecentPage(controller_);
     preferences_ = new PreferencesPage(controller_, capture_);
-    for (Page* page : std::initializer_list<Page*>{capturePage_, history_, report_, trace_, findings_, retest_, estimate_,
-                                                   compare_, preferences_}) {
+    for (Page* page : std::initializer_list<Page*>{capturePage_, recent_, preferences_}) {
         pages_->addWidget(page);
         connectPage(page);
     }
+    connect(gamePage_, &GamePage::navigate, this, &MainWindow::go);
     auto* content = new QVBoxLayout;
     content->setSpacing(0);
     content->addWidget(makeOfferBar());
@@ -98,34 +89,24 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     body->addLayout(content, 1);
     root->addLayout(body, 1);
 
-    drawer_ = new Drawer(controller_, pages_);
-
     connect(library_, &LibraryPage::addGameRequested, this, &MainWindow::showAddGame);
     connect(library_, &LibraryPage::gameActivated, this, [this](const application::GameCard& game) {
         chooseGame(game.id);
-        drawer_->open(game);
+        showGame();
     });
-    connect(drawer_, &Drawer::profileRequested, this, &MainWindow::showProfile);
-    connect(profile_, &ProfilePage::libraryRequested, this, &MainWindow::showLibrary);
-    connect(profile_, &ProfilePage::libraryChanged, library_, &LibraryPage::reload);
-    connect(profile_, &ProfilePage::structureRequested, this, &MainWindow::showStructure);
-    connect(profile_, &ProfilePage::toolsRequested, this, [this] {
-        Destination preferences;
-        preferences.screen = Screen::Preferences;
-        go(preferences);
+    connect(gamePage_, &GamePage::libraryRequested, this, [this] {
+        const auto shown = game_;
+        showLibrary();
+        if (shown) library_->focusGame(*shown);
     });
-    connect(profile_, &ProfilePage::loaded, structure_, &StructurePage::show);
-    connect(structure_, &StructurePage::backRequested, this, &MainWindow::showProfile);
-    connect(profile_, &ProfilePage::howItWorksRequested, this, &MainWindow::showHowItWorks);
-    connect(howItWorks_, &HowItWorksPage::backRequested, this, &MainWindow::showProfile);
-    connect(howItWorks_, &HowItWorksPage::captureRequested, this, [this] {
-        Destination capture;
-        capture.screen = Screen::Capture;
-        go(capture);
+    connect(gamePage_, &GamePage::libraryChanged, this, [this] {
+        if (!gamePage_->game()) game_.reset();   // it was removed
+        library_->reload();
+    });
+    connect(gamePage_, &GamePage::crumbChanged, this, [this] {
+        if (pages_->currentWidget() == gamePage_) crumb_->setText(tr("My games / %1").arg(gamePage_->crumb()));
     });
     connect(hardware_, &HardwarePage::adapterChosen, this, &MainWindow::loadGraphicsName);
-    connect(drawer_, &Drawer::closed, library_, &LibraryPage::focusGame);
-    connect(drawer_, &Drawer::libraryChanged, library_, &LibraryPage::reload);
     connect(addGame_, &AddGamePage::canceled, this, &MainWindow::showLibrary);
     connect(addGame_, &AddGamePage::finished, this, [this](const GameId& game) {
         library_->reload();
@@ -136,9 +117,10 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
     const auto screenWithGame = [this](Screen screen) {
         Destination d;
         d.screen = screen;
+        d.game = game_;
         go(d);
     };
-    connect(library_, &LibraryPage::historyRequested, this, [screenWithGame] { screenWithGame(Screen::Sessions); });
+    connect(library_, &LibraryPage::historyRequested, this, &MainWindow::showRecent);
     connect(library_, &LibraryPage::loaded, this, [this] {
         // Screens reached from the navigation describe the last opened game, or the most recent one.
         if (game_) return;
@@ -146,15 +128,6 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
         const auto view = application::loadLibrary(controller_.store(), request, application::systemNow());
         if (view && !view.value().games.empty()) game_ = view.value().games.front().id;
     });
-    connect(drawer_, &Drawer::reportRequested, this, [this](const SessionId& session) {
-        Destination d;
-        d.screen = Screen::Report;
-        d.session = session;
-        go(d);
-    });
-    connect(profile_, &ProfilePage::estimateRequested, this, [screenWithGame] { screenWithGame(Screen::Estimate); });
-    connect(profile_, &ProfilePage::hardwareRequested, this, &MainWindow::showHardware);
-    connect(profile_, &ProfilePage::captureRequested, this, [screenWithGame] { screenWithGame(Screen::Capture); });
     connect(hardware_, &HardwarePage::estimateRequested, this, [screenWithGame] { screenWithGame(Screen::Estimate); });
     connect(hardware_, &HardwarePage::compareRequested, this, [screenWithGame] { screenWithGame(Screen::Compare); });
 
@@ -288,8 +261,8 @@ QWidget* MainWindow::makeSideNav() {
     };
     gamesNav_ = entry("games", tr("My games"));
     connect(gamesNav_, &QPushButton::clicked, this, &MainWindow::showLibrary);
-    profileNav_ = entry("scan", tr("Game profile"));
-    connect(profileNav_, &QPushButton::clicked, this, &MainWindow::showProfile);
+    sessionsNav_ = entry("clock", tr("Sessions"));
+    connect(sessionsNav_, &QPushButton::clicked, this, &MainWindow::showRecent);
     hardwareNav_ = entry("chip", tr("My hardware"));
     connect(hardwareNav_, &QPushButton::clicked, this, &MainWindow::showHardware);
     column->addSpacing(17);
@@ -305,10 +278,6 @@ QWidget* MainWindow::makeSideNav() {
     };
     captureNav_ = entry("ring", tr("Capture"));
     reach(captureNav_, Screen::Capture);
-    sessionsNav_ = entry("clock", tr("Sessions"));
-    reach(sessionsNav_, Screen::Sessions);
-    compareNav_ = entry("compare", tr("Compare"));
-    reach(compareNav_, Screen::Compare);
 
     column->addStretch();
     preferencesNav_ = entry("tune", tr("Preferences"));
@@ -373,7 +342,6 @@ void MainWindow::showOfferResult(const QString& message) {
 }
 
 void MainWindow::showPage(QWidget* page, const QString& crumb, QPushButton* nav) {
-    drawer_->hide();
     pages_->setCurrentWidget(page);
     crumb_->setText(crumb);
     nav->setChecked(true);
@@ -394,16 +362,44 @@ void MainWindow::openPath(const QString& path) {
 
 void MainWindow::chooseGame(const GameId& game) { game_ = game; }
 
-void MainWindow::showProfile() {
-    profile_->setGame(game_);
-    showPage(profile_, tr("File inspection"), profileNav_);
+ProfilePage& MainWindow::profile() { return gamePage_->profile(); }
+StructurePage& MainWindow::structure() { return gamePage_->structure(); }
+HowItWorksPage& MainWindow::howItWorks() { return gamePage_->howItWorks(); }
+HistoryPage& MainWindow::history() { return gamePage_->history(); }
+ReportPage& MainWindow::report() { return gamePage_->report(); }
+
+void MainWindow::showGamePage() { showPage(gamePage_, tr("My games / %1").arg(gamePage_->crumb()), gamesNav_); }
+
+void MainWindow::showGame(GameTab tab) {
+    if (!game_) return showLibrary();
+    gamePage_->open(*game_, tab);
+    showGamePage();
 }
 
-void MainWindow::showStructure() { showPage(structure_, tr("Structure and evidence"), profileNav_); }
+void MainWindow::showProfile() {
+    if (!game_) return showLibrary();
+    gamePage_->open(*game_, GameTab::Files);
+    showGamePage();
+}
 
-void MainWindow::showHowItWorks() {
-    howItWorks_->setGame(game_);
-    showPage(howItWorks_, tr("How this game works"), profileNav_);
+void MainWindow::showStructure() {
+    if (!game_) return showLibrary();
+    gamePage_->showStructure();
+    showGamePage();
+}
+
+void MainWindow::showHowItWorks() { showGame(GameTab::HowItWorks); }
+
+void MainWindow::showRecent() {
+    recent_->open();
+    showPage(recent_, tr("Recent sessions"), sessionsNav_);
+}
+
+std::optional<GameId> MainWindow::gameOf(const std::optional<SessionId>& session) {
+    if (!session) return std::nullopt;
+    auto guard = controller_.store().lock();
+    const auto row = storage::sessions::get(guard.db(), *session);
+    return row ? std::optional<GameId>(row.value().gameId) : std::nullopt;
 }
 
 void MainWindow::showHardware() {
@@ -479,14 +475,22 @@ void MainWindow::connectPage(Page* page) { connect(page, &Page::navigate, this, 
 void MainWindow::go(const Destination& d) {
     if (d.game) chooseGame(*d.game);
     if (d.session && d.screen != Screen::Retest) session_ = d.session;
+    // A screen about a recording is shown on the page of the recording's game.
+    const auto inGame = [this, &d](const std::optional<SessionId>& session) {
+        if (!d.game)
+            if (const auto game = gameOf(session)) chooseGame(*game);
+        return session.has_value() && game_.has_value();
+    };
     switch (d.screen) {
         case Screen::Library: showLibrary(); break;
         case Screen::AddGame: showAddGame(); break;
+        case Screen::Game: showGame(d.tab.value_or(GameTab::Overview)); break;
         case Screen::Profile: showProfile(); break;
         case Screen::Hardware: showHardware(); break;
         case Screen::Estimate:
-            estimate_->open(game_, d.conditions);
-            showPage(estimate_, tr("Before you play"), profileNav_);
+            if (!game_) return showLibrary();
+            gamePage_->showEstimate(*game_, d.conditions);
+            showGamePage();
             break;
         case Screen::Capture:
             showPage(capturePage_, tr("Capture setup"), captureNav_);
@@ -498,30 +502,35 @@ void MainWindow::go(const Destination& d) {
             capturePage_->showLimited();
             break;
         case Screen::Sessions:
-            history_->open(game_);
-            showPage(history_, tr("Session history"), sessionsNav_);
+            if (d.game) showGame(GameTab::Sessions);
+            else showRecent();
             break;
         case Screen::Report:
-            report_->open(session_);
-            showPage(report_, tr("Session report"), sessionsNav_);
+            if (!inGame(session_)) return showRecent();
+            gamePage_->showReport(*game_, *session_, d.rule);
+            showGamePage();
             break;
         case Screen::Trace:
-            trace_->open(session_, d.seconds);
-            showPage(trace_, tr("Trace inspector"), sessionsNav_);
+            if (!inGame(session_)) return showRecent();
+            gamePage_->showTrace(*game_, *session_, d.seconds);
+            showGamePage();
             break;
         case Screen::Findings:
-            findings_->open(session_);
-            showPage(findings_, tr("Findings and retest"), sessionsNav_);
+            if (!inGame(session_)) return showRecent();
+            gamePage_->showFindings(*game_, *session_);
+            showGamePage();
             break;
         case Screen::Retest:
             if (d.session) baseline_ = d.session;
             if (d.other) candidate_ = d.other;
-            retest_->open(baseline_, candidate_);
-            showPage(retest_, tr("Retest comparison"), sessionsNav_);
+            if (!inGame(baseline_)) return showRecent();
+            gamePage_->showRetest(*game_, baseline_, candidate_);
+            showGamePage();
             break;
         case Screen::Compare:
-            compare_->open(game_);
-            showPage(compare_, tr("Compare builds"), compareNav_);
+            if (!game_) return showLibrary();
+            gamePage_->showCompare(*game_);
+            showGamePage();
             break;
         case Screen::Preferences:
             preferences_->open();
@@ -556,6 +565,8 @@ void MainWindow::updateCaptureState() {
     const QString text = phase == Phase::Recording ? tr("Recording") : phase == Phase::Armed ? tr("Waiting for game")
                          : phase == Phase::Starting ? tr("Arming") : phase == Phase::Finishing ? tr("Saving")
                          : watch_ && watch_->enabled() ? tr("Watching for games") : tr("Capture off");
+    // Nothing is drawn behind a game that is being recorded.
+    hardware_->drawing().setPaused(phase == Phase::Recording);
     const QColor dot = phase == Phase::Recording ? theme::kLime : phase == Phase::Armed || phase == Phase::Starting ? theme::kBlue
                        : phase == Phase::Finishing ? theme::kViolet : theme::kSecondary;
     if (captureText_->text() == text) return;

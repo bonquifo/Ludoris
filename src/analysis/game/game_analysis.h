@@ -48,7 +48,7 @@ struct RecordingFacts {
     std::int64_t stutters = 0;
     std::string pace = "not_determined";      // gpu | cpu | display_cap | not_determined
     std::vector<RuleSeen> rules;
-    Signals signals;
+    Signals measured;
     std::vector<double> stutterSeconds;                        // when each stutter started
     std::vector<std::pair<double, double>> privateBytes;       // the game's private memory over time (seconds, bytes)
     std::optional<double> shaderCacheGrowth;                   // driver shader caches, bytes added during the recording

@@ -104,9 +104,9 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP4 flow of a recording | done 2026-12-30: application tests 90/90 (GPU-bound, CPU-bound, finding and time windows, slowest moments, no NVML); CLI `sessions flow` checked on a test-renderer recording |
 | WP5 game analysis across recordings | done 2026-12-30: fast 1007/1007; synthetic multi-recording tests (time-weighted average, pooled percentiles, setup splits, finding statuses, strengths and suppression, left out/imported/detailed); CLI `games analysis`, `games flow`, `sessions include` |
 | WP6 Unity and Unreal | done 2026-12-30: fast 1030/1030; facts from game files, engine thread roles, stutter patterns, PC Latency and cross-adapter columns, engine logs after the game closes (synthetic logs only; CLI `games engine`) |
-| WP7 game page and recent sessions | |
-| WP8 3D PC model | |
-| WP9 system flow view | |
+| WP7 game page and recent sessions | done 2026-12-30: `recent_test.cpp` (order, paging, filters, removed game) with application tests 99/99; `x64-desktop-dev` builds; screenshot harness shows the game page tabs, recent sessions, the launcher line on cards and rows, with no accessibility finding; lifecycle modes run with WP10 |
+| WP8 3D PC model | done 2026-12-30: fast 1047/1047 (pc3d 12: layout, laptop, caps, missing data, picking from three angles, camera limits); screenshot harness on this PC and four example machines at 150 % and 100 %, no accessibility finding, 10 parts exposed to screen readers; frame on the integrated GPU 1.50 ms including read-back (target 4 ms) |
+| WP9 system flow view | done 2026-12-30: harness shows one recording, all recordings, power, animations off, and CPU-bound, storage-stall and no-NVML cases; `ui-lifecycle.ps1` in all three modes passed; report open with pulses moving 2.34 % of one core against 1.72 % with them still |
 | WP10 checks, documents, hand-over | |
 
 Differs from the plan:
@@ -124,8 +124,12 @@ Differs from the plan:
   file (`engine_log_rules.json`). Threads are numbered by creation time so that thread 1 is the main thread.
 - WP6: the new frame columns are in migration 0006, not 0005. `--track_app_timing` and `--track_frame_type` are not
   used (they need Intel's instrumentation in the game).
+- WP7: the Overview without recordings links to the estimate rather than repeating it, and a removed game's page (opened from recent sessions) hides Record, Before you play and the menu.
 - WP6: overhead of the two PresentMon options is not measured separately (they add columns only); `overhead.ps1` runs
   with them on in WP10.
+- WP7, WP8 and WP9 are one commit: the game page, the drawing and the flow view share files.
+- WP8, WP9: how busy a part was is a bar under its label, not a ring or fill on the part itself; graphics built into the
+  processor are labelled only when pointed at.
 - WP3: the card's PCIe label shows the measured lane count and "when busy" when an idle card runs a lower generation.
 
 ## Earlier work: docs/plan/GAME_INSIGHT_PLAN.md
