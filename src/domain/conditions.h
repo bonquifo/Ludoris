@@ -13,13 +13,17 @@ enum class ValueSource { Manual, Detected, Unknown };
 LUDORIS_ENUM(ValueSource, {ValueSource::Manual, "manual"}, {ValueSource::Detected, "detected"},
              {ValueSource::Unknown, "unknown"})
 
-enum class UpscalerMode { Native, DlssQuality, DlssBalanced, DlssPerformance, DlssUltraPerformance, DlssDlaa,
+enum class UpscalerMode { Native, DlssUltraQuality, DlssQuality, DlssBalanced, DlssPerformance, DlssUltraPerformance, DlssDlaa,
                           Fsr, Xess, Other, Unknown };
-LUDORIS_ENUM(UpscalerMode, {UpscalerMode::Native, "native"}, {UpscalerMode::DlssQuality, "dlss_quality"},
+LUDORIS_ENUM(UpscalerMode, {UpscalerMode::Native, "native"}, {UpscalerMode::DlssUltraQuality, "dlss_ultra_quality"},
+             {UpscalerMode::DlssQuality, "dlss_quality"},
              {UpscalerMode::DlssBalanced, "dlss_balanced"}, {UpscalerMode::DlssPerformance, "dlss_performance"},
              {UpscalerMode::DlssUltraPerformance, "dlss_ultra_performance"}, {UpscalerMode::DlssDlaa, "dlss_dlaa"},
              {UpscalerMode::Fsr, "fsr"}, {UpscalerMode::Xess, "xess"}, {UpscalerMode::Other, "other"},
              {UpscalerMode::Unknown, "unknown"})
+
+// The mode as it is shown to the player; empty for Unknown.
+std::string upscalerName(UpscalerMode mode);
 
 enum class OnOffUnknown { Off, On, Unknown };
 LUDORIS_ENUM(OnOffUnknown, {OnOffUnknown::Off, "off"}, {OnOffUnknown::On, "on"}, {OnOffUnknown::Unknown, "unknown"})

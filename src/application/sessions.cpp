@@ -12,22 +12,6 @@
 namespace ludoris::application {
 namespace {
 
-std::string upscalerText(UpscalerMode mode) {
-    switch (mode) {
-        case UpscalerMode::Native: return "Native";
-        case UpscalerMode::DlssQuality: return "DLSS Quality";
-        case UpscalerMode::DlssBalanced: return "DLSS Balanced";
-        case UpscalerMode::DlssPerformance: return "DLSS Performance";
-        case UpscalerMode::DlssUltraPerformance: return "DLSS Ultra Performance";
-        case UpscalerMode::DlssDlaa: return "DLAA";
-        case UpscalerMode::Fsr: return "FSR";
-        case UpscalerMode::Xess: return "XeSS";
-        case UpscalerMode::Other: return "Other upscaler";
-        case UpscalerMode::Unknown: break;
-    }
-    return {};
-}
-
 std::string join(const std::vector<std::string>& parts) {
     std::string out;
     for (const auto& part : parts) {
@@ -71,7 +55,7 @@ std::string resolutionText(int width, int height) {
 std::string fullSettingsText(const TestConditions& c) {
     std::vector<std::string> parts{resolutionOf(c)};
     if (c.qualityPreset.value) parts.push_back(*c.qualityPreset.value);
-    if (c.upscaler.value) parts.push_back(upscalerText(*c.upscaler.value));
+    if (c.upscaler.value) parts.push_back(upscalerName(*c.upscaler.value));
     parts.push_back(scaleText(c));
     if (c.frameGeneration.value == OnOffUnknown::On) parts.push_back("Frame generation on");
     if (c.rayTracing.value == RayTracingMode::Off) parts.push_back("Ray tracing off");
@@ -84,7 +68,7 @@ std::string runTitle(const TestConditions& c, const std::optional<std::string>& 
     if (label && !label->empty()) return *label;
     std::vector<std::string> parts;
     if (c.upscaler.value && *c.upscaler.value != UpscalerMode::Native && *c.upscaler.value != UpscalerMode::Unknown) {
-        parts.push_back(upscalerText(*c.upscaler.value));
+        parts.push_back(upscalerName(*c.upscaler.value));
         parts.push_back(resolutionOf(c));
     } else {
         parts.push_back(resolutionOf(c));

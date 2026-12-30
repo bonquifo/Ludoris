@@ -12,6 +12,7 @@ extern const char* const kInsight0003;
 extern const char* const kSettingsSource0004;
 extern const char* const kGamePage0005;
 extern const char* const kFrameExtras0006;
+extern const char* const kDlssUltraQuality0007;
 }
 
 const std::vector<Migration>& builtInMigrations() {
@@ -22,6 +23,7 @@ const std::vector<Migration>& builtInMigrations() {
         Migration{4, "settings_source", migrations_sql::kSettingsSource0004},
         Migration{5, "game_page", migrations_sql::kGamePage0005},
         Migration{6, "frame_extras", migrations_sql::kFrameExtras0006},
+        Migration{7, "dlss_ultra_quality", migrations_sql::kDlssUltraQuality0007},
     };
     return list;
 }

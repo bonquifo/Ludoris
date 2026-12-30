@@ -115,8 +115,10 @@ recorded.** Results are from synthetic data and the test renderer.
 | Fixes after the first live recording | done 2026-12-30: the system flow read the game's video memory from another adapter's counter (shown as 0, and averaged into the all-recordings figure); it now takes the counter of the recording's adapter. A setup name said "settings not stated" without saying that only some recordings state none; it now says how many. `test.ps1 -Preset x64-debug -Suite fast` 1049/1049; `x64-release-desktop`, `package.ps1`, `smoke.ps1` passed |
 
 The user started the installed build on 2026-12-30: the database upgrade to schema 6 is in its log, and a recording followed.
-Open: a DLSS quality named "UltraQuality" has no DLSS mode, so the recording's upscaler stays unknown and a change of it
-does not start a new setup.
+DLSS "Ultra Quality" (2026-12-30, asked for by the user): it is now an upscaler mode of its own (`dlss_ultra_quality`), so
+a change from it starts a new setup. Schema 7 (`migration_0007.cpp`) fills it in for earlier recordings from the settings
+they stored; an upscaler the player entered is left alone. Setup names and "What changed" show the mode's name. Fast
+suite 1050/1050. A recording that stored no settings still joins whichever setup is newest; it can be left out on its page.
 
 Differs from the plan:
 - WP1: add and relocate call identification through `application/game_identity`, not inside `ProfileService` (storage

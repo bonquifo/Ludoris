@@ -361,9 +361,16 @@ GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoi
         const std::size_t previous = out.currentSetup == 0 ? 1 : 0;
         const Setup& old = out.setups[previous];
         const Numbers& now = out.numbers;
-        for (const auto& d : old.differences)
+        for (const auto& d : old.differences) {
+            const auto worded = [&](const std::string& value) {
+                if (d.field == field::kUpscaler)
+                    if (const auto mode = parseEnum<UpscalerMode>(value)) return upscalerName(*mode);
+                return value;
+            };
             out.whatChanged.push_back(fieldTitle(d.field) + " changed" +
-                                      (d.field == field::kBuild ? std::string(".") : ": " + d.other + " before, " + d.current + " now."));
+                                      (d.field == field::kBuild ? std::string(".")
+                                                                : ": " + worded(d.other) + " before, " + worded(d.current) + " now."));
+        }
         const auto change = [&](const std::string& what, const std::optional<double>& was, const std::optional<double>& is) {
             if (was && is) out.whatChanged.push_back(what + ": " + decimal(*was, 0) + " before, " + decimal(*is, 0) + " now.");
         };

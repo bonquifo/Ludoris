@@ -212,7 +212,10 @@ std::string setupName(const game_analysis::Setup& setup) {
     if (const auto x = resolution.find('x'); x != std::string::npos)
         add(resolutionText(std::atoi(resolution.c_str()), std::atoi(resolution.c_str() + x + 1)));
     add(at(f::kQualityPreset));
-    if (const std::string upscaler = at(f::kUpscaler); !upscaler.empty()) add(upscaler == "native" ? upscaler : "upscaler " + upscaler);
+    if (const std::string upscaler = at(f::kUpscaler); !upscaler.empty()) {
+        const auto mode = parseEnum<UpscalerMode>(upscaler);
+        add(mode ? upscalerName(*mode) : "upscaler " + upscaler);
+    }
     if (const std::string cap = at(f::kFrameCap); !cap.empty()) add(cap == "uncapped" ? "no frame cap" : cap);
     // The name shows what the recordings that state their settings agree on, so it says when others state none.
     if (const auto unstated = static_cast<std::size_t>(setup.unstated); unstated > 0)

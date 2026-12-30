@@ -161,6 +161,43 @@ TEST(MigrationTest, UpgradesTheFirstSchemaToTheCurrentOne) {
     EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE name='estimate_sources' AND sql LIKE '%holdout_b%';").value(), 1);
 }
 
+// Recordings made before "Ultra Quality" DLSS had a mode get it from the settings they stored.
+TEST(MigrationTest, FillsInUltraQualityDlssFromTheStoredSettings) {
+    TempDir dir("ultra");
+    auto root = DataRoot::open(dir.path());
+    auto conn = Connection::open(root.value().dbFile());
+    Connection& db = *conn.value();
+    const std::vector<Migration> all = builtInMigrations();
+    ASSERT_TRUE(migrate(db, {all.begin(), all.begin() + 6}).ok());
+    const GameRow row = makeGame("Settings Kept");
+    ASSERT_TRUE(games::insert(db, row).ok());
+
+    const auto recording = [&](const std::string& source, const std::string& upscaler, const std::string& quality) {
+        SessionRow s = makeSession(row.profile.id);
+        TestConditions c;
+        if (source == "manual") c.upscaler = {UpscalerMode::Native, ValueSource::Manual};
+        s.conditions = c;
+        EXPECT_TRUE(sessions::insert(db, s).ok());
+        const nlohmann::json items = {{{"key", "upscale"}, {"meaning", "upscaler"}, {"value", upscaler}},
+                                      {{"key", "upscale_quality"}, {"meaning", "upscaler_quality"}, {"value", quality}}};
+        EXPECT_TRUE(facts::append(db, s.id, "settings_game", {{"items", items}}).ok());
+        return s.id.toString();
+    };
+    const auto ultra = recording("unknown", "DLSS", "UltraQuality");
+    const auto other = recording("unknown", "DLSS", "UltraPerformance");
+    const auto fsr = recording("unknown", "FSR", "UltraQuality");
+    const auto typed = recording("manual", "DLSS", "UltraQuality");
+
+    ASSERT_TRUE(migrate(db, all).ok());
+    const auto upscalerOf = [&](const std::string& id) {
+        return db.scalarText("SELECT json_extract(conditions_json, '$.upscaler.value') FROM sessions WHERE id = '" + id + "';").value();
+    };
+    EXPECT_EQ(upscalerOf(ultra), "dlss_ultra_quality");
+    EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM sessions WHERE json_extract(conditions_json, '$.upscaler.value') IS NULL;").value(), 2)
+        << other << " " << fsr;
+    EXPECT_EQ(upscalerOf(typed), "native") << "what the player entered is not replaced";
+}
+
 TEST(MigrationTest, DetectsTamperedHistory) {
     TempDir dir("tamper");
     {

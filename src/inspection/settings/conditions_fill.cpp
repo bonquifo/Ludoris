@@ -150,10 +150,11 @@ std::optional<UpscalerMode> dlssMode(const std::string& value) {
     if (value.find("dlaa") != std::string::npos) return UpscalerMode::DlssDlaa;
     if (value.find("ultra") != std::string::npos && value.find("perf") != std::string::npos)
         return UpscalerMode::DlssUltraPerformance;
-    if (value.find("quality") != std::string::npos && value.find("ultra") == std::string::npos) return UpscalerMode::DlssQuality;
+    if (value.find("quality") != std::string::npos)
+        return value.find("ultra") != std::string::npos ? UpscalerMode::DlssUltraQuality : UpscalerMode::DlssQuality;
     if (value.find("balance") != std::string::npos) return UpscalerMode::DlssBalanced;
     if (value.find("perf") != std::string::npos) return UpscalerMode::DlssPerformance;
-    return std::nullopt;   // "ultra quality" has no DLSS mode of its own, so it is not guessed
+    return std::nullopt;
 }
 
 void fillUpscaler(TestConditions& c, const std::vector<const GameSettingsFile*>& files) {

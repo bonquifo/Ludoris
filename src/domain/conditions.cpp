@@ -4,6 +4,23 @@
 
 namespace ludoris {
 
+std::string upscalerName(UpscalerMode mode) {
+    switch (mode) {
+        case UpscalerMode::Native: return "Native";
+        case UpscalerMode::DlssUltraQuality: return "DLSS Ultra Quality";
+        case UpscalerMode::DlssQuality: return "DLSS Quality";
+        case UpscalerMode::DlssBalanced: return "DLSS Balanced";
+        case UpscalerMode::DlssPerformance: return "DLSS Performance";
+        case UpscalerMode::DlssUltraPerformance: return "DLSS Ultra Performance";
+        case UpscalerMode::DlssDlaa: return "DLAA";
+        case UpscalerMode::Fsr: return "FSR";
+        case UpscalerMode::Xess: return "XeSS";
+        case UpscalerMode::Other: return "Other upscaler";
+        case UpscalerMode::Unknown: break;
+    }
+    return {};
+}
+
 void to_json(nlohmann::json& j, const TimeSegment& s) {
     j = nlohmann::json{{"start_s", s.startSeconds}, {"end_s", s.endSeconds}};
 }

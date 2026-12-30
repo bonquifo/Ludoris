@@ -81,6 +81,7 @@ ConditionsDialog::ConditionsDialog(const TestConditions& c, QWidget* parent) : Q
     scale_ = number(400, tr("Not stated"), QStringLiteral(" %"));
     if (c.renderScale.value) scale_->setValue(static_cast<int>(std::lround(*c.renderScale.value * 100)));
     upscaler_ = combo({{tr("Native"), static_cast<int>(UpscalerMode::Native)},
+                       {tr("DLSS Ultra Quality"), static_cast<int>(UpscalerMode::DlssUltraQuality)},
                        {tr("DLSS Quality"), static_cast<int>(UpscalerMode::DlssQuality)},
                        {tr("DLSS Balanced"), static_cast<int>(UpscalerMode::DlssBalanced)},
                        {tr("DLSS Performance"), static_cast<int>(UpscalerMode::DlssPerformance)},

@@ -237,6 +237,13 @@ TEST(SettingsParse, ALimitSwitchedOffByItsOwnKeyIsNoLimit) {
     EXPECT_EQ(conditions.capMode, CapMode::Uncapped);
     EXPECT_EQ(conditions.width.value, 2560);
     EXPECT_EQ(conditions.upscaler.value, UpscalerMode::DlssBalanced);
+
+    // "Ultra Quality" is a mode of its own, not Quality.
+    for (auto& item : snapshot.games.front().items)
+        if (item.meaning == SettingMeaning::UpscalerQuality) item.value = "UltraQuality";
+    TestConditions ultra;
+    (void)fillDetectedConditions(ultra, snapshot);
+    EXPECT_EQ(ultra.upscaler.value, UpscalerMode::DlssUltraQuality);
 }
 
 TEST(GameSettings, AnUnknownGamesFileIsFoundInAFolderNamedAfterTheGame) {
