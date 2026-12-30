@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "launchers": [
+    {"id": "steam", "label": "Steam"},
+    {"id": "epic", "label": "Epic Games"},
+    {"id": "gog", "label": "GOG"},
+    {"id": "battlenet", "label": "Battle.net"},
+    {"id": "ea", "label": "EA app"},
+    {"id": "ubisoft", "label": "Ubisoft Connect"},
+    {"id": "xbox", "label": "Xbox app"},
+    {"id": "riot", "label": "Riot Client"},
+    {"id": "rockstar", "label": "Rockstar Games Launcher"},
+    {"id": "amazon", "label": "Amazon Games"},
+    {"id": "itch", "label": "itch"},
+    {"id": "none", "label": "No launcher"}
+  ],
+  "uninstallRules": [
+    {"launcher": "steam", "keyPrefix": ["Steam App "]},
+    {"launcher": "battlenet", "uninstallContains": ["Blizzard Uninstaller.exe", "Battle.net"], "publisherContains": ["Blizzard Entertainment"]},
+    {"launcher": "ea", "uninstallContains": ["EAInstaller", "EA Desktop"], "publisherContains": ["Electronic Arts"]},
+    {"launcher": "ubisoft", "keyPrefix": ["Uplay Install "], "uninstallContains": ["upc.exe", "uplay://"]},
+    {"launcher": "rockstar", "uninstallContains": ["Rockstar Games Launcher", "Rockstar Games\\Launcher"], "publisherContains": ["Rockstar Games"]},
+    {"launcher": "riot", "uninstallContains": ["RiotClientServices", "Riot Client"], "publisherContains": ["Riot Games"]},
+    {"launcher": "amazon", "uninstallContains": ["Amazon Game Remover", "Amazon Games"]},
+    {"launcher": "gog", "uninstallContains": ["GOG Galaxy", "GOG.com"], "publisherContains": ["GOG.com"]}
+  ],
+  "genericProductNames": ["unity", "unityplayer", "unity player", "unrealgame", "unreal engine", "unrealengine",
+    "game", "launcher", "bootstrapper", "microsoft windows operating system", "application", "client", "updater",
+    "setup", "epicgames", "shipping", "godot engine", "gamemaker", "cryengine", "frostbite"],
+  "genericFolderNames": ["bin", "bin32", "bin64", "binaries", "win32", "win64", "x64", "x86", "x86_64", "shipping",
+    "retail", "_retail_", "_classic_", "release", "game", "games", "app", "program", "launcher"]
+}

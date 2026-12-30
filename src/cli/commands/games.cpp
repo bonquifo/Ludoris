@@ -1,5 +1,6 @@
 #include "../commands.h"
 #include "../store_access.h"
+#include "../../application/game_identity.h"
 #include "../../application/settings_capture.h"
 #include "../../application/traits_explain.h"
 #include "../../platform/text.h"
@@ -58,6 +59,12 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             if (!exe->empty()) req.exe = pathFromUtf8(*exe);
             auto r = svc.add(req, ctx.stop);
             if (!r) return fail(ctx, "games add", r.error());
+            if (r.value().profile) {   // the official title and launcher, when a launcher's list names them
+                const auto id = r.value().profile->id;
+                (void)application::identifyProfile(*store.value(), id, application::systemIdentitySources(),
+                                                   req.exe ? *req.exe : req.path);
+                if (const auto updated = svc.get(id)) r.value().profile = updated.value().profile;
+            }
             if (r.value().needsSelection) hint("Several programs were found. Re-run with --exe <path> to choose one; flagged entries are probably not the game.");
             ctx.exitCode = emitSuccess("games add", r.value());
         });
@@ -112,7 +119,17 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             storage::ProfileService svc(*store.value());
             auto d = svc.get(gid);
             if (!d) return fail(ctx, "games info", d.error());
-            ctx.exitCode = emitSuccess("games info", d.value());
+            nlohmann::json data = d.value();
+            const auto& p = d.value().profile;
+            data["launcherText"] = inspection::launcherLabel(p.launcher.value_or(""));
+            data["identification"] = nullptr;
+            if (p.selectedPath) {
+                const auto sources = application::systemIdentitySources();
+                const auto m = inspection::identifyGame(pathFromUtf8(*p.selectedPath), sources.launchers());
+                data["identification"] = {{"launcher", m.launcher}, {"title", m.title}, {"titleSource", toString(m.titleSource)},
+                                          {"appId", m.appId}, {"evidence", m.evidence}};
+            }
+            ctx.exitCode = emitSuccess("games info", data);
         });
     }
     // ---- settings ----
@@ -164,6 +181,46 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             ctx.exitCode = emitSuccess("games traits", application::howItWorksJson(view.value()));
         });
     }
+    // ---- identify ----
+    {
+        auto* cmd = games->add_subcommand("identify", "Find the game's official title and launcher again (read-only).");
+        auto id = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->callback([&ctx, id] {
+            GameId gid;
+            if (!parseGameId(ctx, "games identify", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games identify", store.error());
+            auto r = application::identifyProfile(*store.value(), gid, application::systemIdentitySources());
+            if (!r) return fail(ctx, "games identify", r.error());
+            const auto& m = r.value().match;
+            ctx.exitCode = emitSuccess("games identify",
+                                       nlohmann::json{{"launcher", m.launcher}, {"launcherText", inspection::launcherLabel(m.launcher)},
+                                                      {"title", m.title}, {"titleSource", toString(m.titleSource)}, {"appId", m.appId},
+                                                      {"evidence", m.evidence}, {"titleChanged", r.value().titleChanged},
+                                                      {"artworkChanged", r.value().artworkChanged}});
+        });
+    }
+    // ---- set-launcher ----
+    {
+        auto* cmd = games->add_subcommand("set-launcher", "Set the launcher shown for a game: an id, none, or auto to detect it.");
+        auto id = std::make_shared<std::string>();
+        auto choice = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->add_option("launcher", *choice)->required();
+        cmd->callback([&ctx, id, choice] {
+            GameId gid;
+            if (!parseGameId(ctx, "games set-launcher", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games set-launcher", store.error());
+            auto done = application::setLauncher(*store.value(), gid, *choice, application::systemIdentitySources());
+            if (!done) return fail(ctx, "games set-launcher", done.error());
+            storage::ProfileService svc(*store.value());
+            auto d = svc.get(gid);
+            if (!d) return fail(ctx, "games set-launcher", d.error());
+            ctx.exitCode = emitSuccess("games set-launcher", d.value().profile);
+        });
+    }
     // ---- rename ----
     {
         auto* cmd = games->add_subcommand("rename", "Rename a game profile.");
@@ -199,6 +256,8 @@ void registerGames(CLI::App& app, CliContext& ctx) {
             storage::ProfileService svc(*store.value());
             auto r = svc.relocate(gid, pathFromUtf8(*path), *consent, ctx.stop);
             if (!r) return fail(ctx, "games relocate", r.error());
+            (void)application::identifyProfile(*store.value(), gid, application::systemIdentitySources(), pathFromUtf8(*path));
+            if (const auto updated = svc.get(gid)) r.value().profile = updated.value().profile;
             if (r.value().buildChanged) hint("The program differs from the build that was inspected earlier (build_changed). Re-inspect before comparing results.");
             ctx.exitCode = emitSuccess("games relocate", r.value());
         });

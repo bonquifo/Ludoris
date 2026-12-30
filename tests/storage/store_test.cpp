@@ -89,8 +89,11 @@ TEST(MigrationTest, UpgradesV1FixtureToLatest) {
 
     std::vector<Migration> v1 = {builtInMigrations().front()};
     ASSERT_TRUE(migrate(db, v1).ok());
-    GameRow row = makeGame("Old Data");
-    ASSERT_TRUE(games::insert(db, row).ok());
+    // Written with SQL: the repository code describes the current schema, not the first one.
+    const GameRow row = makeGame("Old Data");
+    ASSERT_TRUE(db.exec("INSERT INTO games(id, display_name, path_identity, remember_path, availability_status, created_utc, "
+                        "updated_utc) VALUES('" + row.profile.id.toString() + "','Old Data','" + row.pathIdentity +
+                        "',0,'path_not_saved',1,1);").ok());
 
     std::vector<Migration> v2 = v1;
     v2.push_back(Migration{2, "test_add_note", "ALTER TABLE games ADD COLUMN note TEXT; CREATE INDEX ix_games_note ON games(note);"});
@@ -99,9 +102,7 @@ TEST(MigrationTest, UpgradesV1FixtureToLatest) {
     EXPECT_EQ(report.value().fromVersion, 1);
     EXPECT_EQ(report.value().toVersion, 2);
     EXPECT_EQ(currentSchemaVersion(db).value(), 2);
-    auto got = games::get(db, row.profile.id);
-    ASSERT_TRUE(got.ok());
-    EXPECT_EQ(got.value().profile.displayName, "Old Data");
+    EXPECT_EQ(db.scalarText("SELECT display_name FROM games;").value(), "Old Data");
     EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name='note';").value(), 1);
     // Running again is a no-op.
     EXPECT_TRUE(migrate(db, v2).value().applied.empty());
@@ -621,4 +622,37 @@ TEST(ErrorMappingTest, SqliteCodesMapToStableErrorCodes) {
 }
 
 }  // namespace
+// Schema 5 backfill: names that came from the path are "folder", names the player typed are kept as theirs.
+TEST(MigrationTest, BackfillsWhereAGameNameCameFrom) {
+    TempDir dir("v4-v5");
+    auto root = DataRoot::open(dir.path());
+    auto conn = Connection::open(root.value().dbFile());
+    Connection& db = *conn.value();
+    std::vector<Migration> upTo4(builtInMigrations().begin(), builtInMigrations().begin() + 4);
+    ASSERT_TRUE(migrate(db, upTo4).ok());
+    const auto insert = [&](const char* id, const char* name, const char* path, const char* art) {
+        const std::string sql = std::string("INSERT INTO games(id, display_name, selected_path, path_identity, remember_path, artwork_relpath, "
+                                            "availability_status, created_utc, updated_utc) VALUES('") +
+                                id + "','" + name + "'," + (path ? "'" + std::string(path) + "'" : std::string("NULL")) + ",'" +
+                                std::string(64, id[35]) + "'," + (path ? "1" : "0") + "," +
+                                (art ? "'" + std::string(art) + "'" : std::string("NULL")) + ",'" +
+                                (path ? "available" : "path_not_saved") + "',1,1);";
+        ASSERT_TRUE(db.exec(sql).ok()) << sql;
+    };
+    insert("00000000-0000-0000-0000-000000000001", "Stem", "C:\\Games\\x\\stem.exe", nullptr);
+    insert("00000000-0000-0000-0000-000000000002", "Folder Name", "C:\\Games\\folder name\\bin\\a.exe", nullptr);
+    insert("00000000-0000-0000-0000-000000000003", "Typed By Me", "C:\\Games\\x\\b.exe", "artwork/x.png");
+    insert("00000000-0000-0000-0000-000000000004", "No Path", nullptr, nullptr);
+    ASSERT_TRUE(migrate(db, builtInMigrations()).ok());
+    const auto source = [&](char last) {
+        return db.scalarText(std::string("SELECT title_source FROM games WHERE id LIKE '%") + last + "';").value();
+    };
+    EXPECT_EQ(source('1'), "folder");
+    EXPECT_EQ(source('2'), "folder");
+    EXPECT_EQ(source('3'), "player");
+    EXPECT_EQ(source('4'), "player");
+    EXPECT_EQ(db.scalarText("SELECT artwork_source FROM games WHERE id LIKE '%3';").value(), "player");
+    EXPECT_EQ(db.scalarInt("SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name='excluded_from_analysis';").value(), 1);
+}
+
 }  // namespace ludoris::storage

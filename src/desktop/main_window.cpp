@@ -3,6 +3,7 @@
 #include "how_pages.h"
 
 #include "add_game_page.h"
+#include "application/game_identity.h"
 #include "application/temporary.h"
 #include "capture/session_finalizer.h"
 #include "capture_page.h"
@@ -195,6 +196,12 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
             // Watching starts after that, so it never meets the leftovers of an earlier capture.
             setWatching(controller_.flag("background.watch_for_games"));
         });
+
+    // Official titles, launchers and covers for games not looked at yet.
+    controller_.run([c] { return application::identifyPending(c->store(), application::systemIdentitySources()); },
+                    [this](Result<int> changed) {
+                        if (changed && changed.value() > 0) library_->reload();
+                    });
 
     // Never larger than the screen: at 150 % a 1920 x 1080 display offers only 1280 x 680 to a window.
     const QRect available = screen()->availableGeometry();

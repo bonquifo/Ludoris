@@ -24,6 +24,8 @@ struct LatestCapture {
 struct GameCard {
     GameId id;
     std::string name;
+    std::string launcherText;             // "Steam", "No launcher" or "Launcher not identified"
+    TitleSource titleSource = TitleSource::Folder;
     std::string initials;                 // shown when there is no artwork
     std::string artworkPath;              // absolute; empty when the player chose none
     std::string executable;               // file name; empty when the path was not saved

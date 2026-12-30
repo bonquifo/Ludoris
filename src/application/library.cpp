@@ -1,5 +1,7 @@
 #include "library.h"
 
+#include "../inspection/launchers/launcher_catalog.h"
+
 #include "../platform/qpc.h"
 #include "../platform/text.h"
 #include "format.h"
@@ -95,6 +97,8 @@ Result<GameCard> makeCard(storage::Connection& db, const storage::DataRoot& root
     GameCard card;
     card.id = item.profile.id;
     card.name = item.profile.displayName;
+    card.launcherText = inspection::launcherLabel(item.profile.launcher.value_or(""));
+    card.titleSource = item.profile.titleSource;
     card.initials = initials(card.name);
     if (item.profile.artworkRelpath) {
         if (auto owned = root.resolveUtf8(*item.profile.artworkRelpath)) card.artworkPath = toUtf8(owned.value().path().native());

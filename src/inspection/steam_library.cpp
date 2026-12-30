@@ -59,14 +59,16 @@ std::optional<SteamGame> steamGameFor(const std::filesystem::path& executable) {
         std::error_code sizeError;
         if (std::filesystem::file_size(it->path(), sizeError) > kMaxManifestBytes || sizeError) continue;
         std::ifstream file(it->path(), std::ios::binary);
-        std::string line, appId, installDir;
+        std::string line, appId, installDir, title;
         while (std::getline(file, line)) {
             if (auto v = valueOf(line, "appid")) appId = *v;
             if (auto v = valueOf(line, "installdir")) installDir = *v;
+            if (title.empty()) { if (auto v = valueOf(line, "name")) title = *v; }
         }
         if (appId.empty() || appId.find_first_not_of("0123456789") != std::string::npos) continue;
         if (lowered(pathFromUtf8(installDir).wstring()) != wanted) continue;   // the manifest is UTF-8
-        return SteamGame{appId, steamapps / L"shadercache" / std::filesystem::path(appId)};
+        return SteamGame{appId, steamapps / L"shadercache" / std::filesystem::path(appId), title,
+                         steamapps / L"common" / pathFromUtf8(installDir), steamapps.parent_path()};
     }
     return std::nullopt;
 }

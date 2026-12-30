@@ -2,6 +2,7 @@
 
 #include "capture/desktop_windows.h"
 #include "capture/process_watcher.h"
+#include "application/game_identity.h"
 #include "inspection/inspection_service.h"
 #include "platform/text.h"
 
@@ -112,6 +113,7 @@ void AutoCapture::record(const application::RunningGame& game) {
         [c, id = game.id] {
             inspection::InspectionService inspector(c->store());
             const auto result = inspector.inspect(id, {});
+            (void)application::identifyProfile(c->store(), id, application::systemIdentitySources());
             return result ? std::string() : result.error().userMessage;
         },
         [this, game](std::string error) {

@@ -1,5 +1,7 @@
 #include "add_game_page.h"
 
+#include "application/game_identity.h"
+
 #include "application/open_programs.h"
 #include "capture/desktop_windows.h"
 #include "capture/process_watcher.h"
@@ -324,6 +326,9 @@ void AddGamePage::start() {
                     },
                     Qt::QueuedConnection);
             };
+            (void)application::identifyProfile(*store, outcome.added.profile->id, application::systemIdentitySources(),
+                                               request.exe.value_or(request.path));
+            if (const auto updated = profiles.get(outcome.added.profile->id)) outcome.added.profile = updated.value().profile;
             auto inspected = inspector.inspect(outcome.added.profile->id, options, stop);
             outcome.inspectionCanceled = stop.stop_requested();
             if (!inspected && !outcome.inspectionCanceled) outcome.inspectionError = inspected.error();

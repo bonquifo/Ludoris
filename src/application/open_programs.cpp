@@ -1,5 +1,7 @@
 #include "open_programs.h"
 
+#include "game_identity.h"
+
 #include "../inspection/inspection_service.h"
 #include "../platform/text.h"
 #include "../storage/preferences.h"
@@ -167,6 +169,7 @@ Result<AddedProgram> addProgram(storage::Store& store, const fs::path& program) 
         return makeError(ErrorCode::InvalidArgument, Subsystem::Storage, "That is a folder, not a program.", pathToUtf8(program));
     AddedProgram out;
     out.id = added.value().profile->id;
+    (void)identifyProfile(store, out.id, systemIdentitySources(), program);
     inspection::InspectionService inspector(store);
     if (const auto inspected = inspector.inspect(out.id, {}); !inspected) out.warning = inspected.error().userMessage;
     return out;

@@ -30,7 +30,7 @@ void to_json(nlohmann::json& j, const ExeCandidate& c);
 
 struct AddGameRequest {
     std::filesystem::path path;       // an executable, or a folder to search for candidates
-    std::string title;                // optional; defaults to the file or folder name
+    std::string title;                // optional (then "player"); defaults to the file or folder name
     bool consentToSavePath = false;   // the path is stored only with consent
     std::optional<std::filesystem::path> exe;   // required to choose among several candidates in a folder
 };
@@ -85,7 +85,10 @@ public:
     Result<RelocateResult> relocate(const GameId& id, const std::filesystem::path& newPath, bool consentToSavePath,
                                     std::stop_token stop = {});
     Result<RemoveResult> remove(const GameId& id, Retention retention);
-    Result<GameProfile> setArtwork(const GameId& id, const std::filesystem::path& image);
+    // source "launcher" copies of a launcher's cached cover keep that file's stamp; the player's picture wins over them.
+    Result<GameProfile> setArtwork(const GameId& id, const std::filesystem::path& image, const std::string& source = "player",
+                                   const std::optional<std::string>& stamp = std::nullopt);
+    Result<GameProfile> clearArtwork(const GameId& id);
     Result<ValidateResult> validate(const GameId& id);
 
     // Visible for tests and the inspection service.

@@ -10,6 +10,7 @@ extern const char* const kInitial0001;
 extern const char* const kEstimateRoles0002;
 extern const char* const kInsight0003;
 extern const char* const kSettingsSource0004;
+extern const char* const kGamePage0005;
 }
 
 const std::vector<Migration>& builtInMigrations() {
@@ -18,6 +19,7 @@ const std::vector<Migration>& builtInMigrations() {
         Migration{2, "estimate_roles", migrations_sql::kEstimateRoles0002},
         Migration{3, "insight", migrations_sql::kInsight0003},
         Migration{4, "settings_source", migrations_sql::kSettingsSource0004},
+        Migration{5, "game_page", migrations_sql::kGamePage0005},
     };
     return list;
 }

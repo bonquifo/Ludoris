@@ -74,12 +74,16 @@ namespace games {
 Status insert(Connection& db, const GameRow& row);
 Result<GameRow> get(Connection& db, const GameId& id);
 Result<std::optional<GameRow>> findByIdentity(Connection& db, const std::string& pathIdentity);
-Status rename(Connection& db, const GameId& id, const std::string& name, UtcMicros now);
+Status rename(Connection& db, const GameId& id, const std::string& name, TitleSource source, UtcMicros now);
+Status setLauncher(Connection& db, const GameId& id, const std::optional<std::string>& launcher,
+                   const std::optional<std::string>& appId, const std::optional<std::string>& source, UtcMicros now);
+Status setReadoutInCareful(Connection& db, const GameId& id, bool allowed, UtcMicros now);
 Status setLocation(Connection& db, const GameId& id, const std::optional<std::string>& path,
                    const std::optional<std::string>& fileId, const std::string& pathIdentity, bool rememberPath,
                    Availability availability, UtcMicros now);
 Status setAvailability(Connection& db, const GameId& id, Availability a, UtcMicros now);
-Status setArtwork(Connection& db, const GameId& id, const std::optional<std::string>& relpath, UtcMicros now);
+Status setArtwork(Connection& db, const GameId& id, const std::optional<std::string>& relpath,
+                  const std::optional<std::string>& source, const std::optional<std::string>& stamp, UtcMicros now);
 Status touchActivity(Connection& db, const GameId& id, UtcMicros when);
 Status archive(Connection& db, const GameId& id, UtcMicros now);   // clears path, keeps reports
 Status remove(Connection& db, const GameId& id);

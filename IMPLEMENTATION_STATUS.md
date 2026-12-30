@@ -92,7 +92,30 @@ Living record. Updated after every work package with commands run and actual res
 - `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
-## Current work: docs/plan/GAME_INSIGHT_PLAN.md
+## Current work: docs/plan/GAME_PAGE_PLAN.md
+Started 2026-12-30 (implementing session; the user away, asked for it end to end). **No real game has been inspected or
+recorded.** Results are from synthetic data and the test renderer.
+
+| Work package | Status |
+|---|---|
+| WP1 official title, launcher, cover art | done 2026-12-30: `test.ps1 -Preset x64-debug -Suite fast` 974/974; CLI checked with a synthetic Steam library |
+| WP2 anti-cheat check and careful mode | |
+| WP3 hardware facts for the drawing | |
+| WP4 flow of a recording | |
+| WP5 game analysis across recordings | |
+| WP6 Unity and Unreal | |
+| WP7 game page and recent sessions | |
+| WP8 3D PC model | |
+| WP9 system flow view | |
+| WP10 checks, documents, hand-over | |
+
+Differs from the plan:
+- WP1: add and relocate call identification through `application/game_identity`, not inside `ProfileService` (storage
+  cannot depend on inspection).
+- WP1: Steam's cover cache is found through the "Steam" entry of the installed-programs list and the game's own library,
+  not only the library holding the game (secondary libraries have no cache).
+
+## Earlier work: docs/plan/GAME_INSIGHT_PLAN.md
 Planned 2026-12-28, implemented 2026-12-29, then checked the same day with the monitor off and no game running.
 Ludoris learns from outside and never reads the running game's memory; the user's answers were all yes (game settings
 files, D-11; thread names and CPU time with the lowest query right, skipped for anti-cheat games; shader cache evidence

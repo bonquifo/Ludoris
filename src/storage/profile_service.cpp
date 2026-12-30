@@ -265,6 +265,7 @@ Result<AddGameResult> ProfileService::add(const AddGameRequest& req, std::stop_t
     GameRow row;
     row.profile.id = newId<GameTag>();
     row.profile.displayName = title.value();
+    row.profile.titleSource = req.title.empty() ? TitleSource::Folder : TitleSource::Player;
     row.profile.rememberPath = req.consentToSavePath;
     if (req.consentToSavePath) row.profile.selectedPath = pathToUtf8(valid.value().canonical);
     row.profile.selectedFileId = fileId;
@@ -307,7 +308,7 @@ Result<GameDetail> ProfileService::get(const GameId& id) {
 Result<GameProfile> ProfileService::rename(const GameId& id, const std::string& newName) {
     LUDORIS_TRY(title, validateTitle(newName));
     auto g = store_.lock();
-    LUDORIS_CHECK(games::rename(g.db(), id, title.value(), now()));
+    LUDORIS_CHECK(games::rename(g.db(), id, title.value(), TitleSource::Player, now()));
     LUDORIS_TRY(row, games::get(g.db(), id));
     return row.value().profile;
 }
@@ -452,7 +453,23 @@ Result<RemoveResult> ProfileService::remove(const GameId& id, Retention retentio
     return result;
 }
 
-Result<GameProfile> ProfileService::setArtwork(const GameId& id, const std::filesystem::path& image) {
+Result<GameProfile> ProfileService::clearArtwork(const GameId& id) {
+    std::optional<std::string> old;
+    {
+        auto g = store_.lock();
+        LUDORIS_TRY(row, games::get(g.db(), id));
+        old = row.value().profile.artworkRelpath;
+        LUDORIS_CHECK(games::setArtwork(g.db(), id, std::nullopt, std::nullopt, std::nullopt, now()));
+    }
+    if (old)
+        if (auto owned = store_.root().resolveUtf8(*old)) (void)store_.root().removeFile(owned.value());
+    auto g = store_.lock();
+    LUDORIS_TRY(row, games::get(g.db(), id));
+    return row.value().profile;
+}
+
+Result<GameProfile> ProfileService::setArtwork(const GameId& id, const std::filesystem::path& image, const std::string& source,
+                                               const std::optional<std::string>& stamp) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(image, ec))
         return makeError(ErrorCode::NotFound, Subsystem::Storage, "The image file was not found.", pathToUtf8(image));
@@ -498,7 +515,7 @@ Result<GameProfile> ProfileService::setArtwork(const GameId& id, const std::file
     if (auto old = root.resolveUtf8("artwork/" + id.toString() + "." + otherExt)) (void)root.removeFile(old.value());
 
     auto g = store_.lock();
-    LUDORIS_CHECK(games::setArtwork(g.db(), id, rel, now()));
+    LUDORIS_CHECK(games::setArtwork(g.db(), id, rel, source, stamp, now()));
     LUDORIS_TRY(row, games::get(g.db(), id));
     return row.value().profile;
 }

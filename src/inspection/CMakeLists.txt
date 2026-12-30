@@ -15,10 +15,11 @@ ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/deep/LudorisPre.java" kLudorisPr
 ludoris_embed_text("${CMAKE_SOURCE_DIR}/third_party/rea/rea.lock.json" kReaLockJson _rea_cpp)
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/code_rules.json" kEmbeddedCodeRulesJson _code_rules_cpp)
 ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/rules/signature_rules.json" kEmbeddedSignatureRulesJson _signature_rules_cpp)
+ludoris_embed_text("${CMAKE_CURRENT_SOURCE_DIR}/launchers/launcher_rules.json" kEmbeddedLauncherRulesJson _launcher_rules_cpp)
 
 ludoris_add_library(ludoris_inspection LINK ludoris_domain ludoris_platform ludoris_storage)
 target_sources(ludoris_inspection PRIVATE "${_rules_cpp}" "${_export_cpp}" "${_pre_cpp}" "${_rea_cpp}"
-                                           "${_code_rules_cpp}" "${_signature_rules_cpp}")
+                                           "${_code_rules_cpp}" "${_signature_rules_cpp}" "${_launcher_rules_cpp}")
 target_link_libraries(ludoris_inspection PUBLIC version wintrust crypt32)
 
 # WP4 settings snapshots: the known-location table, and the NVAPI headers (MIT) for the read-only driver profile.

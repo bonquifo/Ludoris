@@ -37,7 +37,19 @@ Result<nlohmann::json> parseJsonColumn(const std::string& text, const char* colu
 
 constexpr const char* kGameColumns =
     "id, display_name, selected_path, selected_file_id, path_identity, remember_path, artwork_relpath, availability_status, "
-    "last_activity_utc, created_utc, updated_utc";
+    "last_activity_utc, created_utc, updated_utc, title_source, launcher, launcher_app_id, launcher_source, artwork_source, "
+    "artwork_stamp, readout_in_careful";
+
+// The identity columns, in the order kGameColumns lists them, starting at `first`.
+void readIdentity(const Statement& st, int first, GameProfile& p) {
+    p.titleSource = enumOr(st.text(first), TitleSource::Folder);
+    p.launcher = st.optText(first + 1);
+    p.launcherAppId = st.optText(first + 2);
+    p.launcherSource = st.optText(first + 3);
+    p.artworkSource = st.optText(first + 4);
+    p.artworkStamp = st.optText(first + 5);
+    p.readoutInCareful = st.i64(first + 6) != 0;
+}
 
 GameRow readGameRow(const Statement& st) {
     GameRow r;
@@ -52,6 +64,7 @@ GameRow readGameRow(const Statement& st) {
     if (auto a = st.optI64(8)) r.lastActivityUtc = UtcMicros(*a);
     r.profile.createdUtc = UtcMicros(st.i64(9));
     r.profile.updatedUtc = UtcMicros(st.i64(10));
+    readIdentity(st, 11, r.profile);
     return r;
 }
 
@@ -61,7 +74,7 @@ GameRow readGameRow(const Statement& st) {
 namespace games {
 
 Status insert(Connection& db, const GameRow& row) {
-    LUDORIS_TRY(st, db.prepare(std::string("INSERT INTO games(") + kGameColumns + ") VALUES(?,?,?,?,?,?,?,?,?,?,?);"));
+    LUDORIS_TRY(st, db.prepare(std::string("INSERT INTO games(") + kGameColumns + ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
     auto& s = st.value();
     s.bind(1, row.profile.id.toString())
         .bind(2, row.profile.displayName)
@@ -73,6 +86,13 @@ Status insert(Connection& db, const GameRow& row) {
         .bind(8, str(toString(row.profile.availability)));
     if (row.lastActivityUtc) s.bind(9, row.lastActivityUtc->value); else s.bindNull(9);
     s.bind(10, row.profile.createdUtc.value).bind(11, row.profile.updatedUtc.value);
+    s.bind(12, str(toString(row.profile.titleSource)))
+        .bind(13, row.profile.launcher)
+        .bind(14, row.profile.launcherAppId)
+        .bind(15, row.profile.launcherSource)
+        .bind(16, row.profile.artworkSource)
+        .bind(17, row.profile.artworkStamp)
+        .bind(18, row.profile.readoutInCareful);
     return s.run();
 }
 
@@ -98,9 +118,24 @@ static Status expectOneRow(Connection& db, const GameId& id) {
     return Ok();
 }
 
-Status rename(Connection& db, const GameId& id, const std::string& name, UtcMicros now) {
-    LUDORIS_TRY(st, db.prepare("UPDATE games SET display_name = ?, updated_utc = ? WHERE id = ?;"));
-    st.value().bind(1, name).bind(2, now.value).bind(3, id.toString());
+Status rename(Connection& db, const GameId& id, const std::string& name, TitleSource source, UtcMicros now) {
+    LUDORIS_TRY(st, db.prepare("UPDATE games SET display_name = ?, title_source = ?, updated_utc = ? WHERE id = ?;"));
+    st.value().bind(1, name).bind(2, str(toString(source))).bind(3, now.value).bind(4, id.toString());
+    LUDORIS_CHECK(st.value().run());
+    return expectOneRow(db, id);
+}
+
+Status setLauncher(Connection& db, const GameId& id, const std::optional<std::string>& launcher,
+                   const std::optional<std::string>& appId, const std::optional<std::string>& source, UtcMicros now) {
+    LUDORIS_TRY(st, db.prepare("UPDATE games SET launcher = ?, launcher_app_id = ?, launcher_source = ?, updated_utc = ? WHERE id = ?;"));
+    st.value().bind(1, launcher).bind(2, appId).bind(3, source).bind(4, now.value).bind(5, id.toString());
+    LUDORIS_CHECK(st.value().run());
+    return expectOneRow(db, id);
+}
+
+Status setReadoutInCareful(Connection& db, const GameId& id, bool allowed, UtcMicros now) {
+    LUDORIS_TRY(st, db.prepare("UPDATE games SET readout_in_careful = ?, updated_utc = ? WHERE id = ?;"));
+    st.value().bind(1, allowed).bind(2, now.value).bind(3, id.toString());
     LUDORIS_CHECK(st.value().run());
     return expectOneRow(db, id);
 }
@@ -129,9 +164,10 @@ Status setAvailability(Connection& db, const GameId& id, Availability a, UtcMicr
     return expectOneRow(db, id);
 }
 
-Status setArtwork(Connection& db, const GameId& id, const std::optional<std::string>& relpath, UtcMicros now) {
-    LUDORIS_TRY(st, db.prepare("UPDATE games SET artwork_relpath = ?, updated_utc = ? WHERE id = ?;"));
-    st.value().bind(1, relpath).bind(2, now.value).bind(3, id.toString());
+Status setArtwork(Connection& db, const GameId& id, const std::optional<std::string>& relpath,
+                  const std::optional<std::string>& source, const std::optional<std::string>& stamp, UtcMicros now) {
+    LUDORIS_TRY(st, db.prepare("UPDATE games SET artwork_relpath = ?, artwork_source = ?, artwork_stamp = ?, updated_utc = ? WHERE id = ?;"));
+    st.value().bind(1, relpath).bind(2, source).bind(3, stamp).bind(4, now.value).bind(5, id.toString());
     LUDORIS_CHECK(st.value().run());
     return expectOneRow(db, id);
 }
@@ -213,6 +249,9 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         "g.selected_file_id AS selected_file_id, g.path_identity AS path_identity, g.remember_path AS remember_path, "
         "g.artwork_relpath AS artwork_relpath, g.availability_status AS availability_status, "
         "g.last_activity_utc AS last_activity_utc, g.created_utc AS created_utc, g.updated_utc AS updated_utc, "
+        "g.title_source AS title_source, g.launcher AS launcher, g.launcher_app_id AS launcher_app_id, "
+        "g.launcher_source AS launcher_source, g.artwork_source AS artwork_source, g.artwork_stamp AS artwork_stamp, "
+        "g.readout_in_careful AS readout_in_careful, "
         "(SELECT MAX(s.start_utc) FROM sessions s WHERE s.game_id = g.id AND s.state = 'completed' AND s.origin = 'local') AS last_capture, "
         "(SELECT COUNT(*) FROM sessions s WHERE s.game_id = g.id AND s.state = 'completed' AND s.origin = 'local') AS report_count, "
         "EXISTS(SELECT 1 FROM inspections i JOIN game_builds b ON b.id = i.build_id WHERE b.game_id = g.id "
@@ -278,12 +317,13 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         item.profile.availability = enumOr(s.text(7), Availability::Available);
         item.profile.createdUtc = UtcMicros(s.i64(9));
         item.profile.updatedUtc = UtcMicros(s.i64(10));
-        if (auto lc = s.optI64(11)) item.lastCaptureUtc = UtcMicros(*lc);
-        item.reportCount = static_cast<int>(s.i64(12));
-        item.inspected = s.i64(13) != 0;
-        item.avgFps = s.optF64(14);
-        item.onePctLowFps = s.optF64(15);
-        item.shownFps = s.optF64(16);
+        readIdentity(s, 11, item.profile);
+        if (auto lc = s.optI64(18)) item.lastCaptureUtc = UtcMicros(*lc);
+        item.reportCount = static_cast<int>(s.i64(19));
+        item.inspected = s.i64(20) != 0;
+        item.avgFps = s.optF64(21);
+        item.onePctLowFps = s.optF64(22);
+        item.shownFps = s.optF64(23);
         const int keyCol = s.columnCount() - 1;
         lastId = item.profile.id.toString();
         if (textKey) lastKey = s.text(keyCol);

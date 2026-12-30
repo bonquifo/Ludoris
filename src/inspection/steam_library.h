@@ -10,6 +10,9 @@ namespace ludoris::inspection {
 struct SteamGame {
     std::string appId;                          // digits
     std::filesystem::path shaderCacheFolder;    // steamapps\shadercache\<appId>; may not exist
+    std::string name;                           // the store title from the manifest; empty when it has none
+    std::filesystem::path installFolder;        // steamapps\common\<installdir>
+    std::filesystem::path library;              // the folder holding steamapps
 };
 
 // The Steam game an executable belongs to, or none when it is not installed through Steam.
