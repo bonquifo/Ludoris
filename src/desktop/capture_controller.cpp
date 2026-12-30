@@ -92,6 +92,7 @@ void CaptureController::arm(const application::CaptureChoices& chosen, const QSt
 void CaptureController::onStatus(const CaptureStatus& status) {
     if (phase_ == Phase::Idle) return;
     status_ = status;
+    if (!status.readout) overlay_ = false;   // the launch check turned the in-game readout off
     switch (status.state) {
         case CaptureState::Armed: setPhase(Phase::Armed); break;
         case CaptureState::Recording: setPhase(Phase::Recording); break;

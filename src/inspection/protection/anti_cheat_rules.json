@@ -1,0 +1,144 @@
+{
+ "schema": "ludoris.anti_cheat_rules/1.0",
+ "rulesetVersion": "1.0.0",
+ "minimumInspectionRuleset": "1.2.0",
+ "description": "Names by which anti-cheat products are recognized from outside. A name is listed only when a vendor or widely used public source gives it; nothing is guessed. Files in the game folder are matched by the inspection rule named in ruleId.",
+ "products": [
+  {
+   "id": "eac",
+   "label": "Easy Anti-Cheat",
+   "ruleId": "ac.eac",
+   "services": ["EasyAntiCheat", "EasyAntiCheat_EOS"],
+   "processes": ["EasyAntiCheat_EOS.exe"],
+   "starters": ["start_protected_game.exe"],
+   "sources": [
+    "https://dev.epicgames.com/docs/epic-online-services/trust-and-safety/anti-cheat-interfaces/anti-cheat-interfaces",
+    "https://www.winhelponline.com/blog/remove-easy-anticheat-driver/",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "battleye",
+   "label": "BattlEye",
+   "ruleId": "ac.battleye",
+   "services": ["BEService"],
+   "processes": ["BEService.exe", "BEService_x64.exe"],
+   "starters": ["*_BE.exe"],
+   "sources": ["https://www.battleye.com/support/faq/", "https://steamdb.info/depot/359551/"]
+  },
+  {
+   "id": "gameguard",
+   "label": "nProtect GameGuard",
+   "ruleId": "ac.gameguard",
+   "services": ["npggsvc"],
+   "processes": ["GameGuard.des", "GameMon.des", "GameMon64.des"],
+   "sources": [
+    "https://www.winehq.org/pipermail/wine-bugs/2022-June/576110.html",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "xigncode",
+   "label": "XIGNCODE3",
+   "ruleId": "ac.xigncode",
+   "services": ["xhunter1"],
+   "sources": ["https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"]
+  },
+  {
+   "id": "vanguard",
+   "label": "Riot Vanguard",
+   "ruleId": "ac.vanguard",
+   "services": ["vgc", "vgk"],
+   "processes": ["vgc.exe", "vgtray.exe"],
+   "systemWide": true,
+   "sources": [
+    "https://support.riotgames.com/en-us/riot/performance/uninstall-and-disable-vanguard",
+    "https://support.riotgames.com/riot/security/security-software-and-malware-scan"
+   ]
+  },
+  {
+   "id": "eaac",
+   "label": "EA AntiCheat",
+   "ruleId": "ac.eaac",
+   "services": ["EAAntiCheatService"],
+   "processes": ["EAAntiCheat.GameService.exe", "EAAntiCheat.GameServiceLauncher.exe"],
+   "starters": ["EAAntiCheat.GameServiceLauncher.exe"],
+   "sources": ["https://help.ea.com/help/pc/ea-anticheat/", "https://steamdb.info/depot/2807961/"]
+  },
+  {
+   "id": "ace",
+   "label": "Anti-Cheat Expert",
+   "ruleId": "ac.ace",
+   "services": ["ACE-BASE", "ACE-GAME", "AntiCheatExpert Service", "AntiCheatExpert Protection"],
+   "processes": ["SGuard64.exe", "SGuardSvc64.exe"],
+   "sources": [
+    "https://malwaretips.com/blogs/uninstall-anti-cheat-expert/",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "nep",
+   "label": "NetEase game protector",
+   "ruleId": "ac.nep",
+   "services": ["NeacSafe64"],
+   "sources": [
+    "https://asec.ahnlab.com/en/96708/",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "hoyo",
+   "label": "HoYoverse game protector",
+   "ruleId": "ac.hoyo",
+   "services": ["HoYoProtect", "mhyprot2"],
+   "sources": [
+    "https://github.com/an-anime-team/an-anime-game-launcher/issues/711",
+    "https://www.trendmicro.com/en_us/research/22/h/ransomware-actor-abuses-genshin-impact-anti-cheat-driver-to-kill-antivirus.html"
+   ]
+  },
+  {
+   "id": "punkbuster",
+   "label": "PunkBuster",
+   "ruleId": "ac.punkbuster",
+   "services": ["PnkBstrA", "PnkBstrB"],
+   "processes": ["PnkBstrA.exe", "PnkBstrB.exe"],
+   "sources": [
+    "https://www.pbbans.com/information.php?page=pbsvc",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "equ8",
+   "label": "EQU8",
+   "ruleId": "ac.equ8",
+   "services": ["EQU8_*"],
+   "sources": ["https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"]
+  },
+  {
+   "id": "ricochet",
+   "label": "Ricochet",
+   "ruleId": "ac.ricochet",
+   "services": ["atvi-randgrid_sr", "atvi-randgrid_msstore"],
+   "sources": [
+    "https://www.windowsdigitals.com/randgrid-sys-call-of-duty/",
+    "https://raw.githubusercontent.com/SteamDatabase/FileDetectionRuleSets/master/rules.ini"
+   ]
+  },
+  {
+   "id": "faceit",
+   "label": "FACEIT Anti-Cheat",
+   "services": ["FACEITService", "faceit"],
+   "processes": ["faceitclient.exe", "faceitservice.exe"],
+   "systemWide": true,
+   "sources": ["https://support.faceit.com/hc/en-us/articles/360014177880-The-service-cannot-be-started"]
+  },
+  {
+   "id": "esea",
+   "label": "ESEA Client",
+   "services": ["ESEADriver2"],
+   "processes": ["eseaclient.exe"],
+   "systemWide": true,
+   "sources": ["https://techraptor.net/content/esea-anti-cheating-client-always-unless-uninstall"]
+  }
+ ]
+}

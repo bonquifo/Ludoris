@@ -89,10 +89,11 @@ struct CaptureStatus {
     std::optional<double> liveFps;             // the last second, while recording; absent when no frames are arriving
     std::optional<double> liveFrameMs;
     std::optional<double> liveShownFps;        // frames reaching the screen in the same second
+    bool readout = true;                       // false once the launch check turned the in-game readout off
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CaptureStatus, sessionId, state, process, adapterAttribution, elapsed,
                                                 framesReceived, framesLost, framesDropped, capabilityStatuses, stopReason,
-                                                liveFps, liveFrameMs, liveShownFps)
+                                                liveFps, liveFrameMs, liveShownFps, readout)
 
 // Frame-time metric semantics (never mixed within one result).
 enum class FrameDomain { AppFrame, AppPresent, Displayed, Generated };

@@ -287,4 +287,18 @@ Status finish(Connection& db, const OperationId& id, bool succeeded, const std::
               const nlohmann::json& detail, UtcMicros now);
 }  // namespace operations
 
+// ---- anti-cheat seen with a game (files in its folder, or the program that started it) ----
+struct ProtectionRow {
+    std::string productId;
+    std::string source;             // install_folder | launch_parent
+    UtcMicros firstSeenUtc;
+    UtcMicros lastSeenUtc;
+};
+namespace protection {
+Status record(Connection& db, const GameId& game, const std::string& productId, const std::string& source, UtcMicros now);
+// Makes the rows of one source exactly `productIds`, keeping when each was first seen.
+Status replaceSource(Connection& db, const GameId& game, const std::string& source, const std::vector<std::string>& productIds, UtcMicros now);
+Result<std::vector<ProtectionRow>> forGame(Connection& db, const GameId& game);
+}  // namespace protection
+
 }  // namespace ludoris::storage

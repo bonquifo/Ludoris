@@ -3,6 +3,7 @@
 #include "capture/desktop_windows.h"
 #include "capture/process_watcher.h"
 #include "application/game_identity.h"
+#include "application/protection_policy.h"
 #include "inspection/inspection_service.h"
 #include "platform/text.h"
 
@@ -102,11 +103,11 @@ void AutoCapture::refuseOffer() {
 }
 
 void AutoCapture::record(const application::RunningGame& game) {
-    if (!game.updated) {
+    if (!game.updated && !application::inspectionOutdated(controller_.store(), game.id)) {
         arm(game);
         return;
     }
-    // The program was replaced by an update. It is inspected again, so the recording is tied to the build that runs.
+    // The program was replaced by an update, or checked for anti-cheat with an older list. It is inspected again, so the recording is tied to the build that runs.
     preparing_ = true;
     AppController* c = &controller_;
     controller_.run(

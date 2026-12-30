@@ -29,8 +29,6 @@ struct CaptureLimits {
     bool retainRaw = false;
 };
 CaptureLimits captureLimits(storage::Store& store);   // from preferences, else the defaults
-// Whether any inspection of the game found an anti-cheat component (then its threads are not opened).
-bool hasAntiCheatEvidence(storage::Store& store, const GameId& game);
 
 // The adapter is the player's saved choice, else the only NVIDIA card; fails when that is not decidable.
 Result<CaptureRequest> captureRequest(storage::Store& store, inventory::HardwareService& hardware, const CaptureChoices& choices);

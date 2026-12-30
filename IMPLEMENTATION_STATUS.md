@@ -99,7 +99,7 @@ recorded.** Results are from synthetic data and the test renderer.
 | Work package | Status |
 |---|---|
 | WP1 official title, launcher, cover art | done 2026-12-30: `test.ps1 -Preset x64-debug -Suite fast` 974/974; CLI checked with a synthetic Steam library |
-| WP2 anti-cheat check and careful mode | |
+| WP2 anti-cheat check and careful mode | done 2026-12-30: fast 982/982; `x64-desktop-dev` builds; no real anti-cheat seen (lists written in the tests) |
 | WP3 hardware facts for the drawing | |
 | WP4 flow of a recording | |
 | WP5 game analysis across recordings | |
@@ -114,6 +114,10 @@ Differs from the plan:
   cannot depend on inspection).
 - WP1: Steam's cover cache is found through the "Steam" entry of the installed-programs list and the game's own library,
   not only the library holding the game (secondary libraries have no cache).
+- WP2: anti_cheat_rules.json holds no install files; each product names its inspection rule instead, so a file name is written once.
+- WP2: Denuvo Anti-Cheat is not listed (only third-party pages name its files).
+- WP2: a game last inspected with the shorter list counts as unknown (careful) until it is checked again, which the
+  app does by itself at start and before watching records it.
 
 ## Earlier work: docs/plan/GAME_INSIGHT_PLAN.md
 Planned 2026-12-28, implemented 2026-12-29, then checked the same day with the monitor off and no game running.

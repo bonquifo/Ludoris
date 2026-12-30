@@ -111,6 +111,7 @@ void CapturePage::open(const std::optional<GameId>& game, const std::optional<Te
                 if (last) setup.choices.conditions = last.value();
             }
             setup.limits = application::captureLimits(c->store());
+            setup.protection = application::planProtection(application::protectionState(c->store(), id));
             return {std::move(setup), {}};
         },
         [this, ticket](Loaded<Setup> loaded) {
@@ -258,7 +259,7 @@ void CapturePage::renderSetup() {
     facts->addSpacing(8);
     facts->addLayout(fact(tr("Window"), s.minimize ? tr("Minimize to tray") : tr("Stays open")));
     facts->addWidget(makeRule());
-    facts->addLayout(fact(tr("Overlay"), tr("Off")));
+    facts->addLayout(fact(tr("In-game readout"), s.protection.readout && controller_.flag("overlay.enabled") ? tr("On") : tr("Off")));
     facts->addWidget(makeRule());
     facts->addLayout(fact(tr("Notifications"), tr("Off")));
     facts->addWidget(makeRule());
@@ -286,6 +287,7 @@ void CapturePage::renderSetup() {
     column->addWidget(makeLabel(checking ? tr("Checking\xE2\x80\xA6") : canStart ? tr("Ready when you are") : tr("Not ready yet"), "h2"));
     column->addWidget(makeLabel(tr("Start waiting for this game, then launch it normally. Stop from the tray at any time."),
                                 "secondary", true));
+    if (s.protection.careful) column->addWidget(makeLabel(qs(application::protectionText(s.protection)), "note", true));
     if (!s.problem.empty()) column->addWidget(makeLabel(qs(s.problem), "error", true));
     if (s.report)
         for (const auto& item : s.report->items) {

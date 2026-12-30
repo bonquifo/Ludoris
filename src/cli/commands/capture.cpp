@@ -5,6 +5,7 @@
 #include "../../capture/capture_service.h"
 #include "../../analysis/crosscheck/crosscheck.h"
 #include "../../application/capture_setup.h"
+#include "../../application/protection_policy.h"
 #include "../../application/settings_capture.h"
 #include "../../platform/qpc.h"
 #include "../../storage/preferences.h"
@@ -97,6 +98,7 @@ Result<CaptureRequest> buildRequest(CliContext& ctx, storage::Store& store, inve
     }
     if (!a.route.empty()) r.conditions.routeId = a.route;
     if (!a.routeNotes.empty()) r.conditions.routeNotes = a.routeNotes;
+    r.threadSkipReason = application::planProtection(application::protectionState(store, r.gameId)).threadSkipReason;
     (void)ctx;
     return r;
 }
@@ -169,6 +171,7 @@ void registerCapture(CLI::App& app, CliContext& ctx) {
                     hint(msg);
                 }
             });
+            hint(application::protectionText(application::planProtection(application::protectionState(*store.value(), req.value().gameId))));
             auto id = svc.arm(req.value());
             if (!id) return fail(ctx, "capture start", id.error());
             hint("Armed. Start the game yourself; Ludoris never launches it. Press Ctrl+C to stop" +

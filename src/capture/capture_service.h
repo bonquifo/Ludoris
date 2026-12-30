@@ -45,6 +45,13 @@ struct CapabilityInfo {
     std::string remediation;
 };
 
+// What may be done with the running game, decided when it is found and before any sensor starts.
+struct LaunchVerdict {
+    std::string threadSkipReason;                        // non-empty: the game's threads are not opened
+    bool readout = true;                                 // false: no window is drawn over the game
+    nlohmann::json running = nlohmann::json::array();    // names of anti-cheat programs running now
+};
+
 struct CaptureDeps {
     storage::Store* store = nullptr;
     std::function<std::unique_ptr<IProcessSystem>()> makeProcessSystem = [] { return makeSystemProcessApi(); };
@@ -58,6 +65,8 @@ struct CaptureDeps {
     std::function<std::optional<std::int64_t>(const std::filesystem::path&)> freeBytes;   // default: GetDiskFreeSpaceEx
     // Read-only settings snapshots for the game's program file, taken when recording starts. Optional.
     std::function<std::vector<std::pair<std::string, nlohmann::json>>(const std::filesystem::path&)> settingsSnapshot;
+    // (game, process id of the recorded program). Optional.
+    std::function<LaunchVerdict(const GameId&, std::uint32_t)> launchCheck;
     std::int64_t headroomBytes = 512LL * 1024 * 1024;
     int scanIntervalMs = 500;
     int statusIntervalMs = 250;      // status snapshots are emitted at most 4 Hz

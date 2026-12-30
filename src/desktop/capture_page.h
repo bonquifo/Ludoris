@@ -1,6 +1,7 @@
 #pragma once
 // Capture setup (screen 07), the state while armed or recording, and limited mode (screen 13).
 #include "application/capture_setup.h"
+#include "application/protection_policy.h"
 #include "capture_controller.h"
 #include "page.h"
 
@@ -24,6 +25,7 @@ private:
         std::optional<capture::PreflightReport> report;
         std::string problem;          // why no request could be built
         bool minimize = true;
+        application::ProtectionPlan protection;
     };
 
     void check();                     // runs the read-only preflight for the current choices

@@ -2,6 +2,7 @@
 
 #include "../platform/uuid_gen.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace ludoris::storage {
@@ -1072,5 +1073,40 @@ Status finish(Connection& db, const OperationId& id, bool succeeded, const std::
 }
 
 }  // namespace operations
+
+namespace protection {
+
+Status record(Connection& db, const GameId& game, const std::string& productId, const std::string& source, UtcMicros now) {
+    LUDORIS_TRY(st, db.prepare("INSERT INTO game_protection(game_id, product_id, source, first_seen_utc, last_seen_utc) "
+                               "VALUES(?,?,?,?,?) ON CONFLICT(game_id, product_id, source) DO UPDATE SET last_seen_utc = excluded.last_seen_utc;"));
+    st.value().bind(1, game.toString()).bind(2, productId).bind(3, source).bind(4, now.value).bind(5, now.value);
+    return st.value().run();
+}
+
+Status replaceSource(Connection& db, const GameId& game, const std::string& source, const std::vector<std::string>& productIds, UtcMicros now) {
+    LUDORIS_TRY(existing, forGame(db, game));
+    for (const auto& row : existing.value()) {
+        if (row.source != source || std::find(productIds.begin(), productIds.end(), row.productId) != productIds.end()) continue;
+        LUDORIS_TRY(st, db.prepare("DELETE FROM game_protection WHERE game_id = ? AND product_id = ? AND source = ?;"));
+        st.value().bind(1, game.toString()).bind(2, row.productId).bind(3, source);
+        LUDORIS_CHECK(st.value().run());
+    }
+    for (const auto& id : productIds) LUDORIS_CHECK(record(db, game, id, source, now));
+    return Ok();
+}
+
+Result<std::vector<ProtectionRow>> forGame(Connection& db, const GameId& game) {
+    LUDORIS_TRY(st, db.prepare("SELECT product_id, source, first_seen_utc, last_seen_utc FROM game_protection WHERE game_id = ? "
+                               "ORDER BY product_id, source;"));
+    st.value().bind(1, game.toString());
+    std::vector<ProtectionRow> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) return out;
+        out.push_back({st.value().text(0), st.value().text(1), UtcMicros{st.value().i64(2)}, UtcMicros{st.value().i64(3)}});
+    }
+}
+
+}  // namespace protection
 
 }  // namespace ludoris::storage

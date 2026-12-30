@@ -2,6 +2,7 @@
 
 #include "../capture/default_deps.h"
 #include "../storage/preferences.h"
+#include "protection_policy.h"
 
 namespace ludoris::application {
 namespace {
@@ -13,17 +14,6 @@ nlohmann::json preference(storage::Store& store, const char* key) {
 }
 
 }  // namespace
-
-bool hasAntiCheatEvidence(storage::Store& store, const GameId& game) {
-    auto guard = store.lock();
-    auto st = guard.db().prepare("SELECT COUNT(*) FROM inspection_evidence e JOIN inspections i ON i.id = e.inspection_id "
-                                 "JOIN game_builds b ON b.id = i.build_id WHERE b.game_id = ? AND e.subsystem = 'anti_cheat';");
-    if (!st) return true;   // when it cannot be checked, the game's threads are left alone
-    st.value().bind(1, game.toString());
-    const auto row = st.value().step();
-    if (!row) return true;
-    return st.value().i64(0) > 0;
-}
 
 CaptureLimits captureLimits(storage::Store& store) {
     CaptureLimits out;
@@ -60,10 +50,11 @@ Result<CaptureRequest> captureRequest(storage::Store& store, inventory::Hardware
     request.scopes.hardwareCounters = choices.hardwareCounters;
     const auto threads = preference(store, "capture.sample_threads");
     request.scopes.threadSampling = !(threads.is_boolean() && !threads.get<bool>());
-    if (hasAntiCheatEvidence(store, choices.game))
-        request.threadSkipReason = "anti-cheat present: the game's inspection found an anti-cheat component";
+    // Careful mode: decided here from what is known, and again when the game is found.
+    const ProtectionPlan protection = planProtection(protectionState(store, choices.game));
+    request.threadSkipReason = protection.threadSkipReason;
     request.scopes.stopOnTargetExit = choices.stopOnExit;
-    request.scopes.overlay = choices.overlay;
+    request.scopes.overlay = choices.overlay && protection.readout;
     if (choices.detailedTrace) {
         request.kind = SessionKind::Detailed;
         request.scopes.detailedTrace = true;

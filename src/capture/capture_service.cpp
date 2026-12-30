@@ -501,9 +501,18 @@ bool CaptureService::armedPhase(const CaptureRequest& request, ProcessWatcher& w
     }
 }
 
-void CaptureService::recordingPhase(const CaptureRequest& request, const SessionId& id, BoundProcess& bound, StopReason& reason) {
+void CaptureService::recordingPhase(const CaptureRequest& armed, const SessionId& id, BoundProcess& bound, StopReason& reason) {
+    // The launch check runs here, before any provider or sensor touches the game.
+    CaptureRequest request = armed;
+    LaunchVerdict verdict;
+    if (deps_.launchCheck) verdict = deps_.launchCheck(request.gameId, bound.identity.pid);
+    if (request.threadSkipReason.empty()) request.threadSkipReason = verdict.threadSkipReason;
+    if (!verdict.readout) request.scopes.overlay = false;
     (void)machine_.transition(CaptureState::Recording);
-    updateStatus([](CaptureStatus& st) { st.state = CaptureState::Recording; });
+    updateStatus([&](CaptureStatus& st) {
+        st.state = CaptureState::Recording;
+        st.readout = verdict.readout;
+    });
     clock_ = SessionClock::start();
     startUtc_ = clock_->metadata().originUtcMicros;
     // The row learns the target and the clock the moment recording begins.
@@ -581,6 +590,9 @@ void CaptureService::recordingPhase(const CaptureRequest& request, const Session
         status_.adapterAttribution = st;
         attributionEvidence_ = evidence;
     };
+
+    if (!verdict.running.empty())
+        spool_->onEvent(factEvent("protection.running", ElapsedNs{0}, {{"programs", verdict.running}}));
 
     auto provider = deps_.makeFrameProvider(request);
     if (!provider) { abortStart(reasonFromError(provider.error()), provider.error()); return; }

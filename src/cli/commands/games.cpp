@@ -1,8 +1,10 @@
 #include "../commands.h"
 #include "../store_access.h"
 #include "../../application/game_identity.h"
+#include "../../application/protection_policy.h"
 #include "../../application/settings_capture.h"
 #include "../../application/traits_explain.h"
+#include "../../platform/system_listings.h"
 #include "../../platform/text.h"
 #include "../../storage/profile_service.h"
 
@@ -199,6 +201,38 @@ void registerGames(CLI::App& app, CliContext& ctx) {
                                                       {"title", m.title}, {"titleSource", toString(m.titleSource)}, {"appId", m.appId},
                                                       {"evidence", m.evidence}, {"titleChanged", r.value().titleChanged},
                                                       {"artworkChanged", r.value().artworkChanged}});
+        });
+    }
+    // ---- protection ----
+    {
+        auto* cmd = games->add_subcommand("protection", "Show the anti-cheat found for a game and what careful mode turns off.");
+        auto id = std::make_shared<std::string>();
+        cmd->add_option("id", *id)->required();
+        cmd->callback([&ctx, id] {
+            GameId gid;
+            if (!parseGameId(ctx, "games protection", *id, gid)) return;
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "games protection", store.error());
+            {
+                auto g = store.value()->lock();
+                if (auto row = storage::games::get(g.db(), gid); !row) return fail(ctx, "games protection", row.error());
+            }
+            const auto state = application::protectionState(*store.value(), gid);
+            const auto plan = application::planProtection(state);
+            nlohmann::json products = nlohmann::json::array();
+            for (const auto& p : state.products)
+                products.push_back({{"id", p.id}, {"label", p.label}, {"inGameFolder", p.inGameFolder}, {"startedGame", p.startedGame}});
+            // What is installed on this PC, whichever game it came with. Names from the service list only.
+            nlohmann::json services = nlohmann::json::array();
+            for (const auto& s : inspection::antiCheatServices(inspection::embeddedAntiCheatCatalog(), windowsListings()->services()))
+                services.push_back({{"product", s.productId}, {"service", s.service}, {"running", s.running}});
+            ctx.exitCode = emitSuccess("games protection",
+                                       nlohmann::json{{"state", application::protectionStatusName(state.status)},
+                                                      {"unknownReason", state.unknownReason}, {"products", products},
+                                                      {"plan", {{"careful", plan.careful}, {"openThreads", plan.openThreads},
+                                                                {"readout", plan.readout}, {"reason", plan.reason}}},
+                                                      {"text", application::protectionText(plan)},
+                                                      {"servicesOnThisPc", services}});
         });
     }
     // ---- set-launcher ----

@@ -4,6 +4,7 @@
 
 #include "add_game_page.h"
 #include "application/game_identity.h"
+#include "application/protection_policy.h"
 #include "application/temporary.h"
 #include "capture/session_finalizer.h"
 #include "capture_page.h"
@@ -198,7 +199,11 @@ MainWindow::MainWindow(AppController& controller, CaptureController& capture) : 
         });
 
     // Official titles, launchers and covers for games not looked at yet.
-    controller_.run([c] { return application::identifyPending(c->store(), application::systemIdentitySources()); },
+    controller_.run(
+        [c] {
+            application::refreshOutdatedInspections(c->store());
+            return application::identifyPending(c->store(), application::systemIdentitySources());
+        },
                     [this](Result<int> changed) {
                         if (changed && changed.value() > 0) library_->reload();
                     });

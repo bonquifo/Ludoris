@@ -1,8 +1,10 @@
 #include "settings_capture.h"
+#include "protection_policy.h"
 
 #include "../domain/conditions.h"
 #include "../inspection/settings/conditions_fill.h"
 #include "../inspection/settings/take_snapshot.h"
+#include "../platform/system_listings.h"
 #include "../platform/text.h"
 
 #include <chrono>
@@ -168,7 +170,11 @@ capture::CaptureDeps captureDeps(storage::Store& store, std::shared_ptr<inventor
         }
         return settingsFacts(takeSettingsNow(settingsRequest(store, game, executable, st::currentUserRoots())));
     };
-    return capture::makeSystemCaptureDeps(store, std::move(hardware), options);
+    auto deps = capture::makeSystemCaptureDeps(store, std::move(hardware), options);
+    deps.launchCheck = [&store, listings = windowsListings()](const GameId& game, std::uint32_t pid) {
+        return checkGameLaunch(store, game, pid, *listings);
+    };
+    return deps;
 }
 
 Result<GameSettingsView> gameSettingsNow(storage::Store& store, const GameId& game) {

@@ -1,6 +1,6 @@
 {
  "schema": "ludoris.inspection_rules/1.0",
- "rulesetVersion": "1.1.0",
+ "rulesetVersion": "1.2.0",
  "description": "Static evidence rules. Each match is a clue, never proof of runtime behavior. No rule may conclude that a game is CPU, GPU or memory bound.",
  "rules": [
   {
@@ -1013,7 +1013,7 @@
   },
   {
    "ruleId": "ac.eac",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "subsystem": "anti_cheat",
    "strength": "strong",
    "match": {
@@ -1024,7 +1024,9 @@
     "file": [
      "EasyAntiCheat*.exe",
      "EasyAntiCheat*.dll",
-     "EasyAntiCheat_EOS_Setup.exe"
+     "EasyAntiCheat_EOS_Setup.exe",
+     "start_protected_game.exe",
+     "eac_server64.dll"
     ],
     "folder": [
      "EasyAntiCheat"
@@ -1036,7 +1038,7 @@
   },
   {
    "ruleId": "ac.battleye",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "subsystem": "anti_cheat",
    "strength": "strong",
    "match": {
@@ -1047,7 +1049,9 @@
     "file": [
      "BEService*.exe",
      "BEClient*.dll",
-     "BattlEye*"
+     "BattlEye*",
+     "*_BE.exe",
+     "Install_BattlEye.bat"
     ],
     "folder": [
      "BattlEye"
@@ -1059,15 +1063,21 @@
   },
   {
    "ruleId": "ac.gameguard",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "subsystem": "anti_cheat",
    "strength": "strong",
    "match": {
-    "type": "file_present",
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
     "file": [
      "npggNT.des",
      "GameGuard.des",
      "GameMon*.des"
+    ],
+    "folder": [
+     "GameGuard"
     ],
     "where": "any"
    },
@@ -1076,15 +1086,21 @@
   },
   {
    "ruleId": "ac.xigncode",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "subsystem": "anti_cheat",
    "strength": "strong",
    "match": {
-    "type": "file_present",
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
     "file": [
-     "x3.xem",
+     "*.xem",
      "xigncode*.dll",
      "xhunter*.sys"
+    ],
+    "folder": [
+     "XIGNCODE"
     ],
     "where": "any"
    },
@@ -1105,6 +1121,128 @@
     "where": "any"
    },
    "label": "Riot Vanguard component",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.eaac",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
+    "file": [
+     "EAAntiCheat.Installer.exe",
+     "EAAntiCheat.GameServiceLauncher.exe"
+    ],
+    "folder": [
+     "EAAntiCheat"
+    ],
+    "where": "any"
+   },
+   "label": "EA AntiCheat",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.ace",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "folder_present",
+    "folder": [
+     "AntiCheatExpert",
+     "AceAntibotClient"
+    ],
+    "where": "any"
+   },
+   "label": "Anti-Cheat Expert",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.nep",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "NeacSafe64*.sys",
+     "NEP2.dll"
+    ],
+    "where": "any"
+   },
+   "label": "NetEase game protector",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.hoyo",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "HoYoKProtect.sys"
+    ],
+    "where": "any"
+   },
+   "label": "HoYoverse game protector",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.punkbuster",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": [
+     "file_present",
+     "folder_present"
+    ],
+    "file": [
+     "PnkBstrA.exe",
+     "pbsvc.exe",
+     "pbsv.dll"
+    ],
+    "folder": [
+     "PunkBuster"
+    ],
+    "where": "any"
+   },
+   "label": "PunkBuster",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.equ8",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "equ8_conf.json"
+    ],
+    "where": "any"
+   },
+   "label": "EQU8",
+   "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
+  },
+  {
+   "ruleId": "ac.ricochet",
+   "version": "1.0.0",
+   "subsystem": "anti_cheat",
+   "strength": "strong",
+   "match": {
+    "type": "file_present",
+    "file": [
+     "Randgrid.sys"
+    ],
+    "where": "any"
+   },
+   "label": "Ricochet",
    "conclusion": "Anti-cheat component present in the installation; whether it is active is unknown, and it may restrict some monitoring."
   },
   {

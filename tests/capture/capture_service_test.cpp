@@ -1,5 +1,6 @@
 #include "../../src/capture/capture_service.h"
 #include "../../src/platform/file_identity.h"
+#include "../../src/storage/repositories.h"
 #include "../../src/platform/text.h"
 #include "../support/temp_dir.h"
 
@@ -576,4 +577,60 @@ TEST(CaptureServiceTest, StatusEventsAreRateLimitedToAboutFourPerSecond) {
     EXPECT_GE(during, 3);
     ASSERT_TRUE(svc.stop());
     EXPECT_TRUE(svc.wait());
+}
+
+// The launch check runs when the game is found, before any provider or sensor exists, and careful mode reaches them.
+TEST(CaptureServiceTest, TheLaunchCheckRunsBeforeAnySensorAndItsAnswerReachesThem) {
+    Env env;
+    std::mutex m;
+    std::vector<std::string> order;
+    std::string threadSkipReason;
+    bool overlay = true;
+    std::uint32_t checkedPid = 0;
+    auto deps = env.deps();
+    const auto frameProvider = deps.makeFrameProvider;
+    deps.launchCheck = [&](const GameId& game, std::uint32_t pid) {
+        std::lock_guard lock(m);
+        EXPECT_EQ(game, env.game);
+        order.push_back("launch check");
+        checkedPid = pid;
+        LaunchVerdict v;
+        v.threadSkipReason = "anti-cheat (a test product is running on this PC)";
+        v.readout = false;
+        v.running.push_back("Test Product");
+        return v;
+    };
+    deps.makeFrameProvider = [&](const CaptureRequest& r) {
+        std::lock_guard lock(m);
+        order.push_back("frame timing");
+        return frameProvider(r);
+    };
+    deps.makeAuxProviders = [&](const CaptureRequest& r) {
+        std::lock_guard lock(m);
+        order.push_back("sensors");
+        threadSkipReason = r.threadSkipReason;
+        overlay = r.scopes.overlay;
+        return std::vector<std::unique_ptr<ICaptureProvider>>{};
+    };
+    CaptureService svc(std::move(deps));
+    auto request = env.request();
+    request.scopes.overlay = true;
+    auto id = svc.arm(request);
+    ASSERT_TRUE(id);
+    HelperProcess helper;
+    ASSERT_TRUE(helper.start(1500));
+    auto out = svc.wait();
+    ASSERT_TRUE(out);
+    EXPECT_EQ(out.value().state, CaptureState::Completed);
+    std::lock_guard lock(m);
+    EXPECT_EQ(order, (std::vector<std::string>{"launch check", "frame timing", "sensors"}));
+    EXPECT_EQ(checkedPid, helper.pi.dwProcessId);
+    EXPECT_EQ(threadSkipReason, "anti-cheat (a test product is running on this PC)");
+    EXPECT_FALSE(overlay);
+    EXPECT_FALSE(svc.status().readout);
+    auto g = env.store->lock();
+    const auto facts = storage::facts::forSession(g.db(), id.value(), "protection.running");
+    ASSERT_TRUE(facts);
+    ASSERT_EQ(facts.value().size(), 1u);
+    EXPECT_EQ(facts.value()[0].value["programs"][0], "Test Product");
 }

@@ -12,6 +12,7 @@
 #include "byte_source.h"
 #include "gamecode/code_layout.h"
 #include "pe_parser.h"
+#include "protection/anti_cheat.h"
 #include "steam_library.h"
 
 #include <algorithm>
@@ -713,6 +714,13 @@ Result<InspectionResult> InspectionService::inspect(const GameId& gameId, const 
             LUDORIS_CHECK(ins.value().run());
         }
         for (const auto& e : result.evidence) LUDORIS_CHECK(insertEvidence(db, result.record.id, e));
+        std::vector<std::string> antiCheat;
+        for (const auto& e : result.evidence) {
+            if (e.area != EvidenceArea::AntiCheat) continue;
+            if (const auto* known = embeddedAntiCheatCatalog().byRuleId(e.ruleId))
+                if (std::find(antiCheat.begin(), antiCheat.end(), known->id) == antiCheat.end()) antiCheat.push_back(known->id);
+        }
+        LUDORIS_CHECK(storage::protection::replaceSource(db, gameId, "install_folder", antiCheat, result.record.startedUtc));
         LUDORIS_CHECK(tx.value().commit());
     }
     // An update or reinstall puts a different file at the saved path. The player asked for that path to be inspected, so
