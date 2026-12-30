@@ -95,7 +95,7 @@ struct Setup {
     std::vector<std::string> sessions;        // newest first
     FieldMap fields;                          // what the recordings of the setup agree on
     bool detailed = false;
-    bool settingsStated = true;               // every recording says at least the resolution
+    int unstated = 0;                         // recordings that do not say even the resolution
     double seconds = 0;
     std::vector<FieldChange> differences;     // from the current setup
     Numbers numbers;

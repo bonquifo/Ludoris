@@ -221,6 +221,19 @@ const analysis::SensorChannel* byPrefix(const Recording& r, const std::string& p
     return nullptr;
 }
 
+// The game's own video memory on the card it was recorded on. Windows counts it for each adapter separately, and another
+// adapter's count can read zero throughout. The card's own total is recorded for the recording's adapter only, so its
+// channel says which of the game's counts to take.
+const analysis::SensorChannel* gameVideoMemory(const Recording& r) {
+    const std::string base(sm::kGpuProcessMemDedicated);
+    if (const auto* pooled = channelById(r, base + ".pooled")) return pooled;
+    constexpr std::string_view head = "gpu.adapter.", tail = ".memory_dedicated_bytes";
+    for (const auto& c : r.channels)
+        if (c.metric.starts_with(head) && c.metric.ends_with(tail))
+            return channelById(r, sm::gpuProcessMemId(base, c.metric.substr(head.size(), c.metric.size() - head.size() - tail.size())));
+    return nullptr;
+}
+
 FlowPart diskPart(const Recording& r, const Intervals& intervals) {
     FlowPart part{"disk", "Game's drive", {}, {}};
     part.values.push_back(value("disk.read", "Read from the drive", "bytes_per_s", byPrefix(r, "disk.", ".read_bytes_per_s"), intervals,
@@ -276,8 +289,7 @@ FlowPart gpuPart(const Recording& r, const Intervals& intervals) {
     const auto channel = [&](const char* suffix) { return channelById(r, sm::gpuDeviceId(key, suffix)); };
     part.values.push_back(value("gpu.util", "Graphics card busy", "percent", channel("utilization_percent"), intervals, "all programs on this card"));
     part.values.push_back(value("gpu.vram", "Video memory used", "bytes", channel("memory_used_bytes"), intervals, "device total, all programs"));
-    part.values.push_back(value("gpu.vram_game", "Video memory by the game", "bytes",
-                                byPrefix(r, std::string(sm::kGpuProcessMemDedicated) + ".", ""), intervals, "as Windows counts it"));
+    part.values.push_back(value("gpu.vram_game", "Video memory by the game", "bytes", gameVideoMemory(r), intervals, "as Windows counts it"));
     const GpuInfo* gpu = recordedGpu(r);
     std::optional<double> totalVram, limit;
     if (gpu && gpu->dedicatedVramBytes.hasValue()) totalVram = static_cast<double>(*gpu->dedicatedVramBytes.value);
@@ -469,9 +481,13 @@ std::string componentFor(const Recording& r, const PcModel& model, const std::st
 void append(Recording& into, const Recording& next, double offset) {
     const std::string memoryPrefix = std::string(sm::kGpuProcessMemDedicated) + ".";
     const auto offsetNs = static_cast<std::int64_t>(offset * 1e9);
+    const auto* videoMemory = gameVideoMemory(next);
     for (const auto& channel : next.channels) {
         std::string metric = channel.metric;
-        if (metric.rfind(memoryPrefix, 0) == 0) metric = memoryPrefix + "pooled";
+        if (metric.rfind(memoryPrefix, 0) == 0) {
+            if (&channel != videoMemory) continue;   // another adapter's count
+            metric = memoryPrefix + "pooled";
+        }
         else if (metric.rfind("disk.", 0) == 0)
             if (const auto dot = metric.find('.', 5); dot != std::string::npos) metric = "disk.0" + metric.substr(dot);
         const bool perEntity = metric == std::string(sm::kCoreBusy);

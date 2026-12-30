@@ -26,6 +26,8 @@ struct Options {
     double cpuShare = 0.3;
     bool nvml = true;
     int stallAt = -1;
+    bool videoMemory = false;   // Windows' counts for two adapters, and the recorded adapter's own total
+    bool resolution = false;
 };
 
 struct World {
@@ -87,6 +89,10 @@ struct World {
         s.startUtc = UtcMicros(1000 + 1000 * ++recorded);
         TestConditions c;
         c.capMode = CapMode::Uncapped;
+        if (o.resolution) {
+            c.width = {2560, ValueSource::Detected, "test"};
+            c.height = {1440, ValueSource::Detected, "test"};
+        }
         s.conditions = c;
         s.captureProfile = {{"sampleIntervalMs", 1000}, {"scopes", CaptureScopes{}}};
         s.createdUtc = s.updatedUtc = UtcMicros(1);
@@ -139,6 +145,12 @@ struct World {
         channel(3, MetricScope::System, "", "cpu.system.percent", "percent", [](int) { return 40.0; });
         channel(4, MetricScope::Process, "7", "cpu.process.percent_of_system", "percent", [](int) { return 25.0; });
         channel(5, MetricScope::Process, "7", "cpu.process.cores", "core_equivalents", [](int) { return 4.0; });
+        if (o.videoMemory) {
+            // The adapter that reads zero comes first, as it did in the recording this was found in.
+            channel(6, MetricScope::Process, "7", "gpu.process.memory_dedicated_bytes.0x1", "bytes", [](int) { return 0.0; });
+            channel(7, MetricScope::Process, "7", "gpu.process.memory_dedicated_bytes.0x2", "bytes", [](int) { return 4e9; });
+            channel(8, MetricScope::Device, "0x2", "gpu.adapter.0x2.memory_dedicated_bytes", "bytes", [](int) { return 6e9; });
+        }
         EXPECT_TRUE(tx.value().commit().ok());
         return s.id;
     }
@@ -270,6 +282,35 @@ TEST(GameFlow, AllRecordingsOfTheSetupAreAddedTogether) {
         return m.ruleId == "D01" && m.partId == "gpu" && m.recordings >= 1 && m.recordings <= m.of && m.of == 2;
     }));
     EXPECT_TRUE(f.series.empty());
+}
+
+TEST(Flow, TheGamesVideoMemoryIsTheCountForTheRecordedAdapter) {
+    World w;
+    Options o;
+    o.videoMemory = true;
+    const auto session = w.record(o, 18000);
+    const auto view = loadFlow(*w.store, session);
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    EXPECT_NEAR(*view.value().part("gpu")->find("gpu.vram_game")->average, 4e9, 1.0);
+
+    w.record(o, 18000);
+    const auto pooled = loadGameFlow(*w.store, w.game, {UtcMicros(100'000), 0});
+    ASSERT_TRUE(pooled) << pooled.error().userMessage << pooled.error().technicalDetail;
+    const auto* game = pooled.value().part("gpu")->find("gpu.vram_game");
+    EXPECT_NEAR(*game->average, 4e9, 1.0) << "the other adapter's zeros are not averaged in";
+    EXPECT_NEAR(*game->maximum, 4e9, 1.0);
+}
+
+TEST(GameAnalysisStore, ASetupSaysHowManyOfItsRecordingsStateNoSettings) {
+    World w;
+    Options stated;
+    stated.resolution = true;
+    w.record({}, 18000);
+    w.record(stated, 18000);
+    const auto view = loadGameAnalysis(*w.store, w.game, {UtcMicros(100'000), 0});
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    ASSERT_EQ(view.value().setupNames.size(), 1u);
+    EXPECT_NE(view.value().setupNames[0].find("ettings not stated in 1 of 2 recordings"), std::string::npos) << view.value().setupNames[0];
 }
 
 TEST(GameAnalysisStore, ReadsEveryRecordingAndRemembersWhichOneIsLeftOut) {

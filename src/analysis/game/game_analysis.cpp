@@ -300,7 +300,7 @@ GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoi
         for (const auto& [name, v] : r->fields) setup.fields.emplace(name, v);
         setup.sessions.push_back(r->sessionId);
         setup.seconds += r->activeSeconds;
-        setup.settingsStated = setup.settingsStated && !at(r->fields, field::kResolution).empty();
+        if (at(r->fields, field::kResolution).empty()) ++setup.unstated;
         members[i].push_back(r);
         setupOf[r->sessionId] = static_cast<int>(i);
     }

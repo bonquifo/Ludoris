@@ -112,6 +112,11 @@ recorded.** Results are from synthetic data and the test renderer.
 | WP8 3D PC model | done 2026-12-30: fast 1047/1047 (pc3d 12: layout, laptop, caps, missing data, picking from three angles, camera limits); screenshot harness on this PC and four example machines at 150 % and 100 %, no accessibility finding, 10 parts exposed to screen readers; frame on the integrated GPU 1.50 ms including read-back (target 4 ms) |
 | WP9 system flow view | done 2026-12-30: harness shows one recording, all recordings, power, animations off, and CPU-bound, storage-stall and no-NVML cases; `ui-lifecycle.ps1` in all three modes passed; moving pulses cost about 1 to 1.5 % of one core at 15 frames a second (the plan asks for under 1 %) |
 | WP10 checks, documents, hand-over | done 2026-12-30: release `all` 1135, 0 failures, 6 skipped; ASan `all` 1134, 0 failures, 7 skipped; `e2e.ps1 -Seconds 130`, `ui-lifecycle.ps1` (3 modes), `overhead.ps1`, `package.ps1`, `smoke.ps1` and both checks passed; user data backed up, build installed but **not started** (its first start re-reads the games' files, which the user is asked about first); database upgrade tried on a copy (`maintenance check` ok) |
+| Fixes after the first live recording | done 2026-12-30: the system flow read the game's video memory from another adapter's counter (shown as 0, and averaged into the all-recordings figure); it now takes the counter of the recording's adapter. A setup name said "settings not stated" without saying that only some recordings state none; it now says how many. `test.ps1 -Preset x64-debug -Suite fast` 1049/1049; `x64-release-desktop`, `package.ps1`, `smoke.ps1` passed |
+
+The user started the installed build on 2026-12-30: the database upgrade to schema 6 is in its log, and a recording followed.
+Open: a DLSS quality named "UltraQuality" has no DLSS mode, so the recording's upscaler stays unknown and a change of it
+does not start a new setup.
 
 Differs from the plan:
 - WP1: add and relocate call identification through `application/game_identity`, not inside `ProfileService` (storage

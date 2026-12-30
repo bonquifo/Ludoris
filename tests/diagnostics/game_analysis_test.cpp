@@ -90,7 +90,7 @@ TEST(GameAnalysis, UnknownSettingsJoinWhereEverythingKnownAgreesAndAreSaidToBeUn
     unstated.fields.erase(field::kResolution);
     const auto a = analyzeGame({unstated, recording("b", 2, 10.0, 600)});
     ASSERT_EQ(a.setups.size(), 1u);
-    EXPECT_FALSE(a.setups[0].settingsStated);
+    EXPECT_EQ(a.setups[0].unstated, 1);
     const auto all = analyzeGame({unstated, recording("b", 2, 10.0, 600)}, {SetupChoice::Kind::All, 0});
     EXPECT_FALSE(all.shown);
 }

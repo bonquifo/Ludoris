@@ -214,7 +214,11 @@ std::string setupName(const game_analysis::Setup& setup) {
     add(at(f::kQualityPreset));
     if (const std::string upscaler = at(f::kUpscaler); !upscaler.empty()) add(upscaler == "native" ? upscaler : "upscaler " + upscaler);
     if (const std::string cap = at(f::kFrameCap); !cap.empty()) add(cap == "uncapped" ? "no frame cap" : cap);
-    if (!setup.settingsStated) add("settings not stated");
+    // The name shows what the recordings that state their settings agree on, so it says when others state none.
+    if (const auto unstated = static_cast<std::size_t>(setup.unstated); unstated > 0)
+        add(unstated == setup.sessions.size()
+                ? std::string("settings not stated")
+                : "settings not stated in " + std::to_string(unstated) + " of " + std::to_string(setup.sessions.size()) + " recordings");
     if (setup.detailed) add("detailed recordings");
     return out;
 }
