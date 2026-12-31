@@ -2,6 +2,8 @@
 
 #include "application/settings.h"
 
+#include "platform/log.h"
+#include "storage/packed.h"
 #include "storage/preferences.h"
 
 namespace ludoris::desktop {
@@ -10,10 +12,21 @@ AppController::AppController(std::unique_ptr<storage::Store> store)
     : store_(std::move(store)),
       hardware_(std::make_shared<inventory::HardwareService>(inventory::HardwareService::makeSystemProviders())) {
     pool_.setMaxThreadCount(1);
+    packer_ = std::jthread([store = store_.get()](std::stop_token stop) {
+        const auto done = storage::packed::compact(*store, stop);
+        if (!done)
+            logWarn("storage", "packing earlier recordings failed: " + done.error().technicalDetail);
+        else if (done.value().rowsPacked > 0)
+            logInfo("storage", "packed " + std::to_string(done.value().rowsPacked) + " rows of earlier recordings; the store went from " +
+                                   std::to_string(done.value().bytesBefore / 1'000'000) + " to " +
+                                   std::to_string(done.value().bytesAfter / 1'000'000) + " MB");
+    });
 }
 
 AppController::~AppController() {
     stop_.request_stop();
+    packer_.request_stop();
+    packer_ = {};
     pool_.waitForDone();
 }
 

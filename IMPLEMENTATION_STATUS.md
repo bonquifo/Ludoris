@@ -329,3 +329,13 @@ Fixes after a live recording of an Unreal game with frame generation (2026-12-30
 - Unreal settings are also found for a renamed program in `<Project>/Binaries/Win64` and under `Documents/My Games/<game>`;
   a list of values on one line is read, and `LimitFrameRate=False` switches the frame limit off.
 - `test.ps1 -Preset x64-debug -Suite fast` 1054/1054. Checked on a temporary copy of the user's data, deleted afterwards.
+
+Packed storage (2026-12-31, asked for by the user: keep every recording, make it smaller; schema 8):
+- Frames and sensor samples are stored as compressed blocks of 4096 rows, column by column, with nothing rounded
+  (`src/storage/packed.cpp`). Equal columns of different streams or channels are stored once. `frame_intervals` and
+  `sensor_samples` are now read-only virtual tables over the blocks and the not yet packed rows, so queries are unchanged.
+- New recordings are written packed. Earlier ones are packed in the background when the app starts, or with
+  `ludoris-cli maintenance compact`; the file is then rewritten to give the space back. The write-ahead log is limited to 64 MB.
+- Nothing is ever removed or rotated out (the user's choice). zlib was already shipped.
+- `test.ps1 -Preset x64-debug`: fast 1063/1063, real 87 with 0 failures and 6 skipped. A temporary copy of the user's data was
+  packed and compared row by row with the original: identical, and the file about twelve times smaller.

@@ -5,6 +5,7 @@ Versions are pinned by `vcpkg.json` (`builtin-baseline`) and `vcpkg-pin.txt`. No
 | Component | Version | License | Source | Obtained how | Shipped |
 |---|---|---|---|---|---|
 | SQLite (`sqlite3`) | 3.55.0 | Public domain (blessing) | https://sqlite.org | vcpkg | yes (DLL) |
+| zlib | 1.3.x | Zlib | https://zlib.net | vcpkg | yes (DLL) |
 | nlohmann/json | 3.12.0 | MIT | https://github.com/nlohmann/json | vcpkg | header-only (compiled in) |
 | CLI11 | 2.7.2 | BSD-3-Clause | https://github.com/CLIUtils/CLI11 | vcpkg | header-only (compiled in) |
 | vincentlaucsb csv-parser | 5.3.0 | MIT | https://github.com/vincentlaucsb/csv-parser | vcpkg | compiled in |

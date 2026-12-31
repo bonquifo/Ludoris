@@ -1,5 +1,7 @@
 #include "sqlite.h"
 
+#include "packed.h"
+
 #include "../platform/text.h"
 
 namespace ludoris::storage {
@@ -187,7 +189,10 @@ Status Connection::configure(const OpenOptions& options) {
                              "journal_mode returned '" + mode.value() + "'", false,
                              "Use a data folder on a local NTFS volume.");
         LUDORIS_CHECK(exec("PRAGMA synchronous=FULL;"));
+        // The write-ahead log grows with a long recording; give the space back once it has been copied into the file.
+        LUDORIS_CHECK(exec("PRAGMA journal_size_limit=67108864;"));
     }
+    if (const int rc = packed::registerTables(db_); rc != SQLITE_OK) return error(rc, "register packed tables");
     LUDORIS_TRY(fk, scalarInt("PRAGMA foreign_keys;"));
     if (fk.value() != 1)
         return makeError(ErrorCode::Internal, Subsystem::Storage, "Foreign key enforcement could not be enabled.");

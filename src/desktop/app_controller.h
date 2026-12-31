@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <stop_token>
+#include <thread>
 
 namespace ludoris::desktop {
 
@@ -49,6 +50,7 @@ private:
     std::shared_ptr<inventory::HardwareService> hardware_;
     std::stop_source stop_;
     QThreadPool pool_;
+    std::jthread packer_;   // packs recordings of earlier versions once, beside everything else
 };
 
 }  // namespace ludoris::desktop

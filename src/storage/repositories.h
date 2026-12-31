@@ -222,6 +222,7 @@ struct EventRow {
 
 namespace capture_rows {
 Result<std::int64_t> insertStream(Connection& db, const SessionId& session, const StreamRow& s);   // returns stream sid
+// One row at a time, without packing: recordings are written with packed::Writer.
 Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f);
 Status insertChannel(Connection& db, std::int64_t sessionSid, const ChannelRow& c);
 Status insertSensor(Connection& db, std::int64_t sessionSid, const SensorRow& s);

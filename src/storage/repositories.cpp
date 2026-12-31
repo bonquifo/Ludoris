@@ -797,7 +797,7 @@ Result<std::int64_t> insertStream(Connection& db, const SessionId& session, cons
 }
 
 Status insertFrame(Connection& db, std::int64_t sessionSid, std::int64_t streamSid, const FrameRow& f) {
-    LUDORIS_TRY(st, db.prepare("INSERT INTO frame_intervals(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, "
+    LUDORIS_TRY(st, db.prepare("INSERT INTO frame_rows(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, "
                                "display_result, cpu_busy_ms, cpu_wait_ms, gpu_busy_ms, gpu_wait_ms, flags, ms_in_present_api, "
                                "ms_until_displayed, ms_gpu_latency, ms_gpu_time, ms_animation_error, ms_pc_latency, hybrid_present) "
                                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);"));
@@ -817,7 +817,7 @@ Status insertChannel(Connection& db, std::int64_t sessionSid, const ChannelRow& 
 }
 
 Status insertSensor(Connection& db, std::int64_t sessionSid, const SensorRow& s) {
-    LUDORIS_TRY(st, db.prepare("INSERT INTO sensor_samples(session_sid, channel_id, seq, start_ns, end_ns, value, status, reason) VALUES(?,?,?,?,?,?,?,?);"));
+    LUDORIS_TRY(st, db.prepare("INSERT INTO sensor_rows(session_sid, channel_id, seq, start_ns, end_ns, value, status, reason) VALUES(?,?,?,?,?,?,?,?);"));
     st.value().bind(1, sessionSid).bind(2, s.channelId).bind(3, s.seq).bind(4, s.startNs).bind(5, s.endNs).bind(6, s.value)
         .bind(7, str(toString(s.status)));
     if (s.reason.empty()) st.value().bindNull(8); else st.value().bind(8, s.reason);

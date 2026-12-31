@@ -1,6 +1,7 @@
 #include "../commands.h"
 #include "../store_access.h"
 #include "../../storage/maintenance.h"
+#include "../../storage/packed.h"
 
 namespace ludoris::cli {
 
@@ -35,6 +36,16 @@ void registerMaintenance(CLI::App& app, CliContext& ctx) {
             ctx.exitCode = emitSuccess("maintenance purge", r.value());
         });
     }
+    maint->add_subcommand("compact", "Pack recordings made by earlier versions and give the freed space back. Nothing is removed.")
+        ->callback([&ctx] {
+            auto store = openStore(ctx);
+            if (!store) return fail(ctx, "maintenance compact", store.error());
+            auto r = storage::packed::compact(*store.value(), ctx.stop);
+            if (!r) return fail(ctx, "maintenance compact", r.error());
+            ctx.exitCode = emitSuccess("maintenance compact", {{"rowsPacked", r.value().rowsPacked},
+                                                               {"bytesBefore", r.value().bytesBefore},
+                                                               {"bytesAfter", r.value().bytesAfter}});
+        });
     maint->add_subcommand("check", "Verify database integrity, foreign keys and artifact checksums.")->callback([&ctx] {
         auto store = openStore(ctx);
         if (!store) return fail(ctx, "maintenance check", store.error());

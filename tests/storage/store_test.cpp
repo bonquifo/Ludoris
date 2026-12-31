@@ -46,7 +46,7 @@ TEST(StoreTest, FreshDatabaseHasEveryTableAndSafePragmas) {
     EXPECT_EQ(store->schemaVersion(), latestSchemaVersion());
     auto g = store->lock();
     const char* tables[] = {"schema_migrations", "preferences", "games", "game_builds", "hardware_snapshots", "inspections",
-                            "inspection_evidence", "sessions", "session_streams", "frame_intervals", "sensor_samples",
+                            "inspection_evidence", "sessions", "session_streams", "frame_rows", "frame_chunks", "sensor_rows", "sensor_chunks",
                             "events", "artifacts", "summaries", "evidence", "findings", "finding_evidence", "comparison_runs",
                             "estimates", "estimate_sources", "import_provenance", "operations"};
     for (const char* t : tables) {
@@ -276,10 +276,10 @@ TEST(SchemaTest, SensorSampleValueNullExactlyWhenStatusNotOk) {
     ASSERT_TRUE(games::insert(g.db(), game).ok());
     ASSERT_TRUE(sessions::insert(g.db(), makeSession(game.profile.id)).ok());
     ASSERT_TRUE(g.db().exec("INSERT INTO sensor_channels VALUES(1,1,'device','gpu0','gpu.temperature','celsius','nvml');").ok());
-    EXPECT_TRUE(g.db().exec("INSERT INTO sensor_samples VALUES(1,1,0,0,1000000000,61.0,'ok',NULL);").ok());
-    EXPECT_TRUE(g.db().exec("INSERT INTO sensor_samples VALUES(1,1,1,1000000000,2000000000,NULL,'unsupported','no sensor');").ok());
-    EXPECT_FALSE(g.db().exec("INSERT INTO sensor_samples VALUES(1,1,2,2000000000,3000000000,NULL,'ok',NULL);").ok()) << "ok needs a value";
-    EXPECT_FALSE(g.db().exec("INSERT INTO sensor_samples VALUES(1,1,3,3000000000,4000000000,0.0,'lost',NULL);").ok()) << "missing must not be 0";
+    EXPECT_TRUE(g.db().exec("INSERT INTO sensor_rows VALUES(1,1,0,0,1000000000,61.0,'ok',NULL);").ok());
+    EXPECT_TRUE(g.db().exec("INSERT INTO sensor_rows VALUES(1,1,1,1000000000,2000000000,NULL,'unsupported','no sensor');").ok());
+    EXPECT_FALSE(g.db().exec("INSERT INTO sensor_rows VALUES(1,1,2,2000000000,3000000000,NULL,'ok',NULL);").ok()) << "ok needs a value";
+    EXPECT_FALSE(g.db().exec("INSERT INTO sensor_rows VALUES(1,1,3,3000000000,4000000000,0.0,'lost',NULL);").ok()) << "missing must not be 0";
 }
 
 TEST(SchemaTest, SixtyFourBitValuesRoundTrip) {
@@ -301,7 +301,7 @@ TEST(SchemaTest, SixtyFourBitValuesRoundTrip) {
 
     ASSERT_TRUE(g.db().exec("INSERT INTO session_streams(id, session_id, process_json, swapchain_key, domain) "
                             "SELECT 'stream-1', id, '{}', 'sc', 'app_frame' FROM sessions;").ok());
-    ASSERT_TRUE(g.db().exec("INSERT INTO frame_intervals(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, display_result) "
+    ASSERT_TRUE(g.db().exec("INSERT INTO frame_rows(session_sid, stream_sid, seq, elapsed_ns, qpc_ticks, duration_ms, frame_type, display_result) "
                             "VALUES(1,1,0,8000000000000000000, 9000000000000000001, 16.6,'application','displayed');").ok());
     EXPECT_EQ(g.db().scalarInt("SELECT qpc_ticks FROM frame_intervals;").value(), 9'000'000'000'000'000'001LL);
     // Missing CPU/GPU timings are NULL, not zero.

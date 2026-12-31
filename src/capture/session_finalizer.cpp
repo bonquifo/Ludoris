@@ -5,6 +5,7 @@
 #include "../platform/text.h"
 #include "../platform/uuid_gen.h"
 #include "capture_spool.h"
+#include "../storage/packed.h"
 
 #include <windows.h>
 
@@ -177,6 +178,7 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
         std::map<std::string, std::int64_t> factSeq;
         std::optional<nlohmann::json> detectedSettings;      // what the settings said when the recording began
         std::optional<double> measuredRefreshHz;             // of the screen under the game's window, last seen
+        storage::packed::Writer writer(db, sid.value());     // frames and samples, in compressed blocks
 
         auto frames = spool::scan(dir / kFramesSpoolName, spool::FileKind::Frames, [&](std::uint8_t t, std::string_view b) {
             if (failure) return;
@@ -216,7 +218,7 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
                 f.animationErrorMs = d.value().animationErrorMs;
                 f.pcLatencyMs = d.value().pcLatencyMs;
                 f.hybridPresent = d.value().hybridPresent;
-                fail(capture_rows::insertFrame(db, sid.value(), it->second, f));
+                fail(writer.add(it->second, f));
                 ++report.frames;
                 if (d.value().presentation) {
                     auto run = presentRun.find(d.value().stream);
@@ -261,7 +263,7 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
                 r.value = d.value().value;
                 r.status = d.value().status;
                 r.reason = d.value().reason;
-                fail(capture_rows::insertSensor(db, sid.value(), r));
+                fail(writer.add(r));
                 ++report.sensorSamples;
             }
         });
@@ -291,6 +293,7 @@ Result<FinalizeReport> finalizeSession(Store& store, const FinalizeSpec& spec) {
         });
         if (!events) return events.error();
         if (failure) return *failure;
+        fail(writer.finish());
 
         if (raw) fail(artifacts::insert(db, *raw));
         if (failure) return *failure;
