@@ -4,6 +4,8 @@
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/compare/run_descriptor.h"
 #include "../analysis/observations.h"
+#include "../domain/conditions.h"
+#include "../inspection/settings/conditions_fill.h"
 #include "../analysis/rules/rules_config.h"
 #include "../analysis/services/diagnostic_service.h"
 #include "../capture/sensors/sensor_metrics.h"
@@ -16,6 +18,7 @@
 #include <cmath>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <set>
 
 namespace ludoris::application {
@@ -114,12 +117,103 @@ Result<game_analysis::Signals> signalsOf(storage::Connection& db, const storage:
     return out;
 }
 
+// The readings of every channel of one metric, by entity and sample, for figures that need two channels side by side.
+Result<std::map<std::pair<std::string, std::int64_t>, double>> perEntity(storage::Connection& db, std::int64_t sid, const std::string& metric) {
+    LUDORIS_TRY(st, db.prepare("SELECT c.entity_id, s.seq, s.value FROM sensor_channels c JOIN sensor_samples s ON s.session_sid = c.session_sid "
+                               "AND s.channel_id = c.channel_id WHERE c.session_sid = ? AND c.metric = ? AND s.status = 'ok';"));
+    st.value().bind(1, sid).bind(2, metric);
+    std::map<std::pair<std::string, std::int64_t>, double> out;
+    for (;;) {
+        LUDORIS_TRY(row, st.value().step());
+        if (!row.value()) break;
+        out[{st.value().text(0), st.value().i64(1)}] = st.value().f64(2);
+    }
+    return out;
+}
+
+std::optional<double> meanOf(const std::vector<double>& v) {
+    if (v.empty()) return std::nullopt;
+    return std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size());
+}
+std::optional<double> highestOf(const std::vector<double>& v) {
+    return v.empty() ? std::nullopt : std::optional<double>(*std::max_element(v.begin(), v.end()));
+}
+
+// GAME_SUMMARY_PLAN: temperatures, power, clocks and memory of one recording. A channel that gave nothing leaves its
+// figure absent.
+Result<game_analysis::Telemetry> telemetryOf(storage::Connection& db, const storage::SessionRow& session,
+                                             const std::vector<std::pair<double, double>>& privateBytes) {
+    game_analysis::Telemetry out;
+    LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
+    std::optional<HardwareSnapshot> snapshot;
+    if (session.snapshotId)
+        if (auto s = storage::snapshots::get(db, *session.snapshotId)) snapshot = s.value();
+    const std::string key = session.adapterKey.value_or("");
+
+    LUDORIS_TRY(temperature, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "temperature_c")));
+    out.gpuTempAvg = meanOf(temperature.value());
+    out.gpuTempMax = highestOf(temperature.value());
+    LUDORIS_TRY(power, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "power_w")));
+    out.gpuPowerAvg = meanOf(power.value());
+    out.gpuPowerMax = highestOf(power.value());
+    LUDORIS_TRY(reasons, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "clock_event_reasons")));
+    if (!reasons.value().empty()) {
+        std::int64_t held = 0, hot = 0;
+        for (const double v : reasons.value()) {
+            const auto bits = static_cast<std::uint64_t>(v);
+            if (bits & (0x4 | 0x80)) ++held;        // the power limit, the power brake
+            if (bits & (0x20 | 0x40)) ++hot;        // thermal slowdown, software or hardware
+        }
+        out.heldPowerShare = static_cast<double>(held) / static_cast<double>(reasons.value().size());
+        out.heldHeatShare = static_cast<double>(hot) / static_cast<double>(reasons.value().size());
+    }
+    if (snapshot)
+        for (const auto& gpu : snapshot->gpus) {
+            if (gpu.adapterKey != key) continue;
+            if (gpu.powerLimitWatts.hasValue()) out.gpuPowerLimit = *gpu.powerLimitWatts.value;
+            if (gpu.dedicatedVramBytes.hasValue()) out.vramTotalBytes = static_cast<double>(*gpu.dedicatedVramBytes.value);
+        }
+    LUDORIS_TRY(vram, readingsOf(db, sid.value(), sm::gpuDeviceId(key, "memory_used_bytes")));
+    out.vramPeakBytes = highestOf(vram.value());
+    LUDORIS_TRY(cpuPower, readingsOf(db, sid.value(), std::string(sm::kCpuPackagePower)));
+    out.cpuPowerAvg = meanOf(cpuPower.value());
+    out.cpuPowerMax = highestOf(cpuPower.value());
+
+    // Effective clock: the performance Windows reports for a core, times its nominal clock, only while that core was busy.
+    if (snapshot && snapshot->cpu.nominalMhz.hasValue()) {
+        LUDORIS_TRY(performance, perEntity(db, sid.value(), std::string(sm::kCorePerformance)));
+        LUDORIS_TRY(busy, perEntity(db, sid.value(), std::string(sm::kCoreBusy)));
+        std::vector<double> clocks;
+        for (const auto& [at, percent] : performance.value()) {
+            const auto b = busy.value().find(at);
+            if (b != busy.value().end() && b->second >= 50.0) clocks.push_back(percent / 100.0 * *snapshot->cpu.nominalMhz.value);
+        }
+        if (clocks.size() >= 20) {
+            const auto at = static_cast<std::size_t>(std::ceil(0.99 * static_cast<double>(clocks.size()))) - 1;
+            std::nth_element(clocks.begin(), clocks.begin() + static_cast<std::ptrdiff_t>(at), clocks.end());
+            out.cpuClockMaxMhz = clocks[at];
+        }
+    }
+    LUDORIS_TRY(thread, readingsOf(db, sid.value(), std::string(sm::kBusiestThreadCores)));
+    if (!thread.value().empty()) {
+        auto v = std::move(thread.value());
+        std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end());
+        out.busiestThreadMedian = v[v.size() / 2];
+    }
+    for (const auto& [at, bytes] : privateBytes) {
+        if (!out.gameMemoryLowBytes || bytes < *out.gameMemoryLowBytes) out.gameMemoryLowBytes = bytes;
+        if (!out.gameMemoryHighBytes || bytes > *out.gameMemoryHighBytes) out.gameMemoryHighBytes = bytes;
+    }
+    return out;
+}
+
 // What one finished recording measured. A recording never changes once it is finished, so it is read once while
 // Ludoris runs; whether the player leaves it out is read every time.
 Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const storage::SessionRow& session) {
     static std::mutex mutex;
     static std::map<std::string, game_analysis::RecordingFacts> cache;
-    const std::string key = session.id.toString() + "|" + std::string(analysis::kMetricsVersion) + "|" + analysis::kRulesVersion;
+    const std::string key = session.id.toString() + "|" + std::string(analysis::kMetricsVersion) + "|" + analysis::kRulesVersion + "|" +
+                            analysis::kModelVersion;
     {
         const std::lock_guard lock(mutex);
         if (const auto found = cache.find(key); found != cache.end()) return found->second;
@@ -173,10 +267,28 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             }
             out.pace = paceFrom(findings.value()).by;
         }
+        LUDORIS_TRY(model, analysis::loadModel(db, session.id));
+        out.model = std::move(model.value());
         LUDORIS_TRY(signals, signalsOf(db, session));
         out.measured = signals.value();
+        TestConditions conditions;
+        try {
+            if (!session.conditions.empty()) from_json(session.conditions, conditions);
+        } catch (const std::exception&) {
+            conditions = {};                   // unreadable conditions state no cap
+        }
+        if (conditions.capMode == CapMode::Capped && conditions.fpsCap.value) {
+            out.capFps = static_cast<double>(*conditions.fpsCap.value);
+            namespace st = inspection::settings;
+            out.capSource = conditions.fpsCap.detail == st::kFromNvidiaProfile   ? "driver_profile"
+                            : conditions.fpsCap.detail == st::kFromGameSettings  ? "game_settings"
+                                                                                 : "player";
+        }
+        if (conditions.vsync.value == OnOffUnknown::On) out.vsyncOn = true;
         LUDORIS_TRY(observed, analysis::loadObservations(db, session.id, std::nullopt));
         out.shaderCacheGrowth = observed.value().shaderCacheBytesGrown;
+        if (!observed.value().displays.empty() && observed.value().displays.back().refreshHz > 0)
+            out.refreshHz = observed.value().displays.back().refreshHz;
         LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
         LUDORIS_TRY(memory, db.prepare("SELECT s.end_ns, s.value FROM sensor_channels c JOIN sensor_samples s ON s.session_sid = c.session_sid "
                                        "AND s.channel_id = c.channel_id WHERE c.session_sid = ? AND c.metric = ? AND s.status = 'ok' "
@@ -187,6 +299,8 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             if (!row.value()) break;
             out.privateBytes.emplace_back(static_cast<double>(memory.value().i64(0)) / 1e9, memory.value().f64(1));
         }
+        LUDORIS_TRY(telemetry, telemetryOf(db, session, out.privateBytes));
+        out.telemetry = telemetry.value();
         if (out.shownFrames && out.shownSeconds && *out.shownSeconds > 0 && out.frames > 0 && out.activeSeconds > 0)
             out.measured.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
                                      (static_cast<double>(out.frames) / out.activeSeconds);
@@ -367,6 +481,54 @@ Status setIncludedInAnalysis(storage::Store& store, const SessionId& session, bo
     return storage::sessions::setExcluded(guard.db(), session, !included);
 }
 
+namespace {
+
+nlohmann::json summaryJson(const game_analysis::GameSummary& s) {
+    const auto optional = [](const std::optional<double>& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); };
+    if (!s.available) return {{"available", false}};
+    nlohmann::json parts = nlohmann::json::array();
+    for (const auto& p : s.parts) {
+        static constexpr const char* kKinds[] = {"bottleneck", "weak_link", "below_rating", "watch", "sets_the_pace"};
+        parts.push_back({{"part", p.part}, {"state", kKinds[static_cast<int>(p.kind)]}, {"text", p.text}});
+    }
+    nlohmann::json hardware = nlohmann::json::array();
+    for (const auto& h : s.hardware) {
+        static constexpr const char* kStates[] = {"at_rating", "below", "unknown"};
+        hardware.push_back({{"id", h.id}, {"part", h.part}, {"state", kStates[static_cast<int>(h.state)]}, {"text", h.text}, {"advice", h.advice}});
+    }
+    return {{"available", true},
+            {"headline", s.headline},
+            {"split", {{"gpu", s.shares.gpu}, {"cpu", s.shares.cpu}, {"cap", s.shares.cap}, {"none", s.shares.none}}},
+            {"label", s.label},
+            {"grade", s.grade},
+            {"goal", {{"fps", optional(s.goal.fps)}, {"source", s.goal.source}, {"againstShown", s.goal.againstShown}, {"note", s.goal.note}}},
+            {"goalHeldShare", optional(s.goalHeldShare)},
+            {"meetsGoal", s.meetsGoal ? nlohmann::json(*s.meetsGoal) : nlohmann::json(nullptr)},
+            {"renderedFps", optional(s.renderedFps)},
+            {"shownFps", optional(s.shownFps)},
+            {"onePercentLowFps", optional(s.onePercentLowFps)},
+            {"steadyFps", optional(s.steadyFps)},
+            {"hitchesPerHour", optional(s.hitchesPerHour)},
+            {"frameGeneration", s.frameGeneration},
+            {"ceilings", {{"delivered", optional(s.ceilings.delivered)}, {"gpu", optional(s.ceilings.gpu)}, {"gpuAtLeast", s.ceilings.gpuAtLeast},
+                          {"cpuLow", optional(s.ceilings.cpuLow)}, {"cpuHigh", optional(s.ceilings.cpuHigh)},
+                          {"efficiency", optional(s.ceilings.efficiency)}}},
+            {"parts", parts},
+            {"hardware", hardware},
+            {"explanation", s.explanation},
+            {"howItRuns", s.howItRuns},
+            {"canDo", s.canDo},
+            {"uses", s.uses},
+            {"temperature", s.temperature},
+            {"yourHardware", s.yourHardware},
+            {"holdsBack", s.holdsBack},
+            {"worksWell", s.worksWell},
+            {"worthTrying", s.worthTrying},
+            {"howSure", s.howSure}};
+}
+
+}  // namespace
+
 void to_json(nlohmann::json& j, const GameAnalysisView& view) {
     const auto optional = [](const std::optional<double>& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); };
     const auto numbers = [&](const game_analysis::Numbers& n) {
@@ -435,7 +597,8 @@ void to_json(nlohmann::json& j, const GameAnalysisView& view) {
          {"trend", trend},
          {"leftOut", leftOut},
          {"otherPcs", a.otherPcs},
-         {"method", a.method}};
+         {"method", a.method},
+         {"summary", summaryJson(a.summary)}};
 }
 
 }  // namespace ludoris::application

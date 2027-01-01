@@ -2,6 +2,7 @@
 
 #include "patterns.h"
 #include "strengths.h"
+#include "summary.h"
 
 #include <algorithm>
 #include <cmath>
@@ -417,6 +418,7 @@ GameAnalysis analyzeGame(std::vector<RecordingFacts> recordings, const SetupChoi
             out.paceBy = pace;
         }
     writeVerdict(out, choice);
+    out.summary = summarise(shown, out.numbers, out.rules);
     return out;
 }
 

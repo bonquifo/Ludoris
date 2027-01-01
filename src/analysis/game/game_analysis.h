@@ -3,7 +3,9 @@
 // arguments. Recordings are grouped into setups (same build, hardware, driver, settings and kind); the numbers, findings,
 // strengths and weaknesses describe one setup, by default the one of the newest recording. A missing value stays absent.
 #include "../compare/fields.h"
+#include "../model/performance_model.h"
 #include "game_rules_config.h"
+#include "summary_types.h"
 
 #include <cstdint>
 #include <optional>
@@ -52,6 +54,14 @@ struct RecordingFacts {
     std::vector<double> stutterSeconds;                        // when each stutter started
     std::vector<std::pair<double, double>> privateBytes;       // the game's private memory over time (seconds, bytes)
     std::optional<double> shaderCacheGrowth;                   // driver shader caches, bytes added during the recording
+    // GAME_SUMMARY_PLAN: the performance model, the caps in force and what the sensors and the hardware said.
+    std::optional<PerformanceModel> model;
+    std::optional<double> capFps;
+    std::string capSource;                                     // game_settings | driver_profile | player
+    std::optional<bool> vsyncOn;
+    std::optional<double> refreshHz;
+    Telemetry telemetry;
+    std::vector<HardwareCheck> hardware;
 };
 
 // What the game's files say that bears on the patterns.
@@ -134,6 +144,7 @@ struct GameAnalysis {
     std::vector<std::string> otherPcs;        // imported recordings
     std::string openQuestion;                 // experiment template id; empty when none
     std::string method;
+    GameSummary summary;                      // of the recordings behind `numbers`
 };
 
 struct SetupChoice {
