@@ -38,9 +38,10 @@ struct MemoryModule {
     Measured<std::string> type;                   // DDR4 / DDR5 ...
     Measured<std::string> manufacturer;
     Measured<std::string> partNumber;             // never the serial number
+    std::string bankLocator;                      // SMBIOS; with the locator it can name the channel
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MemoryModule, locator, sizeBytes, speedMtPerS, configuredSpeedMtPerS,
-                                                type, manufacturer, partNumber)
+                                                type, manufacturer, partNumber, bankLocator)
 
 struct MemoryInfo {
     ByteCount totalPhysical;
@@ -124,12 +125,14 @@ struct GpuInfo {
     Measured<bool> integrated;                    // built into the processor (DXCore)
     Measured<double> powerLimitWatts;             // the limit in force (NVML)
     Measured<int> fanCount;                       // NVML
+    Measured<double> defaultPowerLimitWatts;      // NVML; the card's own limit before any change
+    Measured<std::int64_t> bar1Bytes;             // NVML BAR1 size; large when Resizable BAR is on
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GpuInfo, adapterKey, luid, name, vendorId, deviceId, subsystemId,
                                                 revision, isNvidia, isSoftware, dedicatedVramBytes, pciLocation,
                                                 driverVersion, pcieCurrent, pcieMaximum, nvmlUuid, mappingQuality,
                                                 selectedForCapture, nvmlIndex, mappingNote, integrated, powerLimitWatts,
-                                                fanCount)
+                                                fanCount, defaultPowerLimitWatts, bar1Bytes)
 
 // The mainboard and its memory slots, empty ones included. Never a serial number or asset tag.
 struct MemorySlot {

@@ -91,6 +91,7 @@ MemoryInfo buildMemoryInfo(const Result<MemoryCounters>& counters, const Result<
         ++populated;
         MemoryModule m;
         m.locator = d.locator;
+        m.bankLocator = d.bankLocator;
         m.sizeBytes = d.sizeBytes;
         m.speedMtPerS = d.speedMtPerS;
         m.configuredSpeedMtPerS = d.configuredSpeedMtPerS;

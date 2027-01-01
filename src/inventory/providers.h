@@ -149,6 +149,8 @@ struct NvmlDeviceInfo {
     Measured<int> pcieGenerationCurrent;
     Measured<int> pcieWidthCurrent;
     Measured<int> fanCount;
+    Measured<std::int64_t> defaultPowerLimitMilliwatts;
+    Measured<std::int64_t> bar1TotalBytes;    // the window the processor has into video memory (Resizable BAR)
 };
 
 // Every gpu.* channel of metric_registry.cpp, in a fixed order.

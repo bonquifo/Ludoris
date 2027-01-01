@@ -12,6 +12,7 @@ struct Telemetry {
     std::optional<double> gpuPowerAvg, gpuPowerMax, gpuPowerLimit;   // watts
     std::optional<double> heldPowerShare, heldHeatShare;          // 0..1 of the samples
     std::optional<double> cpuPowerAvg, cpuPowerMax;               // watts
+    std::optional<double> cpuRatedPowerW;                         // from the processor table
     std::optional<double> cpuClockMaxMhz;                         // highest effective clock of a busy core
     std::optional<double> busiestThreadMedian;                    // share of one core
     std::optional<double> vramPeakBytes, vramTotalBytes;

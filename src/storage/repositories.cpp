@@ -447,6 +447,8 @@ void markUnread(HardwareSnapshot& snap) {
         mark(g.integrated);
         mark(g.powerLimitWatts);
         mark(g.fanCount);
+        mark(g.defaultPowerLimitWatts);
+        mark(g.bar1Bytes);
     }
     for (auto& d : snap.displays) {
         mark(d.connection);

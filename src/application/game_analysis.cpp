@@ -3,9 +3,11 @@
 #include "../analysis/analysis_version.h"
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/compare/run_descriptor.h"
+#include "../analysis/game/ratings.h"
 #include "../analysis/observations.h"
 #include "../domain/conditions.h"
 #include "../inspection/settings/conditions_fill.h"
+#include "../inventory/processor_table.h"
 #include "../analysis/rules/rules_config.h"
 #include "../analysis/services/diagnostic_service.h"
 #include "../capture/sensors/sensor_metrics.h"
@@ -207,9 +209,85 @@ Result<game_analysis::Telemetry> telemetryOf(storage::Connection& db, const stor
     return out;
 }
 
+// GAME_SUMMARY_PLAN §6: what the recording's own hardware snapshot and channels say about each part against its rating.
+Result<std::vector<game_analysis::HardwareCheck>> ratingsOf(storage::Connection& db, const storage::SessionRow& session,
+                                                            game_analysis::Telemetry& telemetry,
+                                                            const analysis::Observations& observed, const std::string& gameDrive) {
+    game_analysis::RatingInputs in;
+    if (!observed.displays.empty() && observed.displays.back().refreshHz > 0) {
+        in.refreshHz = observed.displays.back().refreshHz;
+        in.maxRefreshHz = observed.displays.back().maxRefreshHz;
+    }
+    std::optional<HardwareSnapshot> snapshot;
+    if (session.snapshotId)
+        if (auto s = storage::snapshots::get(db, *session.snapshotId)) snapshot = s.value();
+    if (!snapshot) return game_analysis::checkRatings(in);
+    const std::string key = session.adapterKey.value_or("");
+
+    for (const auto& gpu : snapshot->gpus) {
+        if (gpu.adapterKey != key) continue;
+        in.gpuName = gpu.name;
+        if (gpu.pcieMaximum.hasValue()) in.gpuMaximum = game_analysis::parseLink(*gpu.pcieMaximum.value);
+        if (gpu.powerLimitWatts.hasValue()) in.gpuPowerLimitW = *gpu.powerLimitWatts.value;
+        if (gpu.defaultPowerLimitWatts.hasValue()) in.gpuDefaultPowerLimitW = *gpu.defaultPowerLimitWatts.value;
+        if (gpu.bar1Bytes.hasValue()) in.bar1Bytes = static_cast<double>(*gpu.bar1Bytes.value);
+    }
+    // The link slows when the card is idle, so only the readings taken while it was busy count.
+    {
+        LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
+        LUDORIS_TRY(load, perEntity(db, sid.value(), sm::gpuDeviceId(key, "utilization_percent")));
+        LUDORIS_TRY(generation, perEntity(db, sid.value(), sm::gpuDeviceId(key, "pcie_gen")));
+        LUDORIS_TRY(width, perEntity(db, sid.value(), sm::gpuDeviceId(key, "pcie_width")));
+        game_analysis::Link best;
+        int busy = 0;
+        for (const auto& [at, percent] : load.value()) {
+            const auto g = generation.value().find(at);
+            const auto w = width.value().find(at);
+            if (percent < 50.0 || g == generation.value().end() || w == width.value().end()) continue;
+            ++busy;
+            best.generation = std::max(best.generation, static_cast<int>(g->second));
+            best.width = std::max(best.width, static_cast<int>(w->second));
+        }
+        if (busy >= 5) in.gpuUnderLoad = best;
+    }
+    for (const auto& m : snapshot->memory.modules) {
+        game_analysis::ModuleRating module{m.locator, m.bankLocator, std::nullopt, std::nullopt};
+        if (m.configuredSpeedMtPerS.hasValue()) module.configuredMts = *m.configuredSpeedMtPerS.value;
+        if (m.speedMtPerS.hasValue()) module.ratedMts = *m.speedMtPerS.value;
+        in.modules.push_back(std::move(module));
+    }
+    const auto processor = inventory::matchProcessor(inventory::shippedProcessorTable(), snapshot->cpu);
+    if (processor.spec) {
+        in.cpuMemoryMts = processor.spec->memoryMts;
+        in.cpuPcieLanes = processor.spec->pcieLanes;
+        in.cpuMemoryChannels = processor.spec->memoryChannels;
+        if (processor.spec->boostGhz) in.cpuBoostMhz = *processor.spec->boostGhz * 1000.0;
+        if (processor.spec->ratedPowerW) telemetry.cpuRatedPowerW = static_cast<double>(*processor.spec->ratedPowerW);
+    }
+    in.noProcessorFigures = processor.reason;
+    in.cpuClockMaxMhz = telemetry.cpuClockMaxMhz;
+
+    std::set<int> listed;
+    const auto addDrives = [&](bool game) {
+        for (const auto& volume : snapshot->storage) {
+            if ((!gameDrive.empty() && volume.volume == gameDrive) != game) continue;
+            if (volume.physicalDriveNumber.hasValue() && !listed.insert(*volume.physicalDriveNumber.value).second) continue;
+            game_analysis::DriveLink drive;
+            drive.volume = volume.volume;
+            drive.holdsGame = game;
+            if (volume.linkNegotiated.hasValue()) drive.negotiated = game_analysis::parseLink(*volume.linkNegotiated.value);
+            if (volume.linkMaximum.hasValue()) drive.maximum = game_analysis::parseLink(*volume.linkMaximum.value);
+            in.drives.push_back(std::move(drive));
+        }
+    };
+    addDrives(true);
+    addDrives(false);
+    return game_analysis::checkRatings(in);
+}
+
 // What one finished recording measured. A recording never changes once it is finished, so it is read once while
 // Ludoris runs; whether the player leaves it out is read every time.
-Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const storage::SessionRow& session) {
+Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const storage::SessionRow& session, const std::string& gameDrive) {
     static std::mutex mutex;
     static std::map<std::string, game_analysis::RecordingFacts> cache;
     const std::string key = session.id.toString() + "|" + std::string(analysis::kMetricsVersion) + "|" + analysis::kRulesVersion + "|" +
@@ -301,6 +379,8 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
         }
         LUDORIS_TRY(telemetry, telemetryOf(db, session, out.privateBytes));
         out.telemetry = telemetry.value();
+        LUDORIS_TRY(checks, ratingsOf(db, session, out.telemetry, observed.value(), gameDrive));
+        out.hardware = std::move(checks.value());
         if (out.shownFrames && out.shownSeconds && *out.shownSeconds > 0 && out.frames > 0 && out.activeSeconds > 0)
             out.measured.shownShare = (static_cast<double>(*out.shownFrames) / *out.shownSeconds) /
                                      (static_cast<double>(out.frames) / out.activeSeconds);
@@ -354,10 +434,13 @@ Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& g
     view.game = game;
     std::vector<storage::SessionRow> rows;
     std::set<std::string> leftOut;
+    std::string gameDrive;                     // "D:", when the game's path was kept
     {
         auto guard = store.lock();
         LUDORIS_TRY(profile, storage::games::get(guard.db(), game));
         view.gameName = profile.value().profile.displayName;
+        if (const auto& path = profile.value().profile.selectedPath; path && path->size() >= 2 && (*path)[1] == ':')
+            gameDrive = std::string{static_cast<char>(std::toupper(static_cast<unsigned char>((*path)[0]))), ':'};
         LUDORIS_TRY(all, storage::sessions::forGame(guard.db(), game));
         for (auto& s : all.value())
             if (s.state == CaptureState::Completed) rows.push_back(std::move(s));
@@ -374,7 +457,7 @@ Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& g
         if (progress) progress(done++, static_cast<int>(rows.size()));
         // A recording that cannot be analysed (no frames, for example) is listed as left out.
         if (s.origin == SessionOrigin::Local && !store.readOnly()) (void)analysis::ensureAnalyzed(store, s.id);
-        LUDORIS_TRY(one, factsOf(store, s));
+        LUDORIS_TRY(one, factsOf(store, s, gameDrive));
         one.value().leftOutByPlayer = leftOut.count(s.id.toString()) > 0;
         facts.push_back(std::move(one.value()));
 

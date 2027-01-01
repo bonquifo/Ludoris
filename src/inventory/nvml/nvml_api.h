@@ -117,6 +117,12 @@ struct nvmlMemory_v2_t {
 };
 inline constexpr unsigned int nvmlMemory_v2 = static_cast<unsigned int>(sizeof(nvmlMemory_v2_t)) | (2u << 24);
 
+struct nvmlBAR1Memory_t {
+    unsigned long long bar1Total;
+    unsigned long long bar1Free;
+    unsigned long long bar1Used;
+};
+
 struct nvmlTemperature_t {
     unsigned int version;  // must be nvmlTemperature_v1 below
     nvmlTemperatureSensors_t sensorType;
@@ -173,6 +179,8 @@ using PFN_nvmlDeviceGetMaxClockInfo = nvmlReturn_t (*)(nvmlDevice_t device, nvml
 using PFN_nvmlDeviceGetPowerUsage = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* milliwatts);
 using PFN_nvmlDeviceGetEnforcedPowerLimit = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* limitMilliwatts);
 using PFN_nvmlDeviceGetNumFans = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* numFans);
+using PFN_nvmlDeviceGetPowerManagementDefaultLimit = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* limitMilliwatts);
+using PFN_nvmlDeviceGetBAR1MemoryInfo = nvmlReturn_t (*)(nvmlDevice_t device, nvmlBAR1Memory_t* memory);
 using PFN_nvmlDeviceGetCurrentClocksEventReasons = nvmlReturn_t (*)(nvmlDevice_t device, unsigned long long* reasons);
 using PFN_nvmlDeviceGetCurrentClocksThrottleReasons = nvmlReturn_t (*)(nvmlDevice_t device, unsigned long long* reasons);
 using PFN_nvmlDeviceGetCurrPcieLinkGeneration = nvmlReturn_t (*)(nvmlDevice_t device, unsigned int* gen);

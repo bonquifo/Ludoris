@@ -51,6 +51,12 @@ GpuInfo buildGpu(const DxgiAdapterInfo& a, const AdapterMapping& m, const NvmlRu
                                 ? Measured<double>::ok(static_cast<double>(*device->powerLimitMilliwatts.value) / 1000.0, device->powerLimitMilliwatts.source)
                                 : Measured<double>::missing(device->powerLimitMilliwatts.status, device->powerLimitMilliwatts.reason, device->powerLimitMilliwatts.source);
         g.fanCount = device->fanCount;
+        g.defaultPowerLimitWatts =
+            device->defaultPowerLimitMilliwatts.hasValue()
+                ? Measured<double>::ok(static_cast<double>(*device->defaultPowerLimitMilliwatts.value) / 1000.0, device->defaultPowerLimitMilliwatts.source)
+                : Measured<double>::missing(device->defaultPowerLimitMilliwatts.status, device->defaultPowerLimitMilliwatts.reason,
+                                            device->defaultPowerLimitMilliwatts.source);
+        g.bar1Bytes = device->bar1TotalBytes;
     } else {
         MetricStatus st = MetricStatus::Unsupported;
         std::string why;
@@ -73,6 +79,8 @@ GpuInfo buildGpu(const DxgiAdapterInfo& a, const AdapterMapping& m, const NvmlRu
         g.pcieCurrent = Measured<std::string>::missing(st, why, SourceRef{"nvml", "", "device"});
         g.powerLimitWatts = Measured<double>::missing(st, why, SourceRef{"nvml", "", "device"});
         g.fanCount = Measured<int>::missing(st, why, SourceRef{"nvml", "", "device"});
+        g.defaultPowerLimitWatts = Measured<double>::missing(st, why, SourceRef{"nvml", "", "device"});
+        g.bar1Bytes = Measured<std::int64_t>::missing(st, why, SourceRef{"nvml", "", "device"});
         g.pcieMaximum = Measured<std::string>::missing(st, why, SourceRef{"nvml", "", "device"});
     }
     return g;

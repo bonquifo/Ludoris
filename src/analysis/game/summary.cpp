@@ -343,7 +343,7 @@ const char* partName(const std::string& part) {
 
 struct Telemetries {
     std::optional<double> gpuTempAvg, gpuTempMax, gpuPowerAvg, gpuPowerMax, gpuPowerLimit, heldPower, heldHeat;
-    std::optional<double> cpuPowerAvg, cpuPowerMax, thread, vramShare, memoryLow, memoryHigh, ramFreeShare;
+    std::optional<double> cpuPowerAvg, cpuPowerMax, cpuRatedPower, thread, vramShare, memoryLow, memoryHigh, ramFreeShare;
 };
 
 // Averages are weighted by the length of each recording; highest and lowest values are over all of them.
@@ -374,6 +374,7 @@ Telemetries pooled(const std::vector<const RecordingFacts*>& recordings) {
     t.heldHeat = average(&Telemetry::heldHeatShare);
     t.cpuPowerAvg = average(&Telemetry::cpuPowerAvg);
     t.cpuPowerMax = extreme(&Telemetry::cpuPowerMax, true);
+    t.cpuRatedPower = extreme(&Telemetry::cpuRatedPowerW, true);
     t.thread = average(&Telemetry::busiestThreadMedian);
     t.memoryLow = extreme(&Telemetry::gameMemoryLowBytes, false);
     t.memoryHigh = extreme(&Telemetry::gameMemoryHighBytes, true);
@@ -391,9 +392,10 @@ Telemetries pooled(const std::vector<const RecordingFacts*>& recordings) {
 
 // The newest recording's checks: a hardware setting describes the PC as it is now.
 std::vector<HardwareCheck> checksOf(const std::vector<const RecordingFacts*>& recordings) {
+    const RecordingFacts* newest = nullptr;
     for (const auto* r : recordings)
-        if (!r->hardware.empty()) return r->hardware;
-    return {};
+        if (!r->hardware.empty() && (!newest || r->startUtc > newest->startUtc)) newest = r;
+    return newest ? newest->hardware : std::vector<HardwareCheck>{};
 }
 
 std::string lengthText(double seconds) {
@@ -570,12 +572,13 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
                                                       : "Graphics card slowed by heat " + percent(*t.heldHeat) + " of the time");
     if (t.cpuPowerAvg)
         out.temperature.push_back("Processor power " + whole(*t.cpuPowerAvg) + " W" +
-                                  (t.cpuPowerMax ? " (" + whole(*t.cpuPowerMax) + " W highest)" : ""));
+                                  (t.cpuPowerMax ? " (" + whole(*t.cpuPowerMax) + " W highest)" : "") +
+                                  (t.cpuRatedPower ? ", rated " + whole(*t.cpuRatedPower) + " W (a processor may draw more by design)" : ""));
     out.temperature.push_back("Processor temperature: not measured on this PC");
 
     // Your hardware.
     for (const auto& check : out.hardware)
-        out.yourHardware.push_back(check.state == HardwareCheck::State::Unknown ? check.text + " (could not be checked)" : check.text);
+        out.yourHardware.push_back(check.text);
 
     // What holds it back.
     for (const auto& p : out.parts)

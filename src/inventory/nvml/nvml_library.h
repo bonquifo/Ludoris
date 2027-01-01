@@ -37,6 +37,8 @@ struct NvmlApi {
     PFN_nvmlDeviceGetPowerUsage getPowerUsage = nullptr;
     PFN_nvmlDeviceGetEnforcedPowerLimit getEnforcedPowerLimit = nullptr;
     PFN_nvmlDeviceGetNumFans getNumFans = nullptr;
+    PFN_nvmlDeviceGetPowerManagementDefaultLimit getDefaultPowerLimit = nullptr;
+    PFN_nvmlDeviceGetBAR1MemoryInfo getBar1MemoryInfo = nullptr;
     PFN_nvmlDeviceGetCurrentClocksEventReasons getClocksEventReasons = nullptr;
     PFN_nvmlDeviceGetCurrentClocksThrottleReasons getClocksThrottleReasons = nullptr;  // deprecated fallback
     PFN_nvmlDeviceGetCurrPcieLinkGeneration getCurrPcieGen = nullptr;

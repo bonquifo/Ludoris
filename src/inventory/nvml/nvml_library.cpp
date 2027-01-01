@@ -62,6 +62,8 @@ NvmlApi resolveApi(HMODULE m) {
     resolve(m, "nvmlDeviceGetPowerUsage", api.getPowerUsage);
     resolve(m, "nvmlDeviceGetEnforcedPowerLimit", api.getEnforcedPowerLimit);
     resolve(m, "nvmlDeviceGetNumFans", api.getNumFans);
+    resolve(m, "nvmlDeviceGetPowerManagementDefaultLimit", api.getDefaultPowerLimit);
+    resolve(m, "nvmlDeviceGetBAR1MemoryInfo", api.getBar1MemoryInfo);
     resolve(m, "nvmlDeviceGetCurrentClocksEventReasons", api.getClocksEventReasons);
     resolve(m, "nvmlDeviceGetCurrentClocksThrottleReasons", api.getClocksThrottleReasons);
     resolve(m, "nvmlDeviceGetCurrPcieLinkGeneration", api.getCurrPcieGen);
@@ -212,6 +214,21 @@ NvmlDeviceInfo NvmlDevice::queryInfo() const {
     info.pcieGenerationCurrent = uintCall(api.getCurrPcieGen, "nvmlDeviceGetCurrPcieLinkGeneration");
     info.pcieWidthCurrent = uintCall(api.getCurrPcieWidth, "nvmlDeviceGetCurrPcieLinkWidth");
     info.fanCount = uintCall(api.getNumFans, "nvmlDeviceGetNumFans");
+
+    if (!api.getDefaultPowerLimit) info.defaultPowerLimitMilliwatts = missingApi<std::int64_t>("nvmlDeviceGetPowerManagementDefaultLimit");
+    else {
+        unsigned mw = 0;
+        const auto r = api.getDefaultPowerLimit(handle_, &mw);
+        info.defaultPowerLimitMilliwatts = r == NVML_SUCCESS ? Measured<std::int64_t>::ok(mw, nvmlSource())
+                                                             : failedT<std::int64_t>("nvmlDeviceGetPowerManagementDefaultLimit", r);
+    }
+    if (!api.getBar1MemoryInfo) info.bar1TotalBytes = missingApi<std::int64_t>("nvmlDeviceGetBAR1MemoryInfo");
+    else {
+        nvmlBAR1Memory_t bar1{};
+        const auto r = api.getBar1MemoryInfo(handle_, &bar1);
+        info.bar1TotalBytes = r == NVML_SUCCESS ? Measured<std::int64_t>::ok(static_cast<std::int64_t>(bar1.bar1Total), nvmlSource())
+                                                : failedT<std::int64_t>("nvmlDeviceGetBAR1MemoryInfo", r);
+    }
     return info;
 }
 
