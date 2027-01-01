@@ -106,7 +106,7 @@ recorded.** Results are from synthetic data and the test renderer; details and l
 | WP1 limit of each stretch, WP2 performance model | done: fast 1069/1069; CLI `sessions model` |
 | WP3 goal and steadiness, WP4 bottlenecks and part states, WP5 temperature and power | done: synthetic tests for each label, goal source and grade |
 | WP6 rating checks | done: snapshots now keep the card's default power limit, its BAR1 size and each module's bank |
-| WP7 processor table | done: `data/processors.csv` (600 processors, Wikipedia, CC BY-SA 4.0), `tools/hardware-table/update.ps1`, in the package |
+| WP7 processor table | done: `data/processors.csv`, `tools/hardware-table/update.ps1`, in the package. Rebuilt 2027-01-01 from the user's specification workbook (3,244 processors, no network) in place of Wikipedia pages |
 | WP8 summary on the game page, diagram states, My hardware, CLI | done: seen in the screenshot harness on a test-renderer recording |
 | WP9 documents | done |
 

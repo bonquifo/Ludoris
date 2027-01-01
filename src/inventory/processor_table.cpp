@@ -19,7 +19,7 @@ namespace {
 constexpr std::string_view kHeader =
     "vendor,model,family,codename,microarchitecture,launch,socket,cores,threads,p_cores,e_cores,ccds,base_ghz,boost_ghz,"
     "l2_mb,l3_mb,x3d,rated_power_w,turbo_power_w,max_temp_c,memory_type,memory_mts,memory_channels,pcie_gen,pcie_lanes,"
-    "igpu,unlocked,source_page,source_revision";
+    "igpu,unlocked,source";
 
 std::string lower(std::string_view text) {
     std::string out(text);
@@ -55,7 +55,7 @@ bool number(const std::string& text, std::optional<T>& out, T low, T high) {
 
 // The name of the field that is wrong; empty when the row is good.
 std::string readRow(const std::vector<std::string>& f, ProcessorSpec& p) {
-    if (f.size() != 29) return "the number of fields";
+    if (f.size() != 28) return "the number of fields";
     p.vendor = f[0];
     p.model = f[1];
     p.family = f[2];
@@ -66,32 +66,30 @@ std::string readRow(const std::vector<std::string>& f, ProcessorSpec& p) {
     if (p.vendor != "AMD" && p.vendor != "Intel") return "vendor";
     if (p.model.empty()) return "model";
     if (p.family.empty()) return "family";
-    if (p.microarchitecture.empty()) return "microarchitecture";
-    if (!number(f[7], p.cores, 1, 256) || !p.cores) return "cores";
-    if (!number(f[8], p.threads, *p.cores, *p.cores * 2) || !p.threads) return "threads";
-    if (!number(f[9], p.performanceCores, 0, 256)) return "p_cores";
-    if (!number(f[10], p.efficiencyCores, 0, 256)) return "e_cores";
+    if (!number(f[7], p.cores, 1, 512) || !p.cores) return "cores";
+    if (!number(f[8], p.threads, *p.cores, *p.cores * 4)) return "threads";
+    if (!number(f[9], p.performanceCores, 0, 512)) return "p_cores";
+    if (!number(f[10], p.efficiencyCores, 0, 512)) return "e_cores";
     if (!number(f[11], p.ccds, 1, 32)) return "ccds";
-    if (!number(f[12], p.baseGhz, 0.5, 7.0)) return "base_ghz";
-    if (!number(f[13], p.boostGhz, 0.5, 7.0) || (p.baseGhz && p.boostGhz && *p.boostGhz < *p.baseGhz)) return "boost_ghz";
-    if (!number(f[14], p.l2Mb, 0.0, 512.0)) return "l2_mb";
+    if (!number(f[12], p.baseGhz, 0.1, 7.0)) return "base_ghz";
+    if (!number(f[13], p.boostGhz, 0.1, 7.0) || (p.baseGhz && p.boostGhz && *p.boostGhz < *p.baseGhz)) return "boost_ghz";
+    if (!number(f[14], p.l2Mb, 0.0, 1024.0)) return "l2_mb";
     if (!number(f[15], p.l3Mb, 0.0, 2048.0)) return "l3_mb";
     if (f[16] != "0" && f[16] != "1" && !f[16].empty()) return "x3d";
     p.x3d = f[16] == "1";
-    if (!number(f[17], p.ratedPowerW, 5, 500)) return "rated_power_w";
-    if (!number(f[18], p.turboPowerW, 5, 500)) return "turbo_power_w";
+    if (!number(f[17], p.ratedPowerW, 1, 1000)) return "rated_power_w";
+    if (!number(f[18], p.turboPowerW, 1, 1000)) return "turbo_power_w";
     if (!number(f[19], p.maxTempC, 50, 115)) return "max_temp_c";
     p.memoryType = f[20];
-    if (!number(f[21], p.memoryMts, 1000, 12000)) return "memory_mts";
-    if (!number(f[22], p.memoryChannels, 1, 12)) return "memory_channels";
-    if (!number(f[23], p.pcieGen, 1, 6)) return "pcie_gen";
-    if (!number(f[24], p.pcieLanes, 1, 200)) return "pcie_lanes";
+    if (!number(f[21], p.memoryMts, 100, 20000)) return "memory_mts";
+    if (!number(f[22], p.memoryChannels, 1, 16)) return "memory_channels";
+    if (!number(f[23], p.pcieGen, 1, 7)) return "pcie_gen";
+    if (!number(f[24], p.pcieLanes, 1, 256)) return "pcie_lanes";
     p.integratedGraphics = f[25];
     if (f[26] != "0" && f[26] != "1" && !f[26].empty()) return "unlocked";
     if (!f[26].empty()) p.unlocked = f[26] == "1";
-    p.sourcePage = f[27];
-    p.sourceRevision = f[28];
-    if (p.sourcePage.empty() || p.sourceRevision.empty()) return "source";
+    p.source = f[27];
+    if (p.source.empty()) return "source";
     return {};
 }
 
@@ -104,6 +102,8 @@ bool compatible(std::string_view row, std::string_view cpuid) {
         {"skylake-x", "skylake-x / cascade lake"}, {"cascade lake", "skylake-x / cascade lake"},
         {"alder lake", "raptor lake"},             {"raptor lake", "alder lake"},
         {"sapphire rapids", "emerald rapids"},     {"emerald rapids", "sapphire rapids"},
+        // One code name, "Skylake", covers desktop parts and the X-series; one, "Turin", covers Zen 5 and Zen 5c.
+        {"skylake", "skylake-x / cascade lake"},   {"zen 5", "zen 5c"},
     };
     return std::any_of(std::begin(kSame), std::end(kSame), [&](const auto& p) { return p.first == name && p.second == plain; });
 }
@@ -167,9 +167,12 @@ const ProcessorTable& shippedProcessorTable() {
 std::string processorModelName(std::string_view brand) {
     std::string text = lower(brand.substr(0, brand.find('\0')));
     for (const char* mark : {"(r)", "(tm)"})
-        for (auto at = text.find(mark); at != std::string::npos; at = text.find(mark)) text.replace(at, std::string_view(mark).size(), " ");
+        for (auto at = text.find(mark); at != std::string::npos; at = text.find(mark)) {
+            const auto end = at + std::string_view(mark).size();
+            text.replace(at, end - at, end < text.size() && text[end] == '-' ? "" : " ");   // "FX(tm)-8350"
+        }
     // What follows these is not part of the name.
-    for (const char* tail : {" with ", " w/ ", " cpu @", " @ "})
+    for (const char* tail : {" with ", " w/ ", " radeon ", " cpu @", " @ "})
         if (const auto at = text.find(tail); at != std::string::npos) text.erase(at);
 
     std::vector<std::string> words;
@@ -182,15 +185,19 @@ std::string processorModelName(std::string_view brand) {
     std::string out;
     for (std::size_t i = 0; i < words.size(); ++i) {
         const auto& w = words[i];
-        if (w == "amd" || w == "intel" || w == "processor" || w == "cpu") continue;
+        if (w == "amd" || w == "intel" || w == "processor" || w == "cpu" || w == "apu") continue;
         if (w.ends_with("-core") || w.ends_with("-cores")) continue;         // "16-core", "64-cores"
         if (ordinal(w) && i + 1 < words.size() && words[i + 1] == "gen") {  // "13th gen"
             ++i;
             continue;
         }
-        if (!out.empty()) out += ' ';
+        // The first Core generation writes "i7 CPU 920" for the i7-920.
+        const bool number = std::isdigit(static_cast<unsigned char>(w[0])) != 0;
+        const bool afterTier = out.ends_with(" i3") || out.ends_with(" i5") || out.ends_with(" i7") || out.ends_with(" i9");
+        if (!out.empty()) out += number && afterTier ? '-' : ' ';
         out += w;
     }
+    if (out.ends_with(" 0")) out.erase(out.size() - 2);                       // "Xeon CPU E5-1650 0"
     return out;
 }
 
@@ -207,7 +214,7 @@ ProcessorMatch matchProcessor(const ProcessorTable& table, const CpuInfo& cpu) {
         return match;
     }
     const auto cpuid = lookupMicroarchitecture(cpu.vendor, cpu.family, cpu.model);
-    if (cpuid && !compatible(row->microarchitecture, *cpuid)) {
+    if (cpuid && !row->microarchitecture.empty() && !compatible(row->microarchitecture, *cpuid)) {
         match.reason = "the processor's name says " + row->microarchitecture + " but its identification number says " + *cpuid;
         return match;
     }

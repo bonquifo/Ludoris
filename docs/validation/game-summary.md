@@ -47,6 +47,10 @@ and the graphics card amber (its link runs at x8 of x16 on this PC), and the pro
   checks are missing or say "not checked" for them.
 - **My hardware** judges only what needs no recording: memory speed and layout, power limit, Resizable BAR and drives.
 - **Estimates** has no choice of a candidate processor, so the processor comparison the plan lists is not there.
-- **Processor table:** 600 rows from Wikipedia. It has no maximum temperatures. It was checked for form and ranges and
-  against its source for a sample, **not** against manufacturers' pages; the plan asks for that by hand at each release.
+- **Processor table:** 3,244 rows, built on 2027-01-01 from a specification workbook the user supplied (no network).
+  Every model of the earlier Wikipedia table is in it, and every row's name survives the brand normaliser. It gives no
+  memory speed for 111 of 275 AM4 and AM5 chips (the 9950X among them), so the note on the processor's official speed
+  is left out for them. Checked for form and ranges and against the workbook for a sample, **not** against
+  manufacturers' pages; the plan asks for that by hand at each release. The terms of the workbook's sources have not
+  been checked.
 - Not tried: a laptop, an AMD or Intel graphics card as the recording card, and any real game.

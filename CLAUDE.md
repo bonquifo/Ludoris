@@ -73,7 +73,7 @@ Commands are filled in during B0. Keep this section accurate.
 - Test: `powershell -File tools\test.ps1 -Preset x64-debug -Suite fast|real|all`
 - End-to-end: `powershell -File tools\e2e.ps1`
 - Game summary on the test renderer: `powershell -File tools\summary-real.ps1` (about 12 minutes)
-- Processor table (development only; downloads Wikipedia pages): `powershell -File tools\hardware-table\update.ps1`
+- Processor table (development only; no network): `powershell -File tools\hardware-table\update.ps1 -Workbook <processor specs .xlsx>`
 - UI capture lifecycle: `powershell -File tools\ui-lifecycle.ps1` (add `-CloseWhileRecording`; needs the `x64-desktop-dev` build)
 - Overhead: `powershell -File tools\overhead.ps1`
 - Package: `powershell -File tools\package.ps1` (ZIP under `out\package\`), then `powershell -File tools\smoke.ps1` (needs the Unity fixtures)

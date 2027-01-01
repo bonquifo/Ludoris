@@ -74,9 +74,10 @@ The same parts are marked on the drawing: **red** for a bottleneck or a weak lin
 watching, and no colour for a part that only sets the pace. Each mark is also written on the part and listed beside the
 drawing.
 
-The processor's rated figures (on **My hardware** and in these checks) come from a table shipped with Ludoris, taken from
-Wikipedia (CC BY-SA 4.0). It gives context only: no frame rate comes from it, and a processor that is not in it has no
-rated figures.
+The processor's rated figures (on **My hardware** and in these checks) come from a table shipped with Ludoris, built
+from Intel's and AMD's specification pages, Wikipedia and BuildCores; My hardware names the source of your processor's
+figures. It gives context only: no frame rate comes from it. A processor that is not in it has no rated figures, and a
+figure its source does not state is left out.
 
 - Recordings are combined only within one **setup**: the same game version, the same hardware and driver, the same
   stated or detected settings and the same kind of recording. Other setups are listed beside the current one, never

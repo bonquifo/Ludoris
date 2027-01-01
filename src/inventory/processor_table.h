@@ -1,6 +1,6 @@
 #pragma once
-// GAME_SUMMARY_PLAN §7: the shipped table of rated processor figures (data\processors.csv, from Wikipedia, CC BY-SA 4.0).
-// It gives the ratings a processor does not report itself. It never gives or produces a frame rate. A processor that is
+// GAME_SUMMARY_PLAN §7: the shipped table of rated processor figures (data\processors.csv, built from a specification
+// workbook by tools\hardware-table; each row names its source). It gives the ratings a processor does not report itself. It never gives or produces a frame rate. A processor that is
 // not in it has no rated figures; nothing is guessed from a similar name.
 #include "../domain/dto/hardware.h"
 
@@ -24,7 +24,7 @@ struct ProcessorSpec {
     std::optional<int> memoryMts, memoryChannels, pcieGen, pcieLanes;
     std::string integratedGraphics;
     std::optional<bool> unlocked;
-    std::string sourcePage, sourceRevision;
+    std::string source;                       // "Intel ARK", "AMD specifications", ...
 };
 
 struct ProcessorTable {

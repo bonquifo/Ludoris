@@ -90,7 +90,8 @@ std::vector<std::pair<std::string, std::string>> ratedRows(const inventory::Proc
                                                  (spec->memoryChannels ? ", " + std::to_string(*spec->memoryChannels) + " channels" : std::string()));
     if (spec->pcieLanes)
         rows.emplace_back("PCIe", (spec->pcieGen ? std::to_string(*spec->pcieGen) + ".0, " : std::string()) + std::to_string(*spec->pcieLanes) + " lanes");
-    rows.emplace_back("Figures from", "Wikipedia, revision " + spec->sourceRevision + ", CC BY-SA 4.0");
+    if (spec->maxTempC) rows.emplace_back("Maximum temperature", std::to_string(*spec->maxTempC) + " \xC2\xB0" "C");
+    rows.emplace_back("Figures from", spec->source);
     return rows;
 }
 

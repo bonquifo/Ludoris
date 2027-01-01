@@ -10,8 +10,8 @@ const std::string kHead =
     "# generated: 2026-01-01\n"
     "vendor,model,family,codename,microarchitecture,launch,socket,cores,threads,p_cores,e_cores,ccds,base_ghz,boost_ghz,"
     "l2_mb,l3_mb,x3d,rated_power_w,turbo_power_w,max_temp_c,memory_type,memory_mts,memory_channels,pcie_gen,pcie_lanes,"
-    "igpu,unlocked,source_page,source_revision\n";
-const std::string kRow = "AMD,Ryzen 9 9950X,Ryzen,Granite Ridge,Zen 5,Q3 2024,AM5,16,32,,,2,4.3,5.7,16,64,0,170,,,DDR5,5600,2,5,28,Radeon Graphics,1,Page,1\n";
+    "igpu,unlocked,source\n";
+const std::string kRow = "AMD,Ryzen 9 9950X,Ryzen,Granite Ridge,Zen 5,Q3 2024,AM5,16,32,,,2,4.3,5.7,16,64,0,170,,,DDR5,5600,2,5,28,Radeon Graphics,1,Sheet\n";
 
 CpuInfo cpu(const std::string& brand, const std::string& vendor, int family, int model) {
     CpuInfo c;
@@ -26,13 +26,33 @@ TEST(ProcessorTable, TheShippedTableReadsWholeAndCoversBothVendors) {
     const auto table = loadProcessorTable(std::filesystem::path(LUDORIS_REPO_ROOT) / "data" / "processors.csv");
     ASSERT_EQ(table.problem, "");
     EXPECT_FALSE(table.generated.empty());
-    EXPECT_GT(table.rows.size(), 400u);
+    EXPECT_GT(table.rows.size(), 3000u);
     for (const char* name : {"ryzen 9 9950x", "ryzen 7 7800x3d", "core i9-14900k", "core i5-6600k", "core ultra 9 285k",
-                             "ryzen threadripper pro 7995wx", "xeon w9-3495x"}) {
+                             "ryzen threadripper pro 7995wx", "xeon w9-3495x", "xeon e5-2690 v2", "core i7-920",
+                             "core 2 quad q6600", "fx-8350", "core i9-7980xe", "core i9-10980xe"}) {
         CpuInfo c;
         c.brand = name;
         EXPECT_TRUE(matchProcessor(table, c).spec) << name;
     }
+    // A row whose name the normaliser would change could never be matched.
+    for (const auto& row : table.rows) {
+        std::string name = row.model;
+        for (auto& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        EXPECT_EQ(processorModelName(row.model), name) << row.model;
+    }
+}
+
+TEST(ProcessorTable, OnlyAJunctionLimitIsAMaximumTemperature) {
+    const auto table = loadProcessorTable(std::filesystem::path(LUDORIS_REPO_ROOT) / "data" / "processors.csv");
+    const auto limit = [&](const char* name) {
+        CpuInfo c;
+        c.brand = name;
+        const auto match = matchProcessor(table, c);
+        return match.spec ? match.spec->maxTempC : std::optional<int>(-1);
+    };
+    EXPECT_EQ(limit("ryzen 9 9950x"), 95);
+    EXPECT_EQ(limit("core i9-14900k"), 100);
+    EXPECT_FALSE(limit("core i7-4790k"));   // only a case temperature is published
 }
 
 TEST(ProcessorTable, BrandStringsOfEveryNamingStyleBecomeTheModelName) {
@@ -46,6 +66,13 @@ TEST(ProcessorTable, BrandStringsOfEveryNamingStyleBecomeTheModelName) {
         {"Intel(R) Core(TM) Ultra 9 285K", "core ultra 9 285k"},
         {"Intel(R) Xeon(R) W-2295 CPU @ 3.00GHz", "xeon w-2295"},
         {"Intel(R) Xeon(R) w9-3495X", "xeon w9-3495x"},
+        {"Intel(R) Xeon(R) CPU E5-1650 0 @ 3.20GHz", "xeon e5-1650"},
+        {"Intel(R) Xeon(R) CPU E5-2690 v2 @ 3.00GHz", "xeon e5-2690 v2"},
+        {"Intel(R) Core(TM) i7 CPU         920  @ 2.67GHz", "core i7-920"},
+        {"Intel(R) Core(TM)2 Quad CPU    Q6600  @ 2.40GHz", "core 2 quad q6600"},
+        {"AMD FX(tm)-8350 Eight-Core Processor", "fx-8350"},
+        {"AMD A10-7850K Radeon R7, 12 Compute Cores 4C+8G", "a10-7850k"},
+        {"AMD A6-3650 APU with Radeon(tm) HD Graphics", "a6-3650"},
     };
     for (const auto& [brand, name] : cases) EXPECT_EQ(processorModelName(brand), name) << brand;
 }
@@ -77,7 +104,7 @@ TEST(ProcessorTable, AnIdentificationNumberThatContradictsTheNameIsRefused) {
 
 TEST(ProcessorTable, SharedIdentificationNumbersAreAccepted) {
     const auto table = parseProcessorTable(
-        kHead + "Intel,Core i5-13400,Core,Alder Lake,Alder Lake,Q1 2023,LGA 1700,10,16,6,4,,2.5,4.6,9.5,20,0,65,,,DDR5,4800,2,5,20,,0,Page,1\n");
+        kHead + "Intel,Core i5-13400,Core,Alder Lake,Alder Lake,Q1 2023,LGA 1700,10,16,6,4,,2.5,4.6,9.5,20,0,65,,,DDR5,4800,2,5,20,,0,Sheet\n");
     ASSERT_EQ(table.problem, "");
     EXPECT_TRUE(matchProcessor(table, cpu("13th Gen Intel(R) Core(TM) i5-13400", "GenuineIntel", 6, 0xBF)).spec);
 }

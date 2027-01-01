@@ -235,28 +235,21 @@ Empty when the source does not state them, shown as "not known":
 - **Memory:** type, official speed and channels.
 - **Connections:** processor PCIe version and lanes; integrated graphics.
 - **Other:** unlocked (K, X) parts.
-- **Provenance:** the source page and its revision.
+- **Provenance:** the source of the row.
 
-### 7.3 Where it comes from, and its licence
-- **Not the manufacturers' sites:** Intel's terms forbid scripts, scraping, data mining and systematic downloads that
-  build a collection of its pages, and limit copying of its specification documents to personal use (intel.com
-  terms of use, §4.1.14 to 4.1.17 and §8.1). AMD's terms could not be read, so amd.com is not used as a bulk source
-  either.
-- **Source:** Wikipedia's lists of Intel and AMD processors, read through the MediaWiki API **at development time
-  only**. They are licensed CC BY-SA 4.0, which also covers database rights. So:
-  - the table keeps that licence and carries attribution and the page revision of every row;
-  - it ships as a separate data file (`data\processors.csv` in the ZIP), not compiled into the program;
-  - it is listed in `docs/THIRD_PARTY.md`.
-- **User-Agent:** Wikimedia asks automated clients for contact details in the User-Agent. Before the first retrieval,
-  the user is asked what to put there; otherwise a generic client name is used.
-- **Spot checks:** each release, a sample of rows is checked by hand against single manufacturer product pages. No
-  scripts are run against those sites.
+### 7.3 Where it comes from
+**Changed 2027-01-01 (user decision):** the table is built from a processor specification workbook the user supplies,
+not from pages fetched from Wikipedia. Nothing is downloaded, by Ludoris or by the tool. The sources the workbook
+compiles, and what is still unchecked about their terms, are in `docs/THIRD_PARTY.md`.
+- Each row names its source. A value the workbook does not give stays empty; nothing is filled in from elsewhere.
+- Only a junction limit is a maximum temperature; a case temperature is not.
+- **Spot checks:** each release, a sample of rows is checked by hand against single manufacturer product pages.
 
 ### 7.4 Building and reading it
-- **Regenerating:** `tools\hardware-table\update.ps1` fetches the pages, parses their tables, writes
+- **Regenerating:** `tools\hardware-table\update.ps1 -Workbook <file.xlsx>` reads the workbook, writes
   `data/processors.csv` and prints what changed. The developer reviews the changes before committing.
-- **Validation:** a test checks every row: required fields, ranges (cores 1 to 256, clocks 0.5 to 7 GHz, power 5 to
-  500 W), units and unique model names.
+- **Validation:** a test checks every row: required fields, ranges (cores 1 to 512, clocks 0.1 to 7 GHz, power 1 to
+  1000 W), units and unique model names.
 - **Reading:** Ludoris reads the file at start. If it is missing or invalid, every processor shows "no rated figures"
   with the reason. It never crashes and never uses some rows of a bad file.
 - **Matching:**
@@ -273,7 +266,7 @@ Never to compute, rank or predict frame rates.
 - **Memory:** "6000 MT/s, above the processor's official 5600. That is normal with an EXPO or XMP profile."
 - **Graphics link advice:** the processor's lanes, when explaining x8 of x16.
 - **Thread figures:** the core layout behind "busiest thread 95 % of one of 16 cores".
-- **My hardware:** the processor's rated figures, with "Wikipedia, revision N, CC BY-SA 4.0".
+- **My hardware:** the processor's rated figures, with the maximum temperature and the row's source.
 - **Estimate page:** a qualitative comparison of a candidate processor, with provenance and no frame rate.
 
 ## 8. Work packages
@@ -314,5 +307,4 @@ Order: 1, 2 and 3 first (they change what is computed), then 6 and 7 (independen
 - Real games are tested by the user.
 
 ## 10. Open
-- The User-Agent for the Wikipedia retrieval (§7.3): the generic client name was used.
 - The hand check of sample rows against manufacturers' pages (§7.3) before a release.
