@@ -28,7 +28,7 @@ foreach ($required in 'ludoris.exe', 'ludoris-cli.exe', 'platforms\qwindows.dll'
                       'collectors\PresentMon\presentmon.lock.json', 'collectors\REA\node.exe', 'collectors\REA\NODE_LICENSE.txt',
                       'collectors\REA\rea.lock.json', 'collectors\REA\package\scripts\rea.mjs', 'collectors\Ghidra\ghidra.lock.json',
                       'collectors\Ghidra\support\analyzeHeadless.bat', 'collectors\Ghidra\LICENSE', 'collectors\Java\ghidra.lock.json',
-                      'collectors\Java\bin\java.exe', 'collectors\Java\bin\javac.exe', 'collectors\Java\NOTICE',
+                      'collectors\Java\bin\java.exe', 'collectors\Java\bin\javac.exe', 'collectors\Java\NOTICE', 'data\processors.csv',
                       'docs\user-guide.md', 'docs\THIRD_PARTY_NOTICES.txt', 'README.txt') {
     if (-not (Test-Path (Join-Path $package $required))) { $problems += "missing $required" }
 }

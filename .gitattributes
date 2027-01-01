@@ -7,6 +7,7 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.sh text eol=lf
+data/processors.csv text eol=lf
 
 # Keep the handoff package byte-for-byte
 /docs/handoff/** -text

@@ -90,6 +90,8 @@ endforeach()
 install(FILES "${_tools_lock}" DESTINATION collectors/Ghidra COMPONENT ludoris)
 install(FILES "${_tools_lock}" DESTINATION collectors/Java COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/package/README.txt" DESTINATION . COMPONENT ludoris)
+# The rated processor figures: a separate data file under its own licence (CC BY-SA 4.0), not compiled into Ludoris.
+install(FILES "${CMAKE_SOURCE_DIR}/data/processors.csv" DESTINATION data COMPONENT ludoris)
 install(FILES "${CMAKE_SOURCE_DIR}/docs/user-guide.md" "${CMAKE_SOURCE_DIR}/docs/LIMITATIONS.md" "${CMAKE_SOURCE_DIR}/docs/cli.md"
               "${CMAKE_SOURCE_DIR}/docs/live-game-testing.md"
         DESTINATION docs COMPONENT ludoris)
@@ -116,6 +118,9 @@ file(WRITE "${_notices}" "Ludoris third-party notices\n\n"
 "  collectors\\Java holds the JDK with its module archives, headers and sources left out; no file is changed. Its licences\n"
 "  and notices are NOTICE and legal\\ there. The matching source, OpenJDK25U-jdk-sources_25.0.5.1_2.tar.gz, is offered\n"
 "  beside this package and at https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2\n\n"
+"Processor figures (Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/)\n"
+"  data\\processors.csv is extracted and normalised from Wikipedia's lists of Intel and AMD processors. Each row names\n"
+"  the page and revision it came from; the page's history lists its authors. That file stays under this licence.\n\n"
 "Qt (LGPL version 3)\n"
 "  Ludoris links the Qt libraries dynamically. You may replace the Qt6*.dll files and plugins with your own build.\n"
 "  Source: Qt 6.12.1 as built by vcpkg commit ${LUDORIS_VCPKG_PIN}\n"
