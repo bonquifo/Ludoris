@@ -1,5 +1,6 @@
 // Sensor statistics and the DiagnosticService over a SYNTHETIC session written to a temp store: persistence, evidence
 // chain, idempotence, determinism and the empty-session counterexample. Nothing here is a measurement.
+#include "analysis/compare/comparison_service.h"
 #include "analysis/sensors/sensor_series.h"
 #include "analysis/services/diagnostic_service.h"
 #include "analysis/services/session_service.h"
@@ -132,14 +133,39 @@ TEST_F(DiagnosticServiceTest, StoresFindingsWithAnEvidenceChainAndIsIdempotent) 
     EXPECT_FALSE(retests.value().empty());
 
     auto g = store_->lock();
-    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM summaries;").value(), 1);
+    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM summaries WHERE selector = 'session';").value(), 1);
+    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM summaries WHERE selector = 'model';").value(), 1);
     EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM findings;").value(), 16);
     EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM evidence e WHERE NOT EXISTS "
                                "(SELECT 1 FROM finding_evidence f WHERE f.evidence_id = e.id);").value(), 0);
-    EXPECT_EQ(g.db().scalarText("SELECT printf('%.0f', json_extract(metrics_json, '$.avgFps')) FROM summaries;").value(), "100");
+    EXPECT_EQ(g.db().scalarText("SELECT printf('%.0f', json_extract(metrics_json, '$.avgFps')) FROM summaries WHERE selector = 'session';").value(), "100");
 }
 
 // A warmup or a segment reaching past the recording must not create windows for time that was never recorded.
+TEST_F(DiagnosticServiceTest, TheModelIsStoredAndMadeForARecordingAnalysedBeforeItExisted) {
+    const auto id = session(3000);
+    DiagnosticService service(*store_);
+    ASSERT_TRUE(service.analyze(id).ok());
+    {
+        auto g = store_->lock();
+        const auto model = loadModel(g.db(), id);
+        ASSERT_TRUE(model.ok()) << model.error().technicalDetail;
+        ASSERT_TRUE(model.value());
+        ASSERT_EQ(model.value()->stretches.size(), 6u);
+        const auto& s = model.value()->stretches.front();
+        EXPECT_DOUBLE_EQ(s.frameMs, 10.0);
+        EXPECT_DOUBLE_EQ(*s.gpuMs, 9.6);
+        EXPECT_DOUBLE_EQ(*s.cpuMs, 3.0);
+        EXPECT_EQ(s.limit, Limit::Gpu);
+        EXPECT_EQ(model.value()->frames, 3000);
+        EXPECT_NEAR(model.value()->seconds, 30.0, 1e-9);
+        EXPECT_TRUE(g.db().exec("DELETE FROM summaries WHERE selector = 'model';").ok());
+    }
+    ASSERT_TRUE(ensureAnalyzed(*store_, id).ok());
+    auto g = store_->lock();
+    EXPECT_EQ(g.db().scalarInt("SELECT COUNT(*) FROM summaries WHERE selector = 'model';").value(), 1);
+}
+
 TEST_F(DiagnosticServiceTest, WarmupAndOverlongSegmentsStopAtTheEndOfTheRecording) {
     TestConditions warmup;
     warmup.warmupSeconds = 3;

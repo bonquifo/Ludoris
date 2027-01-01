@@ -55,6 +55,8 @@ bool isCommonRate(double rate);
 struct WindowResult {
     std::vector<WindowFeatures> windows;
     std::vector<HitchContext> hitches;
+    std::vector<Present> rendered;                  // every eligible frame the game rendered, in order
+    std::int64_t presents = 0;                      // eligible presents, generated ones included
     std::optional<double> gpuBusyRatioMedian;       // all eligible frames
     double activeSeconds = 0.0;
     bool detailedThreads = false;

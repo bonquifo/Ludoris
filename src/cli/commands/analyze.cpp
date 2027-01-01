@@ -4,6 +4,7 @@
 #include "../../application/flow.h"
 #include "../../application/game_analysis.h"
 #include "../../application/settings_capture.h"
+#include "../../analysis/compare/comparison_service.h"
 #include "../../analysis/services/diagnostic_service.h"
 #include "../../analysis/services/session_service.h"
 #include "../../storage/repositories.h"
@@ -59,6 +60,16 @@ void registerAnalysis(CLI::App& app, CliContext& ctx) {
                       [](Store& store, const SessionId& id) { return analysis::DiagnosticService(store).findings(id); });
     addSessionCommand(ctx, ses, "evidence", "Show every stored evidence item of an analysed session.", OpenMode::ReadOnlyExisting,
                       [](Store& store, const SessionId& id) { return analysis::DiagnosticService(store).evidence(id); });
+    addSessionCommand(ctx, ses, "model", "Show the time per frame each part took, stretch by stretch.", OpenMode::ReadWrite,
+                      [](Store& store, const SessionId& id) -> Result<nlohmann::json> {
+                          LUDORIS_CHECK(analysis::ensureAnalyzed(store, id));
+                          auto guard = store.lock();
+                          LUDORIS_TRY(model, analysis::loadModel(guard.db(), id));
+                          if (!model.value())
+                              return makeError(ErrorCode::NotFound, Subsystem::Analysis, "This recording has no performance model.",
+                                               "It has no frames left, or it came from another PC.");
+                          return analysis::toJson(*model.value());
+                      });
     addSessionCommand(ctx, ses, "settings", "Show the settings recorded when a session began.", OpenMode::ReadOnlyExisting,
                       [](Store& store, const SessionId& id) -> Result<nlohmann::json> {
                           LUDORIS_TRY(view, application::sessionSettings(store, id));

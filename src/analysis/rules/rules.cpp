@@ -783,15 +783,27 @@ std::vector<RuleOutcome> evaluateRules(const RuleInputs& in) {
             d09(in), d10(in), d11(in), d12(in), d13(in), d14(in), d15(in), d16(in)};
 }
 
+Limit limitOf(const WindowFeatures& w, const RulesConfig& c) {
+    if (windowIsCapped(w, c)) return Limit::Cap;
+    if (w.gpuBusyRatio && w.gpuUtilPercent && *w.gpuBusyRatio >= c.gpuBusyRatioHigh && *w.gpuUtilPercent >= c.gpuUtilHighPercent)
+        return Limit::Gpu;
+    if (w.gpuBusyRatio && *w.gpuBusyRatio <= c.gpuBusyRatioLow &&
+        ((w.cpuBusyRatio && *w.cpuBusyRatio >= c.cpuBusyRatioHigh) || (w.busiestThreadCores && *w.busiestThreadCores >= c.hotThreadCores)))
+        return Limit::Cpu;
+    return Limit::None;
+}
+
 std::string sessionClass(const std::vector<WindowFeatures>& windows, const RulesConfig& c) {
     std::int64_t evaluable = 0, gpu = 0, cpu = 0, capped = 0;
     for (const auto& w : windows) {
         if (!w.evaluable) continue;
         ++evaluable;
-        if (windowIsCapped(w, c)) ++capped;
-        else if (w.gpuBusyRatio && w.gpuUtilPercent && *w.gpuBusyRatio >= c.gpuBusyRatioHigh && *w.gpuUtilPercent >= c.gpuUtilHighPercent) ++gpu;
-        else if (w.gpuBusyRatio && *w.gpuBusyRatio <= c.gpuBusyRatioLow &&
-                 ((w.cpuBusyRatio && *w.cpuBusyRatio >= c.cpuBusyRatioHigh) || (w.busiestThreadCores && *w.busiestThreadCores >= c.hotThreadCores))) ++cpu;
+        switch (limitOf(w, c)) {
+            case Limit::Cap: ++capped; break;
+            case Limit::Gpu: ++gpu; break;
+            case Limit::Cpu: ++cpu; break;
+            case Limit::None: break;
+        }
     }
     if (evaluable == 0) return "unavailable";
     const double need = c.sessionAgreement * static_cast<double>(evaluable);

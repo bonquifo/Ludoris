@@ -4,6 +4,7 @@
 // derived from the session, rule and version; no wall-clock value is part of the result).
 #include "../../domain/result.h"
 #include "../../storage/store.h"
+#include "../model/performance_model.h"
 #include "../rules/rules.h"
 
 #include <nlohmann/json.hpp>
@@ -29,5 +30,8 @@ private:
     storage::Store& store_;
     RulesConfig config_;
 };
+
+// The performance model stored with a recording; empty when it has none of the current version.
+Result<std::optional<PerformanceModel>> loadModel(storage::Connection& db, const SessionId& session);
 
 }  // namespace ludoris::analysis

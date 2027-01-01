@@ -1,5 +1,6 @@
 #include "diagnostic_service.h"
 
+
 #include "../../platform/sha256.h"
 #include "../../storage/repositories.h"
 #include "../analysis_version.h"
@@ -154,6 +155,7 @@ struct Computed {
         nlohmann::json coverage, metrics;
     };
     std::vector<Summary> summaries;
+    PerformanceModel model;
 };
 
 Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig& config) {
@@ -257,6 +259,7 @@ Result<Computed> compute(Connection& db, const SessionId& id, const RulesConfig&
         for (std::size_t i = 0; i < series.size(); ++i)
             if (i != *primary && streams.value()[i].domain == FrameDomain::Displayed) inputs.shown = &series[i];
         LUDORIS_TRY(result, buildWindows(inputs, config));
+        out.model = buildModel(result.value().windows, result.value().rendered, result.value().presents, context.capFps, config);
         windows = std::move(result.value().windows);
         hitchContexts = std::move(result.value().hitches);
         context.hasFrames = !series[*primary].frames().empty();
@@ -339,6 +342,19 @@ Status persist(Connection& db, const SessionId& id, const Computed& c) {
             .bind(8, s.excluded).bind(9, s.coverage.dump()).bind(10, s.metrics.dump()).bind(11, now);
         LUDORIS_CHECK(st.value().run());
     }
+    // The performance model, beside the summaries it was made with. Written even when empty, so it is not made again.
+    if (!c.summaries.empty()) {
+        const Computed::Summary* primary = &c.summaries.front();
+        for (const auto& s : c.summaries)
+            if (std::string(toString(s.stream.domain)) == c.document.value("primaryDomain", std::string())) primary = &s;
+        LUDORIS_TRY(rowId, derivedId("model|" + id.toString() + "|" + std::string(kModelVersion)));
+        LUDORIS_TRY(st, db.prepare("INSERT INTO summaries(id, session_id, stream_id, domain, selector, algorithm_version, eligible_count, "
+                                   "excluded_count, coverage_json, metrics_json, created_utc) VALUES(?,?,?,?,?,?,?,?,?,?,?);"));
+        st.value().bind(1, rowId.value()).bind(2, id.toString()).bind(3, primary->stream.id).bind(4, std::string(toString(primary->stream.domain)))
+            .bind(5, std::string(kModelSelector)).bind(6, std::string(kModelVersion)).bind(7, c.model.frames)
+            .bind(8, std::int64_t{0}).bind(9, std::string("{}")).bind(10, toJson(c.model).dump()).bind(11, now);
+        LUDORIS_CHECK(st.value().run());
+    }
     const auto& findings = c.document.at("findings");
     for (std::size_t i = 0; i < c.outcomes.size(); ++i) {
         const auto& r = c.outcomes[i];
@@ -396,6 +412,14 @@ Result<nlohmann::json> DiagnosticService::analyze(const SessionId& session) {
     LUDORIS_TRY(computed, compute(guard.db(), session, config_));
     if (!store_.readOnly()) LUDORIS_CHECK(persist(guard.db(), session, computed.value()));
     return computed.value().document;
+}
+
+Result<std::optional<PerformanceModel>> loadModel(storage::Connection& db, const SessionId& session) {
+    LUDORIS_TRY(st, db.prepare("SELECT metrics_json FROM summaries WHERE session_id = ? AND selector = ? AND algorithm_version = ?;"));
+    st.value().bind(1, session.toString()).bind(2, std::string(kModelSelector)).bind(3, std::string(kModelVersion));
+    LUDORIS_TRY(row, st.value().step());
+    if (!row.value()) return std::optional<PerformanceModel>{};
+    return modelFromJson(nlohmann::json::parse(st.value().text(0), nullptr, false));
 }
 
 Result<nlohmann::json> DiagnosticService::findings(const SessionId& session) {

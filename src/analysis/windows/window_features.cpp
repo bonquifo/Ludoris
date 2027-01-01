@@ -271,8 +271,14 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
         // Busy shares are per rendered frame: counted per present, the cheap generated ones would make the graphics card
         // look idle for half of the time.
         const auto rendered = renderedFrames(presents);
+        std::vector<double> renderedMs, gpuMs, cpuMs;
+        out.presents += static_cast<std::int64_t>(presents.size());
         for (const auto& r : rendered) {
             if (r.ms <= 0) continue;
+            renderedMs.push_back(r.ms);
+            if (r.gpu) gpuMs.push_back(*r.gpu);
+            if (r.cpu) cpuMs.push_back(*r.cpu);
+            out.rendered.push_back(r);
             if (r.gpu) {
                 gpu.push_back(*r.gpu / r.ms);
                 allRatios.push_back(gpu.back());
@@ -322,6 +328,10 @@ Result<WindowResult> buildWindows(const WindowInputs& in, const RulesConfig& con
         // Busy shares need the signal on most frames of the window, otherwise they would describe a biased subset.
         if (!gpu.empty() && gpu.size() * 10 >= rendered.size() * 9) w.gpuBusyRatio = median(gpu);
         if (!cpu.empty() && cpu.size() * 10 >= rendered.size() * 9) w.cpuBusyRatio = median(cpu);
+        w.seconds = total.value() / 1000.0;
+        w.renderedMedianMs = median(renderedMs);
+        if (!gpuMs.empty() && gpuMs.size() * 10 >= rendered.size() * 9) w.gpuBusyMs = median(gpuMs);
+        if (!cpuMs.empty() && cpuMs.size() * 10 >= rendered.size() * 9) w.cpuBusyMs = median(cpuMs);
         attachSensors(w, channels, in);
         out.windows.push_back(std::move(w));
     }

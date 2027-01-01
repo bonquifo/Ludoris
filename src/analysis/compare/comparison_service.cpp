@@ -3,6 +3,7 @@
 #include "../../platform/sha256.h"
 #include "../../storage/repositories.h"
 #include "../analysis_version.h"
+#include "../model/performance_model.h"
 #include "../services/diagnostic_service.h"
 
 #include <algorithm>
@@ -107,10 +108,14 @@ Status ensureAnalyzed(storage::Store& store, const SessionId& session) {
         // Analysed with these versions already? Findings of older rules are made again while the frames are still there.
         LUDORIS_TRY(st, g.db().prepare("SELECT EXISTS(SELECT 1 FROM summaries WHERE session_id = ?1 AND algorithm_version = ?2), "
                                        "EXISTS(SELECT 1 FROM findings WHERE session_id = ?1 AND rule_version = ?3), "
-                                       "EXISTS(SELECT 1 FROM frame_intervals WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?1));"));
-        st.value().bind(1, session.toString()).bind(2, std::string(kMetricsVersion)).bind(3, std::string(kRulesVersion));
+                                       "EXISTS(SELECT 1 FROM frame_intervals WHERE session_sid = (SELECT sid FROM sessions WHERE id = ?1)), "
+                                       "EXISTS(SELECT 1 FROM summaries WHERE session_id = ?1 AND selector = ?4 AND algorithm_version = ?5);"));
+        st.value().bind(1, session.toString()).bind(2, std::string(kMetricsVersion)).bind(3, std::string(kRulesVersion))
+            .bind(4, std::string(kModelSelector)).bind(5, std::string(kModelVersion));
         LUDORIS_TRY(step, st.value().step());
-        if (step.value() && st.value().i64(0) != 0 && (st.value().i64(1) != 0 || st.value().i64(2) == 0)) return Ok();
+        // The performance model is made from the frames too, so a recording that still has them gets one.
+        if (step.value() && st.value().i64(0) != 0 && ((st.value().i64(1) != 0 && st.value().i64(3) != 0) || st.value().i64(2) == 0))
+            return Ok();
     }
     if (store.readOnly()) return Ok();
     LUDORIS_TRY(done, DiagnosticService(store).analyze(session));

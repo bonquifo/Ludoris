@@ -51,6 +51,10 @@ struct WindowFeatures {
     std::optional<double> generatedShare;        // share of presents that were generated frames; absent when none were seen
     std::optional<double> renderedFps;           // frames the game rendered per second, in a window with generated ones
     bool slow = false;
+    // For the performance model (GAME_SUMMARY_PLAN): medians over the frames the game rendered, and the window's length.
+    double seconds = 0.0;                        // sum of the frame times
+    std::optional<double> renderedMedianMs;
+    std::optional<double> gpuBusyMs, cpuBusyMs;  // per rendered frame
 };
 
 // One hitch with what was observed around it. Absent = that signal was not collected.
@@ -148,6 +152,10 @@ struct RuleInputs {
 
 // Whether a window's intervals cluster at a cap; capped windows are excluded from D01 and D02.
 bool windowIsCapped(const WindowFeatures& w, const RulesConfig& config);
+
+// What limited the frame rate in one window, by the thresholds of D01, D02 and D11. `None`: no clear limit.
+enum class Limit { None, Gpu, Cpu, Cap };
+Limit limitOf(const WindowFeatures& w, const RulesConfig& config);
 
 // Runs D01..D15 in order.
 std::vector<RuleOutcome> evaluateRules(const RuleInputs& in);
