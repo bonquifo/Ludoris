@@ -101,7 +101,8 @@ Processor busy time counts time from the start of a frame to when the game hands
 the graphics card inside that time, so it can only be a **lower bound** on what the processor side could deliver.
 The busiest thread gives an **upper bound**: if its work per frame stays the same, the rate cannot exceed the point
 where that thread uses a whole core. The true value lies between the two, which is why it is shown as "likely 180 to
-260 FPS".
+260 FPS". When the two bounds are within 5 % of each other, one figure is shown ("about 200 FPS"), and "How sure"
+calls it approximate rather than a range.
 
 For games with anti-cheat evidence, threads are not sampled (2026-12-28). The processor side is then "at least
 F_cpu,lo" only.
@@ -176,6 +177,8 @@ Every state is written on the part, so colour is never the only signal.
 - A finding is listed only if it was seen in at least 5 % of play, is not "inconclusive", and affects the rate, the
   steadiness or hitches.
 - Each bottleneck, weak link and failed rating check is listed.
+- With more than one recording, each finding says how many show it ("in 2 of 12 recordings"), counting only those
+  that could check for it when some could not (2027-01-01).
 
 ## 5. Frame generation
 - The label, ceilings, steadiness, hardware use, temperatures, power and diagram all use rendered frames.

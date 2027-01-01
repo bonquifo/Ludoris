@@ -111,8 +111,13 @@ recorded.** Results are from synthetic data and the test renderer; details and l
 | WP9 documents | done |
 
 Final checks: release `all` 1189, 0 failures, 6 skipped; ASan `fast` 1101, 0 failures; `summary-real.ps1` (4 cases),
-`package.ps1`, `smoke.ps1`, `check-placeholders.ps1`, `check-publish.ps1` passed. The build has **not** been installed
-over the user's copy.
+`package.ps1`, `smoke.ps1`, `check-placeholders.ps1`, `check-publish.ps1` passed. Installed over the user's copy
+2027-01-01, at their request.
+
+Fixed 2027-01-01, found while checking a recording with the user: "What holds it back" now says in how many
+recordings each finding was seen, and "How sure" calls the processor side a range only when a range is shown.
+`build.ps1 -Preset x64-release` and `test.ps1 -Preset x64-release -Suite fast`: 1104 tests, 0 failures. Not yet
+installed.
 
 ## Previous work: docs/plan/GAME_PAGE_PLAN.md
 Started 2026-12-30 (implementing session; the user away, asked for it end to end). **No real game has been inspected or

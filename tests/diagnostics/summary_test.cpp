@@ -227,6 +227,36 @@ TEST(Summary, CeilingsComeFromTheTimeEachPartTookAndMissingThreadsLeaveOnlyALowe
     EXPECT_NEAR(*s.ceilings.cpuHigh, 250, 0.5);
     EXPECT_NEAR(*s.ceilings.efficiency, 125.0 / (1000.0 / 7.8), 0.01);
     EXPECT_TRUE(says(s.canDo, "likely 200 to 250 FPS"));
+    EXPECT_TRUE(says(s.howSure, "processor side is a range"));
+}
+
+TEST(Summary, TheProcessorSideIsCalledARangeOnlyWhenOneIsShown) {
+    auto m = model(20, 8.0, Limit::Cpu, 2.0, 5.0);              // 200 FPS from the time the processor took
+    EXPECT_TRUE(says(summaryOf(recording(m)).howSure, "only a lower bound"));
+    for (auto& st : m.stretches) st.threadCores = 0.62;         // 202 FPS from the busiest thread: too close for a range
+    const auto one = summaryOf(recording(m));
+    EXPECT_TRUE(says(one.canDo, "Processor side: about 200 FPS"));
+    EXPECT_TRUE(says(one.howSure, "processor figure is approximate"));
+    EXPECT_FALSE(says(one.howSure, "range"));
+}
+
+TEST(Summary, WhatHoldsAGameBackSaysInHowManyRecordingsItWasSeen) {
+    auto r = recording(model(20, 8.0, Limit::Gpu));
+    r.rules.push_back({"D07", "Wait stall", "triggered", "", "possible", "info", "", 0.5});
+    RuleRow row;
+    row.ruleId = "D07";
+    row.confidence = "possible";
+    const auto line = [&](int triggered, int evaluated, int total) {
+        row.triggered = triggered;
+        row.evaluated = evaluated;
+        row.total = total;
+        const auto s = summaryOf(r, 10, {row});
+        return s.holdsBack.empty() ? std::string() : s.holdsBack.back();
+    };
+    EXPECT_NE(line(1, 12, 12).find("(possible, in 1 of 12 recordings)"), std::string::npos);
+    EXPECT_NE(line(2, 2, 12).find("(possible, in 2 of the 2 recordings that could be checked)"), std::string::npos);
+    EXPECT_NE(line(1, 1, 12).find("(possible, in the 1 recording that could be checked)"), std::string::npos);
+    EXPECT_NE(line(1, 1, 1).find("itself (possible)"), std::string::npos);
 }
 
 TEST(Summary, ACardBelowItsHighestClockGivesAtLeastThatCeiling) {

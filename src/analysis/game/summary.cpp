@@ -319,6 +319,14 @@ std::string findingWords(const std::string& rule) {
     return found == words.end() ? std::string() : found->second;
 }
 
+// "possible, in 2 of 12 recordings". A recording that could not check for it is not counted as one without it.
+std::string seenWords(const RuleRow& r) {
+    if (r.total <= 1) return r.confidence;
+    if (r.evaluated >= r.total) return r.confidence + ", in " + std::to_string(r.triggered) + " of " + std::to_string(r.total) + " recordings";
+    if (r.evaluated == 1) return r.confidence + ", in the 1 recording that could be checked";
+    return r.confidence + ", in " + std::to_string(r.triggered) + " of the " + std::to_string(r.evaluated) + " recordings that could be checked";
+}
+
 // §4.4: findings seen in enough of play, not inconclusive, that affect the rate or hitches. Never "GPU-bound".
 std::vector<Finding> findingsOf(const std::vector<const RecordingFacts*>& recordings, const std::vector<RuleRow>& rules,
                                 const SummaryConfig& c) {
@@ -327,7 +335,7 @@ std::vector<Finding> findingsOf(const std::vector<const RecordingFacts*>& record
         const std::string words = findingWords(r.ruleId);
         if (words.empty() || r.triggered == 0 || r.confidence == "inconclusive" || r.confidence == "unavailable") continue;
         if (playShare(recordings, r.ruleId) < c.findingShare) continue;
-        out.push_back({r.ruleId, r.confidence, words + " (" + r.confidence + ")"});
+        out.push_back({r.ruleId, r.confidence, words + " (" + seenWords(r) + ")"});
     }
     return out;
 }
@@ -562,9 +570,10 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     // What this PC can do here.
     if (out.ceilings.gpu)
         out.canDo.push_back(std::string("Graphics card: ") + rate(*out.ceilings.gpu, out.ceilings.gpuAtLeast ? "at least " : "about "));
-    if (out.ceilings.cpuLow && out.ceilings.cpuHigh && *out.ceilings.cpuHigh > *out.ceilings.cpuLow * 1.05)
-        out.canDo.push_back("Processor side: " + (*out.ceilings.cpuLow >= kBeyond ? rate(*out.ceilings.cpuLow, "")
-                                                  : "likely " + whole(*out.ceilings.cpuLow) + " to " + whole(*out.ceilings.cpuHigh) + " FPS"));
+    const bool cpuRange = out.ceilings.cpuLow && out.ceilings.cpuHigh && *out.ceilings.cpuHigh > *out.ceilings.cpuLow * 1.05 &&
+                          *out.ceilings.cpuLow < kBeyond;
+    if (cpuRange)
+        out.canDo.push_back("Processor side: likely " + whole(*out.ceilings.cpuLow) + " to " + whole(*out.ceilings.cpuHigh) + " FPS");
     else if (out.ceilings.cpuLow && out.ceilings.cpuHigh)
         out.canDo.push_back("Processor side: " + rate(*out.ceilings.cpuLow, "about "));
     else if (out.ceilings.cpuLow)
@@ -644,8 +653,11 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     // How sure.
     out.howSure.push_back(std::string(recordings.size() == 1 ? "Based on one recording" : "Based on " + std::to_string(recordings.size()) + " recordings") +
                           " (" + lengthText(pool.seconds) + ").");
-    if (!out.ceilings.cpuHigh) out.howSure.push_back("Threads were not sampled, so the processor side has only a lower bound.");
-    else out.howSure.push_back("The processor side is a range: thread figures are averages over whole seconds.");
+    // About the processor line above, in the form it took: a range, one figure, or a lower bound.
+    if (cpuRange) out.howSure.push_back("The processor side is a range: thread figures are averages over whole seconds.");
+    else if (out.ceilings.cpuLow && out.ceilings.cpuHigh)
+        out.howSure.push_back("The processor figure is approximate: thread figures are averages over whole seconds.");
+    else if (out.ceilings.cpuLow) out.howSure.push_back("Threads were not sampled, so the processor side has only a lower bound.");
     if (static_cast<int>(recordings.size()) > pool.recordings)
         out.howSure.push_back(std::to_string(static_cast<int>(recordings.size()) - pool.recordings) +
                               " recording(s) no longer have their frames and are not in these figures.");
