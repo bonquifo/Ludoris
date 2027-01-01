@@ -3,7 +3,7 @@
 A standard summary at the top of the game page. It has the same sections in the same order for every game, in plain
 language, and is built from all recordings of the current setup. Where there is no data it says "not measured", never 0.
 
-Status: **planned 2026-12-31, not implemented**. The user reviews this plan before any work starts. All numbers in
+Status: **implemented 2026-12-31** ([what was checked and its limits](../validation/game-summary.md)). All numbers in
 this document are made up.
 
 User decisions (2026-12-31):
@@ -153,7 +153,8 @@ Something always sets the pace. It is a **bottleneck** only when it costs the pl
   - The pace-setter is "the limit of this PC in this game", drawn as a plain outline.
   - If the grade is Some hitches or Rough, the slow frames are attributed. Findings come first: drive stalls, full
     video memory, low system memory, shaders being built, heat or background programs. Only otherwise is the split of
-    busy time in the slowest 1 % of frames used. A part that causes them is a bottleneck.
+    busy time in the slowest 1 % of frames used, counting only those at least half as long again as the typical frame
+    (in an even run the rest are ordinary frames). A part that causes them is a bottleneck.
   - Shader building is named as itself, never as "the processor is too slow".
   - If E is under 0.85, the cost is shown on the timeline ("something besides the processor and graphics card"),
     and no part is blamed.
@@ -313,4 +314,5 @@ Order: 1, 2 and 3 first (they change what is computed), then 6 and 7 (independen
 - Real games are tested by the user.
 
 ## 10. Open
-- The User-Agent for the Wikipedia retrieval (§7.3), asked when work package 7 starts.
+- The User-Agent for the Wikipedia retrieval (§7.3): the generic client name was used.
+- The hand check of sample rows against manufacturers' pages (§7.3) before a release.

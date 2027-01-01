@@ -94,6 +94,48 @@ QWidget* tile(const QString& title, const QString& value, const QString& unit) {
     return box;
 }
 
+// GAME_SUMMARY_PLAN §1: the same sections for every game, each saying so when it has nothing.
+QFrame* summaryPanel(const game_analysis::GameSummary& s) {
+    auto* panel = makePanel();
+    auto* layout = panelLayout(panel, 8);
+    layout->addWidget(makeLabel(qs(s.headline), "title", true));
+    if (!s.splitLine.empty()) layout->addWidget(makeLabel(qs(s.splitLine), "secondary", true));
+    for (const auto& sentence : s.explanation) layout->addWidget(makeLabel(qs(sentence), {}, true));
+
+    auto* grid = new QGridLayout;
+    grid->setContentsMargins(0, 8, 0, 0);
+    grid->setHorizontalSpacing(24);
+    grid->setVerticalSpacing(12);
+    grid->setColumnStretch(1, 1);
+    int row = 0;
+    const auto section = [&](const QString& title, const std::vector<std::string>& lines, const QString& none) {
+        auto* name = makeLabel(title, "eyebrow");
+        grid->addWidget(name, row, 0, Qt::AlignTop);
+        auto* text = new QVBoxLayout;
+        text->setSpacing(3);
+        QStringList spoken;
+        if (lines.empty()) text->addWidget(makeLabel(none, "secondary", true));
+        for (const auto& line : lines) {
+            text->addWidget(makeLabel(qs(line), "secondary", true));
+            spoken << qs(line);
+        }
+        name->setAccessibleDescription(spoken.join(". "));
+        grid->addLayout(text, row++, 1);
+    };
+    const QString notMeasured = OverviewPage::tr("Not measured");
+    section(OverviewPage::tr("HOW IT RUNS"), s.howItRuns, notMeasured);
+    section(OverviewPage::tr("WHAT THIS PC CAN DO"), s.canDo, notMeasured);
+    section(OverviewPage::tr("WHAT IT USES"), s.uses, notMeasured);
+    section(OverviewPage::tr("TEMPERATURE & POWER"), s.temperature, notMeasured);
+    section(OverviewPage::tr("YOUR HARDWARE"), s.yourHardware, OverviewPage::tr("Could not be checked"));
+    section(OverviewPage::tr("WHAT HOLDS IT BACK"), s.holdsBack, OverviewPage::tr("Nothing found that costs performance"));
+    section(OverviewPage::tr("WHAT WORKS WELL"), s.worksWell, OverviewPage::tr("Nothing stands out yet"));
+    section(OverviewPage::tr("WORTH TRYING"), s.worthTrying, OverviewPage::tr("Nothing to change"));
+    section(OverviewPage::tr("HOW SURE"), s.howSure, notMeasured);
+    layout->addLayout(grid);
+    return panel;
+}
+
 Destination sessionDestination(Screen screen, const GameId& game, const SessionId& session) {
     Destination d;
     d.screen = screen;
@@ -223,13 +265,16 @@ void OverviewPage::show(const Data& found) {
     top->addStretch();
     body()->addLayout(top);
 
-    // ---- verdict ----
-    auto* verdict = makePanel();
-    auto* words = panelLayout(verdict);
-    words->addWidget(makeLabel(tr("Verdict"), "h2"));
+    // ---- summary, or the verdict where there is not enough for one ----
+    const bool summarised = result.summary.available;
+    auto* verdict = summarised ? summaryPanel(result.summary) : makePanel();
+    auto* words = summarised ? static_cast<QVBoxLayout*>(verdict->layout()) : panelLayout(verdict);
+    if (!summarised) words->addWidget(makeLabel(tr("Verdict"), "h2"));
     if (result.numbers.recordings == 1) words->addWidget(makeTag(tr("Based on one recording"), "warn"), 0, Qt::AlignLeft);
-    if (result.verdict.empty()) words->addWidget(makeLabel(tr("These recordings hold too little to say more yet."), "secondary", true));
-    for (const auto& sentence : result.verdict) words->addWidget(makeLabel(qs(sentence), {}, true));
+    if (!summarised) {
+        if (result.verdict.empty()) words->addWidget(makeLabel(tr("These recordings hold too little to say more yet."), "secondary", true));
+        for (const auto& sentence : result.verdict) words->addWidget(makeLabel(qs(sentence), {}, true));
+    }
     if (const auto* experiment = application::experimentTemplate(result.openQuestion)) {
         Destination how;
         how.screen = Screen::Game;
@@ -282,16 +327,18 @@ void OverviewPage::show(const Data& found) {
         body()->addWidget(panel);
     }
 
-    // ---- strengths and weaknesses ----
-    auto* sides = new QHBoxLayout;
-    sides->setSpacing(18);
-    sides->addWidget(itemPanel(tr("Strengths"), QStringLiteral("\u2713"), theme::kLime, result.strengths,
-                               result.strengthsNote.empty() ? tr("None named yet.") : qs(result.strengthsNote)),
-                     1);
-    sides->addWidget(itemPanel(tr("Weaknesses"), QStringLiteral("\u25B2"), theme::kOrange, result.weaknesses,
-                               tr("No recurring problem was found.")),
-                     1);
-    body()->addLayout(sides);
+    // ---- strengths and weaknesses (the summary says both when there is one) ----
+    if (!summarised) {
+        auto* sides = new QHBoxLayout;
+        sides->setSpacing(18);
+        sides->addWidget(itemPanel(tr("Strengths"), QStringLiteral("\u2713"), theme::kLime, result.strengths,
+                                   result.strengthsNote.empty() ? tr("None named yet.") : qs(result.strengthsNote)),
+                         1);
+        sides->addWidget(itemPanel(tr("Weaknesses"), QStringLiteral("\u25B2"), theme::kOrange, result.weaknesses,
+                                   tr("No recurring problem was found.")),
+                         1);
+        body()->addLayout(sides);
+    }
 
     // ---- system flow ----
     auto* flow = new FlowPanel(controller_);

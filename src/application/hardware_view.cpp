@@ -1,6 +1,7 @@
 #include "hardware_view.h"
 
 #include "format.h"
+#include "part_ratings.h"
 
 #include <algorithm>
 #include <charconv>
@@ -173,6 +174,14 @@ HardwareView buildHardwareView(const HardwareSnapshot& snapshot, const std::opti
     view.cards.push_back(processorCard(snapshot));
     view.cards.push_back(memoryCard(snapshot));
     view.cards.push_back(storageCard(snapshot, forGame));
+
+    // GAME_SUMMARY_PLAN §6 and §7: rated figures on the processor, and what is below its rating on the part's card.
+    const auto gpu = recordingGpuKey(snapshot);
+    for (const auto& row : ratedRows(ratingsOfSnapshot(snapshot, gpu, {}).processor)) view.cards[1].rows.push_back(row);
+    for (const auto& check : belowRating(snapshot, gpu)) {
+        const std::size_t card = check.part == "gpu" ? 0 : check.part == "cpu" ? 1 : check.part == "memory" ? 2 : 3;
+        view.cards[card].rows.emplace_back("", "Below rating: " + check.text + ". " + check.advice);
+    }
     view.subtitle = "This PC / " + windowsName(snapshot.osBuild) +
                     (view.nvidiaAdapters.empty() ? std::string() : std::string(kDot) + "NVIDIA graphics");
     return view;

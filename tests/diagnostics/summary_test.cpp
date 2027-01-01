@@ -141,6 +141,7 @@ TEST(Summary, WithoutACapTheAnswerIsHowSteadyTheRateIs) {
     const auto rough = summaryOf(recording(uneven), 20);
     EXPECT_EQ(rough.grade, "rough");
     EXPECT_EQ(part(rough, "gpu")->kind, PartState::Kind::Bottleneck);
+    EXPECT_EQ(part(rough, "gpu")->text.find("Sets the pace"), std::string::npos);
     EXPECT_TRUE(says(rough.worthTrying, "frame cap near"));
 }
 
@@ -250,6 +251,17 @@ TEST(Summary, TemperaturesAndPowerAreListedAndTheProcessorTemperatureIsNeverInve
     EXPECT_TRUE(says(s.temperature, "never slowed by heat"));
     EXPECT_TRUE(says(s.temperature, "Processor temperature: not measured"));
     EXPECT_FALSE(says(s.temperature, "Processor power"));
+}
+
+TEST(Summary, AFullThreadIsNotHeldAgainstAGameThatRunsWell) {
+    auto r = recording(model(20, 8.0, Limit::Cpu, 2.0, 7.8));
+    r.rules.push_back({"D03", "One thread near a full core", "triggered", "", "possible", "info", "", 0.5});
+    RuleRow row;
+    row.ruleId = "D03";
+    row.triggered = 1;
+    row.confidence = "possible";
+    EXPECT_FALSE(says(summaryOf(r, 10, {row}).holdsBack, "processor core"));
+    EXPECT_TRUE(says(summaryOf(r, 400, {row}).holdsBack, "processor core"));
 }
 
 TEST(Summary, HitchRatesAreSaidInPlainWords) {

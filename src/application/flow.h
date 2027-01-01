@@ -1,6 +1,7 @@
 #pragma once
 // How one recording's work moved through the PC: numbers per part over a chosen stretch of the recording, marks taken
 // only from the recording's findings, and what set the pace. A value that was not measured is absent with a status.
+#include "../analysis/game/summary_types.h"
 #include "../storage/store.h"
 #include "pc_model.h"
 
@@ -71,6 +72,10 @@ struct FlowView {
     std::vector<FlowPart> parts;               // disk, memory, cpu, pcie, gpu, display, other: the order work flows
     std::vector<FlowCore> cores;
     std::vector<FlowMark> marks;
+    // Over a game's recordings: what the summary says about each part ("disk", "gpu", ...). It decides the colour
+    // and the badge; findings then only add to the tooltip.
+    bool judged = false;
+    std::vector<analysis::game::PartState> states;
     std::vector<FlowSecond> series;            // the whole recording, for the timeline
 
     const FlowPart* part(const std::string& id) const;

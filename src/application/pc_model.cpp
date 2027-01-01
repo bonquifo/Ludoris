@@ -2,6 +2,7 @@
 
 #include "format.h"
 #include "hardware_view.h"
+#include "part_ratings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -66,6 +67,8 @@ void processor(const HardwareSnapshot& s, PcModel& model) {
         c.lines.push_back(std::to_string(s.cpu.physicalCores) + " cores, " + std::to_string(s.cpu.logicalProcessors) + " threads");
     if (s.cpu.l3Bytes.hasValue()) c.lines.push_back(cacheText(s.cpu.l3Bytes) + " L3 cache");
     add(c.lines, text(s.cpu.microarchitecture));
+    for (const auto& [label, value] : ratedRows(inventory::matchProcessor(inventory::shippedProcessorTable(), s.cpu)))
+        c.lines.push_back(label + ": " + value);
     model.components.push_back(std::move(c));
 }
 
@@ -244,6 +247,28 @@ void powerSupply(PcModel& model) {
     model.components.push_back(std::move(c));
 }
 
+// GAME_SUMMARY_PLAN §6: a part below its rating carries the reason in amber.
+void ratings(const HardwareSnapshot& s, PcModel& model) {
+    const auto warn = [](PcComponent& part, const std::string& text) {
+        if (part.warning.find(text) == std::string::npos) part.warning += (part.warning.empty() ? "" : ". ") + text;
+    };
+    const auto key = recordingGpuKey(s);
+    for (const auto& check : belowRating(s, key)) {
+        // A drive check names its volume: "Drive E:" or "(D:)".
+        std::string volume;
+        if (const auto at = check.text.find(':'); check.part == "disk" && at != std::string::npos && at > 0) volume = check.text.substr(at - 1, 2);
+        for (auto& part : model.components) {
+            const bool mine = (check.part == "cpu" && part.kind == PcKind::Processor) ||
+                              (check.part == "memory" && part.kind == PcKind::MemorySlot && !part.empty) ||
+                              (check.part == "gpu" && part.kind == PcKind::Graphics && part.usedForRecording) ||
+                              (check.part == "disk" && part.kind == PcKind::Drive && !volume.empty() &&
+                               std::any_of(part.lines.begin(), part.lines.end(),
+                                           [&](const std::string& line) { return line.find(volume) != std::string::npos; }));
+            if (mine) warn(part, check.text);
+        }
+    }
+}
+
 }  // namespace
 
 const char* pcKindName(PcKind kind) {
@@ -288,6 +313,7 @@ PcModel buildPcModel(const HardwareSnapshot& snapshot, const std::optional<std::
     drives(snapshot, model, gameExecutable);
     displays(snapshot, model, byLuid);
     powerSupply(model);
+    ratings(snapshot, model);
     return model;
 }
 

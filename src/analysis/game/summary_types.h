@@ -27,13 +27,15 @@ struct HardwareCheck {
     State state = State::Unknown;
     std::string text;               // "Graphics card link x8 of x16"
     std::string advice;             // what to look at; only when below
+    std::string brief;              // "Link x8 of x16", short enough to write on the part; only when below
 };
 
 struct PartState {
     enum class Kind { Bottleneck, WeakLink, Below, Watch, Pace };
     std::string part;               // "gpu" | "cpu" | "memory" | "disk" | "display"
     Kind kind = Kind::Pace;
-    std::string text;               // written on the part
+    std::string text;               // the whole statement
+    std::string brief;              // a short form for the drawing, when the statement is too long for it
 };
 
 struct Goal {

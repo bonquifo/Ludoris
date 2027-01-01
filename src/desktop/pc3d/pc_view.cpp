@@ -229,7 +229,9 @@ private:
         const auto found = view_.marks_.parts.find(part.id);
         const PartMark* mark = found == view_.marks_.parts.end() ? nullptr : &found->second;
         const QString note = mark && !mark->note.isEmpty() ? mark->note : text(part.note);
-        const bool warn = !part.warning.empty() || (mark && mark->warn);
+        const bool bad = mark && mark->bad;
+        const bool warn = bad || !part.warning.empty() || (mark && mark->warn);
+        const QColor alert = bad ? theme::kRed : theme::kOrange;
         const QString badge = mark ? mark->badge : QString();
 
         const QFont head = theme::font(13, QFont::DemiBold);
@@ -269,15 +271,15 @@ private:
         if (place) {
             const QRectF box = *place;
             placed_.push_back(box);
-            if (mark && mark->warn) marked_.emplace_back(box, index);
+            if (mark && (mark->warn || mark->bad)) marked_.emplace_back(box, index);
             p.setPen(QPen(QColor(0x6a, 0x75, 0x7d), 1));
             p.drawLine(anchor, QPointF(std::clamp(anchor.x(), box.left() + 6, box.right() - 6),
                                        box.center().y() < anchor.y() ? box.bottom() : box.top()));
-            p.setBrush(warn ? theme::kOrange : part.used ? theme::kLime : QColor(0xaf, 0xb9, 0xc1));
+            p.setBrush(warn ? alert : part.used ? theme::kLime : QColor(0xaf, 0xb9, 0xc1));
             p.setPen(Qt::NoPen);
             p.drawEllipse(anchor, 2.5, 2.5);
             p.setBrush(QColor(0x15, 0x18, 0x1b, 235));
-            p.setPen(QPen(warn ? theme::kOrange : looked ? theme::kLime : theme::kLine, 1));
+            p.setPen(QPen(warn ? alert : looked ? theme::kLime : theme::kLine, 1));
             p.drawRoundedRect(box, 5, 5);
             double y = box.top() + 4 + hm.ascent();
             p.setFont(head);
@@ -292,7 +294,7 @@ private:
             }
             if (!badge.isEmpty()) {
                 y += sm.height() + 2;
-                p.setPen(warn ? theme::kOrange : theme::kLime);
+                p.setPen(warn ? alert : theme::kLime);
                 p.drawText(QPointF(box.left() + 9, y - sm.descent() + 1), sm.elidedText(badge, Qt::ElideRight, wide - 16));
             }
             if (mark && mark->load) {
@@ -861,6 +863,9 @@ void PcView::render(QRhiCommandBuffer* cb) {
                 style[0] = 3;
                 color = rgba(QColor(0x5b, 0x66, 0x6e), 0.55f);
                 if (part && !part->warning.empty()) color = rgba(theme::kOrange, 0.8f);
+                if (part)
+                    if (const auto found = marks_.parts.find(part->id); found != marks_.parts.end() && (found->second.bad || found->second.warn))
+                        color = rgba(found->second.bad ? theme::kRed : theme::kOrange, 0.9f);
             }
             if (draw.layer == 3) {
                 style[0] = 3;

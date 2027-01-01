@@ -96,7 +96,25 @@ Living record. Updated after every work package with commands run and actual res
 - `tools\e2e.ps1` passed. Overhead: medians within goals, exact cost inconclusive; 30-minute capture bounded (overhead.md).
 - Found and fixed: `sessions analyze` on a session with a warmup never finished (B4 defect); a process-cleanup test could watch an unrelated process.
 
-## Current work: docs/plan/GAME_PAGE_PLAN.md
+## Current work: docs/plan/GAME_SUMMARY_PLAN.md
+Implemented 2026-12-31 (the user reviewed the plan and asked for it end to end). **No real game has been inspected or
+recorded.** Results are from synthetic data and the test renderer; details and limits in
+[game-summary.md](docs/validation/game-summary.md).
+
+| Work package | Status |
+|---|---|
+| WP1 limit of each stretch, WP2 performance model | done: fast 1069/1069; CLI `sessions model` |
+| WP3 goal and steadiness, WP4 bottlenecks and part states, WP5 temperature and power | done: synthetic tests for each label, goal source and grade |
+| WP6 rating checks | done: snapshots now keep the card's default power limit, its BAR1 size and each module's bank |
+| WP7 processor table | done: `data/processors.csv` (600 processors, Wikipedia, CC BY-SA 4.0), `tools/hardware-table/update.ps1`, in the package |
+| WP8 summary on the game page, diagram states, My hardware, CLI | done: seen in the screenshot harness on a test-renderer recording |
+| WP9 documents | done |
+
+Final checks: release `all` 1189, 0 failures, 6 skipped; ASan `fast` 1101, 0 failures; `summary-real.ps1` (4 cases),
+`package.ps1`, `smoke.ps1`, `check-placeholders.ps1`, `check-publish.ps1` passed. The build has **not** been installed
+over the user's copy.
+
+## Previous work: docs/plan/GAME_PAGE_PLAN.md
 Started 2026-12-30 (implementing session; the user away, asked for it end to end). **No real game has been inspected or
 recorded.** Results are from synthetic data and the test renderer.
 

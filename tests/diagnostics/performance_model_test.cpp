@@ -56,6 +56,16 @@ TEST(PerformanceModel, TheSlowestFramesAreSplitByWhatWasBusy) {
     EXPECT_EQ(m.slowCpu, 4);
 }
 
+TEST(PerformanceModel, OrdinaryFramesInTheSlowestShareDoNotHideAFewStalls) {
+    std::vector<Present> frames;
+    for (int i = 0; i < 997; ++i) frames.push_back({5.0, 0.1, 4.9});   // an even, graphics-busy run
+    for (int i = 0; i < 3; ++i) frames.push_back({85.0, 82.0, 4.9});   // processor stalls
+    const auto m = buildModel({}, frames, 1000, std::nullopt, RulesConfig{});
+    EXPECT_EQ(m.slowFrames, 3);
+    EXPECT_EQ(m.slowCpu, 3);
+    EXPECT_EQ(m.slowGpu, 0);
+}
+
 TEST(PerformanceModel, SurvivesStorageAsJsonAndRefusesOtherVersions) {
     auto w = window(10, 9.5, 4, 98);
     w.busiestThreadCores = 0.5;

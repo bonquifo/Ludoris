@@ -5,7 +5,9 @@ Ludoris is a native Windows 11 x64 desktop app for PC gamers. A player picks an 
 ## Where things are
 - **Spec (authoritative):** [docs/handoff/CLAUDE.md](docs/handoff/CLAUDE.md) and `docs\handoff\docs\ludoris\*.md`. This is a hash-verified verbatim copy of the original handoff. Never edit it.
 - **Execution plan:** [docs/plan/MASTER_PLAN.md](docs/plan/MASTER_PLAN.md). Follow its phases (B0 → B5 → G1 → U1 → U2 → R1) and work packages in order. All are complete.
-- **Current work:** [docs/plan/GAME_PAGE_PLAN.md](docs/plan/GAME_PAGE_PLAN.md) (official title and launcher on cards, one game page with tabs, a game analysis built from all of a game's recordings, the most that can be learned about Unity and Unreal games from outside, recent sessions of all games, anti-cheat check with careful mode, a 3D model of the PC on My hardware (own renderer on QRhiWidget), and a recording's system flow on the game page). Implemented 2026-12-30 and checked without real games
+- **Current work:** [docs/plan/GAME_SUMMARY_PLAN.md](docs/plan/GAME_SUMMARY_PLAN.md) (a standard summary at the top of the game page: limit, goal and steadiness, ceilings, bottlenecks, temperature and power, parts below their rating, a shipped processor table). Implemented 2026-12-31 and checked without real games
+  ([docs/validation/game-summary.md](docs/validation/game-summary.md)); the live test is the user's.
+- **Previous work:** [docs/plan/GAME_PAGE_PLAN.md](docs/plan/GAME_PAGE_PLAN.md) (official title and launcher on cards, one game page with tabs, a game analysis built from all of a game's recordings, the most that can be learned about Unity and Unreal games from outside, recent sessions of all games, anti-cheat check with careful mode, a 3D model of the PC on My hardware (own renderer on QRhiWidget), and a recording's system flow on the game page). Implemented 2026-12-30 and checked without real games
   ([docs/validation/game-page.md](docs/validation/game-page.md)); the live test is the user's.
 - **Previous work:** [docs/plan/GAME_INSIGHT_PLAN.md](docs/plan/GAME_INSIGHT_PLAN.md) (learn how every game works from the outside: frames shown, threads, memory, loading, settings, guided experiments). Implemented 2026-12-29 and checked without real games
   ([docs/validation/game-insight.md](docs/validation/game-insight.md)); the live test and the elevated probes are the user's. The earlier [docs/plan/GAME_ANALYSIS_PLAN.md](docs/plan/GAME_ANALYSIS_PLAN.md) (WP1 to WP5) is done; its live test with real games is the user's.
@@ -70,6 +72,8 @@ Commands are filled in during B0. Keep this section accurate.
 - Desktop: `powershell -File tools\build.ps1 -Preset x64-release-desktop` (`x64-desktop-dev` adds the screenshot harness: `ludoris.exe --data-dir <dir> --dev-screenshots <outdir>`; never packaged)
 - Test: `powershell -File tools\test.ps1 -Preset x64-debug -Suite fast|real|all`
 - End-to-end: `powershell -File tools\e2e.ps1`
+- Game summary on the test renderer: `powershell -File tools\summary-real.ps1` (about 12 minutes)
+- Processor table (development only; downloads Wikipedia pages): `powershell -File tools\hardware-table\update.ps1`
 - UI capture lifecycle: `powershell -File tools\ui-lifecycle.ps1` (add `-CloseWhileRecording`; needs the `x64-desktop-dev` build)
 - Overhead: `powershell -File tools\overhead.ps1`
 - Package: `powershell -File tools\package.ps1` (ZIP under `out\package\`), then `powershell -File tools\smoke.ps1` (needs the Unity fixtures)

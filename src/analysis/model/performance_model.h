@@ -13,7 +13,7 @@
 
 namespace ludoris::analysis {
 
-inline constexpr const char* kModelVersion = "model/1.0.0";
+inline constexpr const char* kModelVersion = "model/1.1.0";
 inline constexpr const char* kModelSelector = "model";   // the summaries row that holds it
 
 struct Stretch {

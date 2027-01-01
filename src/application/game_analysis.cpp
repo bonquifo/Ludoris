@@ -3,11 +3,10 @@
 #include "../analysis/analysis_version.h"
 #include "../analysis/compare/comparison_service.h"
 #include "../analysis/compare/run_descriptor.h"
-#include "../analysis/game/ratings.h"
 #include "../analysis/observations.h"
 #include "../domain/conditions.h"
 #include "../inspection/settings/conditions_fill.h"
-#include "../inventory/processor_table.h"
+#include "part_ratings.h"
 #include "../analysis/rules/rules_config.h"
 #include "../analysis/services/diagnostic_service.h"
 #include "../capture/sensors/sensor_metrics.h"
@@ -213,25 +212,24 @@ Result<game_analysis::Telemetry> telemetryOf(storage::Connection& db, const stor
 Result<std::vector<game_analysis::HardwareCheck>> ratingsOf(storage::Connection& db, const storage::SessionRow& session,
                                                             game_analysis::Telemetry& telemetry,
                                                             const analysis::Observations& observed, const std::string& gameDrive) {
+    std::optional<HardwareSnapshot> snapshot;
+    if (session.snapshotId)
+        if (auto s = storage::snapshots::get(db, *session.snapshotId)) snapshot = s.value();
+    const std::string key = session.adapterKey.value_or("");
     game_analysis::RatingInputs in;
+    if (snapshot) {
+        const auto rated = ratingsOfSnapshot(*snapshot, key, gameDrive);
+        in = rated.inputs;
+        if (rated.processor.spec && rated.processor.spec->ratedPowerW)
+            telemetry.cpuRatedPowerW = static_cast<double>(*rated.processor.spec->ratedPowerW);
+    }
     if (!observed.displays.empty() && observed.displays.back().refreshHz > 0) {
         in.refreshHz = observed.displays.back().refreshHz;
         in.maxRefreshHz = observed.displays.back().maxRefreshHz;
     }
-    std::optional<HardwareSnapshot> snapshot;
-    if (session.snapshotId)
-        if (auto s = storage::snapshots::get(db, *session.snapshotId)) snapshot = s.value();
     if (!snapshot) return game_analysis::checkRatings(in);
-    const std::string key = session.adapterKey.value_or("");
+    in.cpuClockMaxMhz = telemetry.cpuClockMaxMhz;
 
-    for (const auto& gpu : snapshot->gpus) {
-        if (gpu.adapterKey != key) continue;
-        in.gpuName = gpu.name;
-        if (gpu.pcieMaximum.hasValue()) in.gpuMaximum = game_analysis::parseLink(*gpu.pcieMaximum.value);
-        if (gpu.powerLimitWatts.hasValue()) in.gpuPowerLimitW = *gpu.powerLimitWatts.value;
-        if (gpu.defaultPowerLimitWatts.hasValue()) in.gpuDefaultPowerLimitW = *gpu.defaultPowerLimitWatts.value;
-        if (gpu.bar1Bytes.hasValue()) in.bar1Bytes = static_cast<double>(*gpu.bar1Bytes.value);
-    }
     // The link slows when the card is idle, so only the readings taken while it was busy count.
     {
         LUDORIS_TRY(sid, storage::sessions::sid(db, session.id));
@@ -250,38 +248,6 @@ Result<std::vector<game_analysis::HardwareCheck>> ratingsOf(storage::Connection&
         }
         if (busy >= 5) in.gpuUnderLoad = best;
     }
-    for (const auto& m : snapshot->memory.modules) {
-        game_analysis::ModuleRating module{m.locator, m.bankLocator, std::nullopt, std::nullopt};
-        if (m.configuredSpeedMtPerS.hasValue()) module.configuredMts = *m.configuredSpeedMtPerS.value;
-        if (m.speedMtPerS.hasValue()) module.ratedMts = *m.speedMtPerS.value;
-        in.modules.push_back(std::move(module));
-    }
-    const auto processor = inventory::matchProcessor(inventory::shippedProcessorTable(), snapshot->cpu);
-    if (processor.spec) {
-        in.cpuMemoryMts = processor.spec->memoryMts;
-        in.cpuPcieLanes = processor.spec->pcieLanes;
-        in.cpuMemoryChannels = processor.spec->memoryChannels;
-        if (processor.spec->boostGhz) in.cpuBoostMhz = *processor.spec->boostGhz * 1000.0;
-        if (processor.spec->ratedPowerW) telemetry.cpuRatedPowerW = static_cast<double>(*processor.spec->ratedPowerW);
-    }
-    in.noProcessorFigures = processor.reason;
-    in.cpuClockMaxMhz = telemetry.cpuClockMaxMhz;
-
-    std::set<int> listed;
-    const auto addDrives = [&](bool game) {
-        for (const auto& volume : snapshot->storage) {
-            if ((!gameDrive.empty() && volume.volume == gameDrive) != game) continue;
-            if (volume.physicalDriveNumber.hasValue() && !listed.insert(*volume.physicalDriveNumber.value).second) continue;
-            game_analysis::DriveLink drive;
-            drive.volume = volume.volume;
-            drive.holdsGame = game;
-            if (volume.linkNegotiated.hasValue()) drive.negotiated = game_analysis::parseLink(*volume.linkNegotiated.value);
-            if (volume.linkMaximum.hasValue()) drive.maximum = game_analysis::parseLink(*volume.linkMaximum.value);
-            in.drives.push_back(std::move(drive));
-        }
-    };
-    addDrives(true);
-    addDrives(false);
     return game_analysis::checkRatings(in);
 }
 
@@ -538,6 +504,8 @@ Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const N
         if (const auto* r = view.value().find(text)) ids.push_back(r->id);
     LUDORIS_TRY(flow, loadPooledFlow(store, ids));
     FlowView& out = flow.value();
+    out.judged = result.summary.available;
+    out.states = result.summary.parts;
 
     for (const auto& rule : result.rules) {
         if (rule.status != game_analysis::RuleStatus::Recurring && rule.status != game_analysis::RuleStatus::Occasional) continue;

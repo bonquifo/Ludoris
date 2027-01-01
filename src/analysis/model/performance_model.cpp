@@ -9,6 +9,7 @@ namespace {
 constexpr double kBinMs = 0.25;
 constexpr std::size_t kBins = 400;               // below 100 ms
 constexpr double kSlowestShare = 0.01;
+constexpr double kSlowOverTypical = 1.5;
 
 nlohmann::json optional(const std::optional<double>& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); }
 std::optional<double> optional(const nlohmann::json& j) { return j.is_number() ? std::optional<double>(j.get<double>()) : std::nullopt; }
@@ -62,14 +63,23 @@ PerformanceModel buildModel(const std::vector<WindowFeatures>& windows, const st
         m.seconds += ms / 1000.0;
         order.push_back(i);
     }
-    // The slowest frames: which part was busy for most of them.
+    // The slowest frames: which part was busy for most of them. Only frames that are slow count: in an even run the
+    // slowest 1 % are ordinary frames, and they would hide the few that are not.
+    std::vector<double> lengths;
+    lengths.reserve(order.size());
+    for (const auto i : order) lengths.push_back(rendered[i].ms);
+    double typical = 0;
+    if (!lengths.empty()) {
+        std::nth_element(lengths.begin(), lengths.begin() + static_cast<std::ptrdiff_t>(lengths.size() / 2), lengths.end());
+        typical = lengths[lengths.size() / 2];
+    }
     const auto slow = static_cast<std::size_t>(std::ceil(kSlowestShare * static_cast<double>(order.size())));
     if (slow > 0) {
         std::nth_element(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(slow - 1), order.end(),
                          [&](std::size_t a, std::size_t b) { return rendered[a].ms > rendered[b].ms; });
         for (std::size_t k = 0; k < slow; ++k) {
             const Present& p = rendered[order[k]];
-            if (!p.gpu || !p.cpu) continue;
+            if (!p.gpu || !p.cpu || p.ms < kSlowOverTypical * typical) continue;
             ++m.slowFrames;
             if (*p.gpu >= config.gpuBusyRatioHigh * p.ms) ++m.slowGpu;
             else if (*p.cpu >= config.cpuBusyRatioHigh * p.ms) ++m.slowCpu;

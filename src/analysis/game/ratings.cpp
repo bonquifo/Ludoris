@@ -33,6 +33,9 @@ void graphicsLink(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.text = "Graphics card connection at " + linkWords(*in.gpuUnderLoad) + " of " + linkWords(*in.gpuMaximum) + " (effect not measured)";
         c.advice = "See the motherboard manual: a drive or card in a slot that shares lanes with the graphics slot can halve them.";
         if (in.cpuPcieLanes) c.advice += " The processor provides " + std::to_string(*in.cpuPcieLanes) + " lanes.";
+        c.brief = in.gpuUnderLoad->width < in.gpuMaximum->width
+                      ? "Link x" + std::to_string(in.gpuUnderLoad->width) + " of x" + std::to_string(in.gpuMaximum->width)
+                      : "Link PCIe " + std::to_string(in.gpuUnderLoad->generation) + " of " + std::to_string(in.gpuMaximum->generation);
     } else {
         c.state = HardwareCheck::State::Ok;
         c.text = "Graphics card connection at its full " + linkWords(*in.gpuMaximum);
@@ -62,6 +65,7 @@ void memorySpeed(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "Memory at " + std::to_string(*configured) + " MT/s of its rated " + std::to_string(*rated) + " MT/s (effect not measured)";
         c.advice = "The memory profile (EXPO or XMP) may be off in the BIOS.";
+        c.brief = std::to_string(*configured) + " of " + std::to_string(*rated) + " MT/s";
     } else {
         c.state = HardwareCheck::State::Ok;
         c.text = "Memory at " + std::to_string(*configured) + " MT/s, its rated speed or above";
@@ -89,12 +93,14 @@ void memoryLayout(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "One memory module, so one channel of at least two (effect not measured)";
         c.advice = "A second matching module gives the processor twice the memory bandwidth.";
+        c.brief = "One memory channel";
     } else if (!named) {
         c.text = "Memory layout: not checked (the slot names do not say which channel each module uses)";
     } else if (channels.size() < 2) {
         c.state = HardwareCheck::State::Below;
         c.text = std::to_string(in.modules.size()) + " memory modules share one channel (effect not measured)";
         c.advice = "See the motherboard manual for the slots that use both channels.";
+        c.brief = "One memory channel";
     } else {
         c.state = HardwareCheck::State::Ok;
         c.text = "Memory in " + std::to_string(channels.size()) + " channels";
@@ -116,6 +122,7 @@ void drives(const RatingInputs& in, std::vector<HardwareCheck>& out) {
             c.state = HardwareCheck::State::Below;
             c.text = name + " connected at " + linkWords(*d.negotiated) + " of " + linkWords(*d.maximum) + " (effect not measured)";
             c.advice = "The slot may offer less than the drive can use; see the motherboard manual.";
+            c.brief = "Drive link below its rating";
         } else if (d.holdsGame) {
             c.state = HardwareCheck::State::Ok;
             c.text = name + " connected at its full " + linkWords(*d.maximum);
@@ -135,6 +142,7 @@ void screen(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "Screen running at " + whole(*in.refreshHz) + " Hz of " + whole(*in.maxRefreshHz) + " Hz";
         c.advice = "Windows display settings, Advanced display, sets the refresh rate.";
+        c.brief = whole(*in.refreshHz) + " of " + whole(*in.maxRefreshHz) + " Hz";
     } else {
         c.state = HardwareCheck::State::Ok;
         c.text = "Screen at its highest " + whole(*in.maxRefreshHz) + " Hz";
@@ -149,6 +157,7 @@ void powerLimit(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "Graphics card power limit set to " + whole(*in.gpuPowerLimitW) + " W of its default " + whole(*in.gpuDefaultPowerLimitW) + " W";
         c.advice = "A tool that sets the card's power limit may be running.";
+        c.brief = "Power limit " + whole(*in.gpuPowerLimitW) + " of " + whole(*in.gpuDefaultPowerLimitW) + " W";
     } else {
         c.text = "Graphics card power limit at " + whole(*in.gpuPowerLimitW) + " W, not lowered";
     }
@@ -164,6 +173,7 @@ void resizableBar(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "Resizable BAR is off (effect not measured)";
         c.advice = "It is a BIOS setting, often named \"Re-Size BAR\" or \"Above 4G decoding\".";
+        c.brief = "Resizable BAR off";
     }
     out.push_back(std::move(c));
 }
@@ -177,6 +187,7 @@ void boost(const RatingInputs& in, std::vector<HardwareCheck>& out) {
         c.state = HardwareCheck::State::Below;
         c.text = "Processor reached " + ghz(*in.cpuClockMaxMhz) + " of its rated " + ghz(*in.cpuBoostMhz) + " boost while playing";
         c.advice = "Cooling, a power plan or a BIOS limit can hold a processor below its boost clock.";
+        c.brief = "Boost " + ghz(*in.cpuClockMaxMhz) + " of " + ghz(*in.cpuBoostMhz);
     } else {
         c.state = HardwareCheck::State::Ok;
         c.text = "Processor reached " + ghz(*in.cpuClockMaxMhz) + ", close to or above its rated " + ghz(*in.cpuBoostMhz) + " boost";

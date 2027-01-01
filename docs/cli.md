@@ -425,6 +425,7 @@ SUBCOMMANDS:
                               session.
   metrics                     Show the frame statistics of a finished session (computed, not
                               stored).
+  model                       Show the time per frame each part took, stretch by stretch.
   findings                    Show the stored findings of an analysed session.
   evidence                    Show every stored evidence item of an analysed session.
   settings                    Show the settings recorded when a session began.
@@ -516,6 +517,18 @@ POSITIONALS:
 Show the frame statistics of a finished session (computed, not stored).
 
 ludoris-cli sessions metrics [OPTIONS] id
+
+POSITIONALS:
+  id TEXT REQUIRED            Session id
+
+```
+
+## sessions model
+
+```
+Show the time per frame each part took, stretch by stretch.
+
+ludoris-cli sessions model [OPTIONS] id
 
 POSITIONALS:
   id TEXT REQUIRED            Session id
@@ -633,6 +646,9 @@ POSITIONALS:
           --setup TEXT        current (default), all, or the number of a setup from the
                               analysis
 ```
+
+The output includes `summary`: the limit and goal, steadiness, what the PC can do, each part's state and rating checks,
+the same as at the top of the game page.
 
 ## games flow
 

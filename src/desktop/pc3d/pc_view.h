@@ -22,6 +22,7 @@ namespace ludoris::desktop::pc3d {
 struct PartMark {
     QString badge;              // "Sets the pace", "4 of 7"
     bool warn = false;          // amber
+    bool bad = false;           // red: a bottleneck or a weak link
     std::optional<double> load; // 0..1, drawn as a bar under the label
     QString note;               // replaces the spec line under the title
     QStringList tooltip;        // added to the tooltip

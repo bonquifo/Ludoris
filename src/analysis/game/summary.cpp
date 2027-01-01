@@ -267,20 +267,23 @@ int priority(PartState::Kind kind) {
 }
 
 // One state for each part: the weightiest, with what the others said added to its words.
-void addPart(std::vector<PartState>& parts, const std::string& part, PartState::Kind kind, const std::string& text) {
+void addPart(std::vector<PartState>& parts, const std::string& part, PartState::Kind kind, const std::string& text,
+             const std::string& brief = {}) {
     for (auto& p : parts) {
         if (p.part != part) continue;
         if (priority(kind) > priority(p.kind)) {
             const std::string old = p.text;
+            const bool wasPace = p.kind == PartState::Kind::Pace;
             p.kind = kind;
             p.text = text;
-            if (old != text && p.kind != PartState::Kind::Pace) p.text += " \xC2\xB7 " + old;
+            p.brief = brief;
+            if (old != text && !wasPace) p.text += " \xC2\xB7 " + old;
         } else if (p.text.find(text) == std::string::npos && kind != PartState::Kind::Pace) {
             p.text += " \xC2\xB7 " + text;
         }
         return;
     }
-    parts.push_back({part, kind, text});
+    parts.push_back({part, kind, text, brief});
 }
 
 // A rule's share of all play (seconds of supporting stretches over all recorded seconds).
@@ -406,6 +409,12 @@ std::string lengthText(double seconds) {
 
 std::string gigabytes(double bytes) { return oneDecimal(bytes / 1073741824.0); }
 
+// A ceiling this high comes from a part that had next to nothing to do; its exact figure means nothing.
+constexpr double kBeyond = 1000;
+std::string rate(double fps, const char* qualifier) {
+    return fps >= kBeyond ? std::string("over 1000 FPS") : qualifier + whole(fps) + " FPS";
+}
+
 }  // namespace
 
 std::string hitchRate(double perHour) {
@@ -462,9 +471,11 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
             if (rateOf(*s, out.goal.againstShown) < c.goalReached * *out.goal.fps) below.push_back(s);
         const Shares b = sharesOf(below);
         if (b.gpu >= c.bottleneckShare)
-            addPart(out.parts, "gpu", PartState::Kind::Bottleneck, "Bottleneck: limits " + percent(b.gpu) + " of the time below your goal");
+            addPart(out.parts, "gpu", PartState::Kind::Bottleneck, "Bottleneck: limits " + percent(b.gpu) + " of the time below your goal",
+                    "Bottleneck: " + percent(b.gpu) + " below goal");
         if (b.cpu >= c.bottleneckShare)
-            addPart(out.parts, "cpu", PartState::Kind::Bottleneck, "Bottleneck: limits " + percent(b.cpu) + " of the time below your goal");
+            addPart(out.parts, "cpu", PartState::Kind::Bottleneck, "Bottleneck: limits " + percent(b.cpu) + " of the time below your goal",
+                    "Bottleneck: " + percent(b.cpu) + " below goal");
         cappedBelow = b.cap >= 0.5;
         belowUnexplained = !cappedBelow && b.gpu < c.bottleneckShare && b.cpu < c.bottleneckShare;
     } else {
@@ -485,7 +496,7 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     if (t.heldHeat && *t.heldHeat >= c.heatShare) weak("gpu", "Slowed by heat " + percent(*t.heldHeat) + " of the time");
     if (has(findings, "D06")) weak("disk", "Drive stalls");
     for (const auto& check : out.hardware)
-        if (check.state == HardwareCheck::State::Below) addPart(out.parts, check.part, PartState::Kind::Below, check.text);
+        if (check.state == HardwareCheck::State::Below) addPart(out.parts, check.part, PartState::Kind::Below, check.text, check.brief);
 
     // ---- words ----
     out.headline = labelWords(out.label) + " \xC2\xB7 " +
@@ -511,7 +522,12 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
             name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
             names += (i + 1 == red.size() ? " and " : ", ") + name;
         }
-        out.explanation.push_back(names + (red.size() == 1 ? " is" : " are") + " holding the game back.");
+        const bool onlySlowMoments = std::all_of(out.parts.begin(), out.parts.end(), [](const PartState& p) {
+            return (p.kind != PartState::Kind::Bottleneck && p.kind != PartState::Kind::WeakLink) ||
+                   p.text.find("slowest frames") != std::string::npos;
+        });
+        out.explanation.push_back(names + (red.size() == 1 ? " is" : " are") +
+                                  (onlySlowMoments ? " behind the slowest moments." : " holding the game back."));
     } else if (out.meetsGoal && *out.meetsGoal) {
         out.explanation.push_back("Nothing is a bottleneck: the game reaches your goal.");
     } else if (!out.meetsGoal && out.grade == "smooth") {
@@ -545,18 +561,21 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
 
     // What this PC can do here.
     if (out.ceilings.gpu)
-        out.canDo.push_back(std::string("Graphics card: ") + (out.ceilings.gpuAtLeast ? "at least " : "about ") + whole(*out.ceilings.gpu) +
-                            " FPS");
+        out.canDo.push_back(std::string("Graphics card: ") + rate(*out.ceilings.gpu, out.ceilings.gpuAtLeast ? "at least " : "about "));
     if (out.ceilings.cpuLow && out.ceilings.cpuHigh && *out.ceilings.cpuHigh > *out.ceilings.cpuLow * 1.05)
-        out.canDo.push_back("Processor side: likely " + whole(*out.ceilings.cpuLow) + " to " + whole(*out.ceilings.cpuHigh) + " FPS");
+        out.canDo.push_back("Processor side: " + (*out.ceilings.cpuLow >= kBeyond ? rate(*out.ceilings.cpuLow, "")
+                                                  : "likely " + whole(*out.ceilings.cpuLow) + " to " + whole(*out.ceilings.cpuHigh) + " FPS"));
+    else if (out.ceilings.cpuLow && out.ceilings.cpuHigh)
+        out.canDo.push_back("Processor side: " + rate(*out.ceilings.cpuLow, "about "));
     else if (out.ceilings.cpuLow)
-        out.canDo.push_back("Processor side: at least " + whole(*out.ceilings.cpuLow) + " FPS" +
-                            (out.ceilings.cpuHigh ? "" : " (threads were not sampled)"));
+        out.canDo.push_back("Processor side: " + rate(*out.ceilings.cpuLow, "at least ") + " (threads were not sampled)");
 
     // What it uses.
     if (t.vramShare) out.uses.push_back("Video memory at most " + percent(*t.vramShare) + " of the card");
-    if (t.memoryLow && t.memoryHigh)
-        out.uses.push_back("Game memory " + gigabytes(*t.memoryLow) + " to " + gigabytes(*t.memoryHigh) + " GB");
+    if (t.memoryLow && t.memoryHigh) {
+        const auto low = gigabytes(*t.memoryLow), high = gigabytes(*t.memoryHigh);
+        out.uses.push_back("Game memory " + (low == high ? low : low + " to " + high) + " GB");
+    }
     if (t.thread) out.uses.push_back("Busiest thread usually " + percent(*t.thread) + " of one core");
 
     // Temperature and power.
@@ -583,8 +602,15 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     // What holds it back.
     for (const auto& p : out.parts)
         if (p.kind != PartState::Kind::Pace && p.kind != PartState::Kind::Watch)
-            out.holdsBack.push_back(std::string(partName(p.part)) + ": " + p.text);
-    for (const auto& f : findings) out.holdsBack.push_back(f.words);
+            // A rating check names its part itself.
+            out.holdsBack.push_back(p.kind == PartState::Kind::Below ? p.text : std::string(partName(p.part)) + " \xC2\xB7 " + p.text);
+    // A finding about a condition (a full thread or memory, heat) costs something only when the game does not run well;
+    // pauses, shader hitches, lost frames and a falling rate are costs in themselves.
+    for (const auto& f : findings) {
+        const bool condition = f.rule == "D03" || f.rule == "D04" || f.rule == "D05" || f.rule == "D09" || f.rule == "D10" ||
+                               f.rule == "D12" || f.rule == "D15";
+        if (!condition || struggling) out.holdsBack.push_back(f.words);
+    }
 
     // What works well: at most three.
     const auto good = [&](const std::string& text) {
@@ -607,7 +633,7 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
         });
     };
     if (isRed("gpu")) tryIt("Lower the render resolution or upscaler quality first: the graphics card limits it.");
-    if (isRed("cpu")) tryIt("Lower crowd, simulation or draw-distance settings if the game has them: a faster graphics card would not help.");
+    if (isRed("cpu")) tryIt("Lower crowd, simulation or draw-distance settings if the game has them: a faster graphics card would not help with this.");
     if (!out.goal.fps && out.grade != "smooth" && out.steadyFps)
         tryIt("A frame cap near " + whole(*out.steadyFps) + " FPS would hold steady frames 95 % of the time. Ludoris does not set it.");
     if (has(findings, "D08")) tryIt("Play the same area again: hitches from shaders usually stop once they are built.");

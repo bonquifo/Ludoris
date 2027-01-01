@@ -49,8 +49,34 @@ anti-cheat state under the name. Escape or **My games** goes back to the same ca
 or search by title. Opening one goes to that game's page at that recording.
 
 ## The game's analysis
-**Overview** draws its verdict, strengths, weaknesses and findings from **every** recording of the game, not only the
-last one. Each recording still keeps its own report.
+**Overview** draws its summary and findings from **every** recording of the game, not only the last one. Each recording
+still keeps its own report.
+
+### The summary
+At the top of **Overview**, the same sections for every game. A value that was not measured says so; it is never shown
+as 0.
+
+- **The headline** says what mostly limited the game (**Mostly GPU-bound**, **Mostly CPU-bound**, **Mixed**,
+  **Frame-capped** or **No clear limit**) and whether it ran well.
+- **The goal** is the frame cap in force (seen in the frames, or from the game's settings, the NVIDIA profile or VSync).
+  The game meets it when at least 95 % of the cap is held for at least 90 % of play. Without a cap there is no number to
+  hit, so the answer is how steady the frame rate is: **Smooth**, **Some hitches** or **Rough**. A cap the game reaches
+  in less than 20 % of play is treated as no cap, and the summary says so.
+- **What this PC can do** is worked out from the time the graphics card and the processor each spent on a frame in your
+  recordings, never from their specifications.
+- **Bottleneck** is said only when the goal is missed or the frame rate is uneven. A part that limits a game meeting its
+  goal only **sets the pace**.
+- **Your hardware** compares each part with what it can do: graphics card connection and power limit, Resizable BAR,
+  memory speed and channels, processor boost, drive connections and screen refresh rate. **Below rating** is a fact about
+  the PC, not a claim that it costs the game anything.
+
+The same parts are marked on the drawing: **red** for a bottleneck or a weak link, **amber** for below rating or worth
+watching, and no colour for a part that only sets the pace. Each mark is also written on the part and listed beside the
+drawing.
+
+The processor's rated figures (on **My hardware** and in these checks) come from a table shipped with Ludoris, taken from
+Wikipedia (CC BY-SA 4.0). It gives context only: no frame rate comes from it, and a processor that is not in it has no
+rated figures.
 
 - Recordings are combined only within one **setup**: the same game version, the same hardware and driver, the same
   stated or detected settings and the same kind of recording. Other setups are listed beside the current one, never
@@ -239,7 +265,8 @@ start Direct3D 11. The power supply, case and cooling are not reported by Window
 that drawing:
 - pulses run along the links, faster and brighter where more moved; a dashed grey link was not measured;
 - a bar under a part's name shows how busy it was, **Sets the pace** marks the part that limited the frame rate, and an
-  amber mark is a finding (click it to open the findings);
+  amber mark is a finding (click it to open the findings); on the game's Overview the marks are the summary's instead
+  (above);
 - **Power** shows the graphics card's power against its limit, and the processor's where measured;
 - for one recording, drag on the timeline to look at any stretch, choose the slowest moments or a finding's moments, or
   play it at four times speed.

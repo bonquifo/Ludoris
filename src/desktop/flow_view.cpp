@@ -186,6 +186,23 @@ pc3d::Marks marksFor(const FlowView& view, const pc3d::Scene& scene, bool power)
         }
     }
 
+    // Over a game's recordings the summary decides what each part is called and coloured.
+    if (view.judged) {
+        for (const auto& m : view.marks)
+            if (const std::string component = componentOf(m.partId.c_str()); !component.empty()) marks.parts[component].tooltip << qs(m.text);
+        for (const auto& state : view.states) {
+            const std::string component = componentOf(state.part.c_str());
+            if (component.empty()) continue;
+            using Kind = analysis::game::PartState::Kind;
+            auto& mark = marks.parts[component];
+            mark.bad = state.kind == Kind::Bottleneck || state.kind == Kind::WeakLink;
+            mark.warn = state.kind == Kind::Below || state.kind == Kind::Watch;
+            mark.badge = qs(state.brief.empty() ? state.text : state.brief);
+            mark.tooltip << qs(state.text);
+        }
+        return marks;
+    }
+
     // What set the pace, and what the findings point at.
     const std::string paceComponent = view.paceBy == "gpu" ? gpu : view.paceBy == "cpu" ? cpu : view.paceBy == "display_cap" ? display : "";
     if (!paceComponent.empty() && !power) marks.parts[paceComponent].badge = QObject::tr("Sets the pace");
@@ -594,6 +611,15 @@ void FlowPanel::describe() {
         auto* title = makeLabel(qs(part.title), "h3", true);
         title->setContentsMargins(0, 8, 0, 0);
         list->addWidget(title);
+        if (view.judged)
+            for (const auto& state : view.states) {
+                if (state.part != part.id) continue;
+                using Kind = analysis::game::PartState::Kind;
+                auto* said = makeLabel(qs(state.text), "secondary", true);
+                if (state.kind != Kind::Pace)
+                    said->setStyleSheet("color:" + (state.kind == Kind::Bottleneck || state.kind == Kind::WeakLink ? theme::kRed : theme::kOrange).name());
+                list->addWidget(said);
+            }
         for (const auto* v : found) {
             QString text = QStringLiteral("%1: %2").arg(qs(v->label), shown(*v));
             if (v->maximum && v->average && v->unit != "text" && *v->maximum > *v->average * 1.02)
