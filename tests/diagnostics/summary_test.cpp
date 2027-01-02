@@ -56,6 +56,27 @@ bool says(const std::vector<std::string>& lines, const std::string& text) {
     return std::any_of(lines.begin(), lines.end(), [&](const std::string& l) { return l.find(text) != std::string::npos; });
 }
 
+TEST(Summary, TheStallRateSaysHowMuchOfTheTimeThePictureStalled) {
+    const auto r = recording(model(20, 8.0, Limit::Gpu));
+    Numbers n;
+    n.seconds = r.activeSeconds;
+    n.avgFps = 125;
+    n.stuttersPerHour = 80;
+    n.stallShare = 0.0009;
+    n.longestStallMs = 490;
+    EXPECT_TRUE(says(summarise({&r}, n, {}).howItRuns,
+                     "Stall rate 0.09 % of the time (about 3 seconds an hour); longest stall 490 ms"));
+    n.longestStallMs = 33'944;
+    EXPECT_TRUE(says(summarise({&r}, n, {}).howItRuns, "longest stall 33.9 s"));
+    n.stallShare = 0.00001;
+    EXPECT_TRUE(says(summarise({&r}, n, {}).howItRuns, "Stall rate under 0.01 % of the time (about a second or less an hour)"));
+    n.stallShare = 0.0;
+    n.longestStallMs.reset();
+    EXPECT_TRUE(says(summarise({&r}, n, {}).howItRuns, "the picture never stalled"));
+    n.stallShare.reset();
+    EXPECT_FALSE(says(summarise({&r}, n, {}).howItRuns, "Stall rate"));
+}
+
 TEST(Summary, ARecordingWithoutAModelGivesNoSummary) {
     RecordingFacts r;
     r.activeSeconds = 600;

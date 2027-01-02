@@ -266,7 +266,7 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         "(SELECT json_extract(m.metrics_json, '$.avgFps') FROM summaries m JOIN sessions s ON s.id = m.session_id "
         "WHERE s.game_id = g.id AND s.state = 'completed' AND s.kind = 'baseline' AND s.origin = 'local' AND m.domain = 'displayed' "
         "AND m.selector = 'session' ORDER BY s.start_utc DESC LIMIT 1) AS shown_fps "
-        "FROM games g WHERE (?1 = '' OR g.display_name LIKE ?2 ESCAPE '\\')) "
+        "FROM games g WHERE (?1 = '' OR g.display_name LIKE ?2 ESCAPE '\\') AND (?6 IS NULL OR g.id = ?6)) "
         "SELECT *, " + std::string(sortExpr) + " AS sort_key FROM base WHERE " + filterSql;
 
     std::string cursorId;
@@ -297,6 +297,8 @@ Result<Page<GameListItem>> list(Connection& db, const GameListQuery& q) {
         s.bindNull(3).bindNull(4);
     }
     s.bind(5, pageSize + 1);
+    if (q.only) s.bind(6, q.only->toString());
+    else s.bindNull(6);
 
     Page<GameListItem> page;
     std::string lastKey;

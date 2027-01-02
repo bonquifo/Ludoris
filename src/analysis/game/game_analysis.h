@@ -48,6 +48,8 @@ struct RecordingFacts {
     std::optional<std::int64_t> shownFrames;
     std::optional<double> shownSeconds;
     std::int64_t stutters = 0;
+    std::optional<double> stallSeconds;       // time spent in the stalled frames of those stutters; absent when not looked for
+    std::optional<double> longestStallMs;     // the longest single frame among them
     std::string pace = "not_determined";      // gpu | cpu | display_cap | not_determined
     std::vector<RuleSeen> rules;
     Signals measured;
@@ -79,6 +81,8 @@ struct Numbers {
     std::int64_t frames = 0;
     std::optional<double> avgFps, onePercentLowFps, p50Ms, p95Ms, p99Ms, shownFps, stuttersPerHour;
     std::optional<double> lowestAvgFps, highestAvgFps, lowestLowFps, highestLowFps;   // spread between recordings
+    std::optional<double> stallShare;         // stall rate: the share (0..1) of recorded time spent in stalled frames
+    std::optional<double> longestStallMs;
 };
 
 struct RuleRow {

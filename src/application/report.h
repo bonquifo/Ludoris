@@ -33,6 +33,7 @@ struct ReportView {
     std::vector<ChartBucket> chart;
     double seconds = 0;
     std::vector<Spike> spikes;                 // one per hitch event, at its longest frame
+    std::optional<double> stallShare;          // stall rate: the share (0..1) of the recorded time spent in stalled frames
     std::optional<double> gpuBusyMedianMs;
     std::optional<double> gpuBusyShare;        // of the median frame, 0..1
     std::optional<std::int64_t> vramPeakBytes, vramTotalBytes;

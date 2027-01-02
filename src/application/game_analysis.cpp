@@ -295,8 +295,15 @@ Result<game_analysis::RecordingFacts> factsOf(storage::Store& store, const stora
             out.overflowDurationMs = histogram.value("overflow_duration_ms", 0.0);
             if (primary->hitches.contains("events") && primary->hitches["events"].is_array()) {
                 out.stutters = static_cast<std::int64_t>(primary->hitches["events"].size());
-                for (const auto& event : primary->hitches["events"])
+                double stalled = 0;
+                for (const auto& event : primary->hitches["events"]) {
                     if (const auto start = numberAt(event, "start_ns")) out.stutterSeconds.push_back(*start / 1e9);
+                    if (const auto peak = numberAt(event, "peak_ms"); peak && (!out.longestStallMs || *peak > *out.longestStallMs))
+                        out.longestStallMs = *peak;
+                    if (!event.contains("evidence") || !event["evidence"].is_array()) continue;
+                    for (const auto& frame : event["evidence"]) stalled += numberAt(frame, "duration_ms").value_or(0) / 1000.0;
+                }
+                out.stallSeconds = stalled;
             }
         }
         if (const auto shown = summaries.value().find("displayed"); shown != summaries.value().end() && primary != &shown->second) {
@@ -453,6 +460,51 @@ Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& g
     return view;
 }
 
+void analyzePending(storage::Store& store, storage::Store& reader, const GameId& game) {
+    std::vector<SessionId> pending;
+    {
+        auto guard = reader.lock();
+        const auto rows = storage::sessions::forGame(guard.db(), game);
+        if (!rows) return;   // the load that follows reports what is wrong
+        for (const auto& s : rows.value())
+            if (s.state == CaptureState::Completed && s.origin == SessionOrigin::Local) pending.push_back(s.id);
+    }
+    for (const auto& id : pending) (void)analysis::ensureAnalyzed(store, id, &reader);
+}
+
+Result<std::string> gameStamp(storage::Store& store, const GameId& game, const Now& now) {
+    // One line of text per row of everything a game's pages are made from.
+    static constexpr const char* kQueries[] = {
+        "SELECT display_name || '|' || ifnull(selected_path, '') || '|' || availability_status || '|' || updated_utc FROM games "
+        "WHERE id = ?1;",
+        "SELECT id || '|' || state || '|' || updated_utc || '|' || completeness || '|' || ifnull(label, '') || '|' || conditions_json "
+        "FROM sessions WHERE game_id = ?1 ORDER BY sid;",
+        "SELECT count(*) || '|' || ifnull(max(f.created_utc), 0) || '|' || ifnull(max(f.rule_version), '') FROM findings f "
+        "JOIN sessions s ON s.id = f.session_id WHERE s.game_id = ?1;",
+        "SELECT count(*) FROM session_facts f JOIN sessions s ON s.id = f.session_id WHERE s.game_id = ?1;",
+        "SELECT id || '|' || ifnull(candidate_session_id, '') || '|' || ifnull(verdict_json, '') FROM experiments "
+        "WHERE game_id = ?1 ORDER BY id;",
+        "SELECT i.id || '|' || i.status FROM inspections i JOIN game_builds b ON b.id = i.build_id WHERE b.game_id = ?1 ORDER BY i.id;",
+    };
+    constexpr std::int64_t kDayUs = 86'400LL * 1'000'000LL;
+    std::string out = std::to_string((now.utc.value + now.offsetMinutes * 60LL * 1'000'000LL) / kDayUs);
+    auto guard = store.lock();
+    for (const char* query : kQueries) {
+        LUDORIS_TRY(st, guard.db().prepare(query));
+        st.value().bind(1, game.toString());
+        out += '\n';
+        for (;;) {
+            LUDORIS_TRY(row, st.value().step());
+            if (!row.value()) break;
+            out += st.value().text(0);
+            out += ';';
+        }
+    }
+    LUDORIS_TRY(excluded, storage::sessions::excludedForGame(guard.db(), game));
+    for (const auto& id : excluded.value()) out += id + ';';
+    return out;
+}
+
 Result<std::optional<game_analysis::Numbers>> currentSetupNumbers(storage::Connection& db, const GameId& game) {
     LUDORIS_TRY(sessions, storage::sessions::forGame(db, game));
     LUDORIS_TRY(excluded, storage::sessions::excludedForGame(db, game));
@@ -502,7 +554,24 @@ Result<FlowView> loadGameFlow(storage::Store& store, const GameId& game, const N
     std::vector<SessionId> ids;
     for (const auto& text : result.sessions)
         if (const auto* r = view.value().find(text)) ids.push_back(r->id);
-    LUDORIS_TRY(flow, loadPooledFlow(store, ids));
+    // Reading every frame of every recording takes many seconds, so the last few results are remembered.
+    static std::mutex mutex;
+    static std::map<std::string, FlowView> cache;
+    LUDORIS_TRY(stamp, gameStamp(store, game, now));
+    std::string key = stamp.value();
+    for (const auto& id : ids) key += '|' + id.toString();
+    std::optional<FlowView> kept;
+    {
+        const std::lock_guard lock(mutex);
+        if (const auto found = cache.find(key); found != cache.end()) kept = found->second;
+    }
+    Result<FlowView> flow = kept ? Result<FlowView>(std::move(*kept)) : loadPooledFlow(store, ids);
+    if (!flow) return flow;
+    if (!kept) {
+        const std::lock_guard lock(mutex);
+        if (cache.size() >= 8) cache.clear();
+        cache.emplace(std::move(key), flow.value());
+    }
     FlowView& out = flow.value();
     out.judged = result.summary.available;
     out.states = result.summary.parts;
@@ -560,6 +629,8 @@ nlohmann::json summaryJson(const game_analysis::GameSummary& s) {
             {"onePercentLowFps", optional(s.onePercentLowFps)},
             {"steadyFps", optional(s.steadyFps)},
             {"hitchesPerHour", optional(s.hitchesPerHour)},
+            {"stallShare", optional(s.stallShare)},
+            {"longestStallMs", optional(s.longestStallMs)},
             {"frameGeneration", s.frameGeneration},
             {"ceilings", {{"delivered", optional(s.ceilings.delivered)}, {"gpu", optional(s.ceilings.gpu)}, {"gpuAtLeast", s.ceilings.gpuAtLeast},
                           {"cpuLow", optional(s.ceilings.cpuLow)}, {"cpuHigh", optional(s.ceilings.cpuHigh)},
@@ -593,6 +664,8 @@ void to_json(nlohmann::json& j, const GameAnalysisView& view) {
                               {"p99Ms", optional(n.p99Ms)},
                               {"shownFps", optional(n.shownFps)},
                               {"stuttersPerHour", optional(n.stuttersPerHour)},
+                              {"stallShare", optional(n.stallShare)},
+                              {"longestStallMs", optional(n.longestStallMs)},
                               {"avgFpsRange", {optional(n.lowestAvgFps), optional(n.highestAvgFps)}},
                               {"onePercentLowRange", {optional(n.lowestLowFps), optional(n.highestLowFps)}}};
     };

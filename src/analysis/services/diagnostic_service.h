@@ -15,8 +15,9 @@ class DiagnosticService {
 public:
     explicit DiagnosticService(storage::Store& store, RulesConfig config = {}) : store_(store), config_(config) {}
 
-    // Computes, stores and returns the result document (schema ludoris.analysis/1.0).
-    Result<nlohmann::json> analyze(const SessionId& session);
+    // Computes, stores and returns the result document (schema ludoris.analysis/1.0). With `readFrom`, another connection
+    // to the same data, the computing is done there, so the store is held only while the result is written.
+    Result<nlohmann::json> analyze(const SessionId& session, storage::Store* readFrom = nullptr);
     // Stored findings of the last analysis (empty list when never analysed).
     Result<nlohmann::json> findings(const SessionId& session);
     // One finding with its full evidence chain.

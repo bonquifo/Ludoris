@@ -192,6 +192,12 @@ Result<ReportView> loadReport(storage::Store& store, const SessionId& id) {
             view.chart.push_back({static_cast<double>(b.startNs + b.endNs) / 2e9, b.mean, b.max});
     }
     view.spikes = spikesOf(loaded.detail.hitches);
+    if (!frames.empty() && view.seconds > 0) {
+        double stalledMs = 0;
+        for (const auto& event : loaded.detail.hitches)
+            for (const auto& frame : event.evidence) stalledMs += frame.durationMs;
+        view.stallShare = stalledMs / 1000.0 / view.seconds;
+    }
     view.gpuBusyMedianMs = loaded.detail.medianGpuBusyMs;
     if (view.gpuBusyMedianMs && loaded.detail.medianRenderedMs && *loaded.detail.medianRenderedMs > 0)
         view.gpuBusyShare = std::clamp(*view.gpuBusyMedianMs / *loaded.detail.medianRenderedMs, 0.0, 1.0);

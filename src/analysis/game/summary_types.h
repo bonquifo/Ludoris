@@ -64,6 +64,7 @@ struct GameSummary {
     std::optional<double> goalHeldShare;
     std::optional<bool> meetsGoal;
     std::optional<double> renderedFps, shownFps, onePercentLowFps, medianFps, steadyFps, hitchesPerHour;
+    std::optional<double> stallShare, longestStallMs;   // stall rate (0..1 of recorded time) and the longest stalled frame
     bool frameGeneration = false;
     Ceilings ceilings;
     std::vector<PartState> parts;

@@ -38,6 +38,11 @@ HOW SURE             What the answer rests on and what could not be checked
 The summary replaces the Verdict, Strengths and Weaknesses panels. The trend chart, hardware diagram, findings list,
 engine section and recent recordings stay below it. The CLI (`games analysis`) returns the same content as JSON.
 
+**Stall rate** (added 2027-01-02 at the user's request): the share of recorded time spent in stalled frames, that
+is, the frames the hitch detector marks, added up over their whole duration. Shown under HOW IT RUNS with seconds an
+hour and the longest stalled frame, as a tile on the game page and on a recording's report. A long loading freeze or
+a tab-out that holds a frame counts, because the recording cannot tell it from any other freeze.
+
 ## 2. The goal: what counts as good
 
 ### 2.1 Where the goal comes from (first that applies)

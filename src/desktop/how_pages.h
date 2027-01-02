@@ -41,6 +41,7 @@ private:
         Result<std::vector<application::ExperimentView>> experiments;
         Result<std::vector<application::SessionChoice>> sessions;
         Result<application::EngineSection> engine;
+        std::string stamp;   // what this was made from
     };
     void show(const Loaded& loaded);
     void showExperiments(const Loaded& loaded);
@@ -52,6 +53,8 @@ private:
     std::optional<GameId> game_;
     std::vector<application::SessionChoice> sessions_;
     quint64 generation_ = 0;
+    std::string stamp_;        // of what is shown; empty when nothing is
+    bool loading_ = false;
 
     QVBoxLayout* page_ = nullptr;
     QLabel* title_ = nullptr;

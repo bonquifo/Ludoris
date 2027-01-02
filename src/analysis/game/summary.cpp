@@ -434,6 +434,24 @@ std::string hitchRate(double perHour) {
     return "About one hitch every " + whole(std::max(1.0, seconds)) + " seconds";
 }
 
+std::string stallLine(double share, const std::optional<double>& longestMs) {
+    if (share <= 0) return "Stall rate 0 %: the picture never stalled";
+    char percentText[16];
+    std::snprintf(percentText, sizeof percentText, "%.2f", share * 100);
+    const double perHour = share * 3600.0;
+    std::string out = "Stall rate " + (share < 0.0001 ? std::string("under 0.01") : std::string(percentText)) + " % of the time (" +
+                      (perHour < 1.5 ? std::string("about a second or less") : "about " + whole(perHour) + " seconds") + " an hour)";
+    if (longestMs) {
+        if (*longestMs < 1000) out += "; longest stall " + whole(*longestMs) + " ms";
+        else {
+            char seconds[32];
+            std::snprintf(seconds, sizeof seconds, "%.1f", *longestMs / 1000.0);
+            out += std::string("; longest stall ") + seconds + " s";
+        }
+    }
+    return out;
+}
+
 GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, const Numbers& numbers, const std::vector<RuleRow>& rules,
                       const SummaryConfig& c) {
     GameSummary out;
@@ -449,6 +467,8 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     if (p95 && *p95 > 0) out.steadyFps = 1000.0 / *p95;
     if (p99 && *p99 > 0 && pool.frames >= 100) out.onePercentLowFps = 1000.0 / *p99;
     out.hitchesPerHour = numbers.stuttersPerHour;
+    out.stallShare = numbers.stallShare;
+    out.longestStallMs = numbers.longestStallMs;
     if (p50 && p99) out.grade = gradeOf(*p50, *p99, numbers.stuttersPerHour.value_or(0), c);
 
     out.shares = sharesOf(pool.stretches);
@@ -560,6 +580,7 @@ GameSummary summarise(const std::vector<const RecordingFacts*>& recordings, cons
     if (out.onePercentLowFps) out.howItRuns.push_back("Slow moments (1% low) " + whole(*out.onePercentLowFps) + " FPS" +
                                                       (out.frameGeneration ? " rendered" : ""));
     if (out.hitchesPerHour) out.howItRuns.push_back(hitchRate(*out.hitchesPerHour));
+    if (out.stallShare) out.howItRuns.push_back(stallLine(*out.stallShare, out.longestStallMs));
     if (out.goalHeldShare)
         out.howItRuns.push_back("Holds " + whole(*out.goal.fps) + " FPS " + percent(*out.goalHeldShare) + " of the time (" +
                                 sourceWords(out.goal.source) + ")");

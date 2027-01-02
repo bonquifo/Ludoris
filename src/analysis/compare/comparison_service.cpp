@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <mutex>
 
 namespace ludoris::analysis {
 
@@ -100,7 +101,9 @@ Result<nlohmann::json> storedFindings(storage::Connection& db, const SessionId& 
 
 }  // namespace
 
-Status ensureAnalyzed(storage::Store& store, const SessionId& session) {
+Status ensureAnalyzed(storage::Store& store, const SessionId& session, storage::Store* readFrom) {
+    static std::mutex oneAtATime;
+    const std::lock_guard analysing(oneAtATime);
     {
         auto g = store.lock();
         LUDORIS_TRY(row, storage::sessions::get(g.db(), session));
@@ -118,7 +121,7 @@ Status ensureAnalyzed(storage::Store& store, const SessionId& session) {
             return Ok();
     }
     if (store.readOnly()) return Ok();
-    LUDORIS_TRY(done, DiagnosticService(store).analyze(session));
+    LUDORIS_TRY(done, DiagnosticService(store).analyze(session, readFrom));
     (void)done;
     return Ok();
 }

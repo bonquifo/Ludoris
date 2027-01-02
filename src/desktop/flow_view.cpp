@@ -1,5 +1,6 @@
 #include "flow_view.h"
 
+#include "analysis/compare/comparison_service.h"
 #include "desktop/pc3d/pc_view.h"
 #include "theme.h"
 #include "widgets.h"
@@ -10,6 +11,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
@@ -502,17 +504,21 @@ void FlowPanel::load() {
         std::optional<application::FlowView> view;
         QString error;
     };
-    controller_.run(
-        [controller, session = session_, game = game_, setup = setup_, window = window_] {
+    // A page that is rebuilt replaces this panel while its load is still running, so the result checks it is still there.
+    controller_.load(
+        session_ ? Lane::Screens : Lane::Flow,
+        [controller, session = session_, game = game_, setup = setup_, window = window_](storage::Store& reader) {
             FlowLoad out;
-            auto result = session ? application::loadFlow(controller->store(), *session, window)
-                                  : application::loadGameFlow(controller->store(), *game, application::systemNow(), setup);
+            if (session) (void)analysis::ensureAnalyzed(controller->store(), *session, &reader);
+            else application::analyzePending(controller->store(), reader, *game);
+            auto result = session ? application::loadFlow(reader, *session, window)
+                                  : application::loadGameFlow(reader, *game, application::systemNow(), setup);
             if (result) out.view = std::move(result.value());
             else out.error = qs(result.error().userMessage);
             return out;
         },
-        [this, generation](FlowLoad found) {
-            if (generation != generation_) return;
+        [this, self = QPointer<FlowPanel>(this), generation](FlowLoad found) {
+            if (!self || generation != generation_) return;
             loading_ = false;
             if (found.view) {
                 view_ = std::move(found.view);

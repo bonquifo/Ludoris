@@ -192,6 +192,9 @@ TEST(Report, ShowsMeasuredFiguresAndPointsAtTheLongestStall) {
     EXPECT_NEAR(*r.p99Ms, 10.0, 1e-6);
     ASSERT_EQ(r.spikes.size(), 1u);
     EXPECT_NEAR(r.spikes[0].ms, 80.0, 1e-6);
+    // The stall rate is the time of that one frame over the time recorded.
+    ASSERT_TRUE(r.stallShare.has_value());
+    EXPECT_NEAR(*r.stallShare, 0.080 / r.seconds, 1e-9);
     ASSERT_TRUE(r.inspectSeconds.has_value());
     EXPECT_NEAR(*r.inspectSeconds, 15.08, 0.01);
     EXPECT_NE(r.headlineText.find("80.0 ms"), std::string::npos);

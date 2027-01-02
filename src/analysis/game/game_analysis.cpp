@@ -90,7 +90,7 @@ Numbers numbersOf(const std::vector<const RecordingFacts*>& recordings) {
     Numbers n;
     Pooled pooled;
     std::int64_t stutters = 0, shownFrames = 0;
-    double shownSeconds = 0;
+    double shownSeconds = 0, stalledSeconds = 0, stallCheckedSeconds = 0;
     const auto spread = [](std::optional<double>& low, std::optional<double>& high, double v) {
         if (!low || v < *low) low = v;
         if (!high || v > *high) high = v;
@@ -100,6 +100,11 @@ Numbers numbersOf(const std::vector<const RecordingFacts*>& recordings) {
         n.seconds += r->activeSeconds;
         n.frames += r->frames;
         stutters += r->stutters;
+        if (r->stallSeconds) {
+            stalledSeconds += *r->stallSeconds;
+            stallCheckedSeconds += r->activeSeconds;
+        }
+        if (r->longestStallMs && (!n.longestStallMs || *r->longestStallMs > *n.longestStallMs)) n.longestStallMs = r->longestStallMs;
         pooled.add(*r);
         if (r->shownFrames && r->shownSeconds) {
             shownFrames += *r->shownFrames;
@@ -115,6 +120,7 @@ Numbers numbersOf(const std::vector<const RecordingFacts*>& recordings) {
         n.avgFps = static_cast<double>(n.frames) / n.seconds;
         n.stuttersPerHour = static_cast<double>(stutters) / (n.seconds / 3600.0);
     }
+    if (stallCheckedSeconds > 0) n.stallShare = stalledSeconds / stallCheckedSeconds;
     n.p50Ms = pooled.percentile(0.5);
     n.p95Ms = pooled.percentile(0.95);
     n.p99Ms = pooled.percentile(0.99);

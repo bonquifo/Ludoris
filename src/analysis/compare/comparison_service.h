@@ -16,8 +16,9 @@ inline constexpr const char* kComparisonSchema = "ludoris.comparison/1.0";
 inline constexpr double kRetestResponseGain = 0.10;     // average FPS rose at least this much: the run responded
 inline constexpr double kRetestFlatGain = 0.03;         // rose at most this much: it did not
 
-// Analyses a finished local session when it has no stored summaries yet (needs a writable store).
-Status ensureAnalyzed(storage::Store& store, const SessionId& session);
+// Analyses a finished local session when it has no stored summaries yet (needs a writable store). One at a time, so two
+// screens asking for the same recording do the work once. `readFrom` is as for DiagnosticService::analyze.
+Status ensureAnalyzed(storage::Store& store, const SessionId& session, storage::Store* readFrom = nullptr);
 
 // Pure comparison of two runs in their common domain. `baselineFindings` are the stored finding documents of the
 // baseline, used only for the retest reading.

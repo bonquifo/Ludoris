@@ -4,6 +4,7 @@
 
 #include "how_pages.h"
 
+#include "analysis/compare/comparison_service.h"
 #include "analysis/report/report_service.h"
 #include "analysis/services/session_service.h"
 #include "application/format.h"
@@ -259,7 +260,11 @@ void ReportPage::open(const std::optional<SessionId>& session, const std::option
         return;
     }
     AppController* c = &controller_;
-    controller_.run([c, id = *session] { return loadedFrom(application::loadReport(c->store(), id)); },
+    controller_.load(Lane::Screens,
+                    [c, id = *session](storage::Store& reader) {
+                        (void)analysis::ensureAnalyzed(c->store(), id, &reader);
+                        return loadedFrom(application::loadReport(reader, id));
+                    },
                     [this, ticket](Loaded<application::ReportView> loaded) {
                         if (!current(ticket)) return;
                         setStatus(loaded.error);
@@ -301,6 +306,11 @@ void ReportPage::show(const application::ReportView& view) {
     tile(tr("Shown on screen"), dashed(view.shownFps), tr("FPS"));
     tile(tr("1% low"), dashed(view.onePercentLowFps), tr("FPS"));
     tile(tr("99th percentile"), dashed(view.p99Ms), tr("ms"));
+    const bool tiny = view.stallShare && *view.stallShare > 0 && *view.stallShare < 0.0001;
+    tile(tr("Stall rate"),
+         tiny ? QStringLiteral("<0.01")
+              : dashed(view.stallShare ? std::optional<double>(*view.stallShare * 100) : std::nullopt, 2),
+         tr("% of the time"));
     tile(tr("Target"), dashed(view.targetFps, 0), view.targetFps ? tr("FPS") : tr("not set"));
     body()->addWidget(tiles);
 
@@ -427,7 +437,11 @@ void TracePage::load() {
     // While moving around one recording the previous view stays up, so the chart does not flash.
     const quint64 ticket = view_ ? 0 : begin(tr("Reading the recording\xE2\x80\xA6"));
     AppController* c = &controller_;
-    controller_.run([c, id = *session_, request = request_] { return loadedFrom(application::loadTrace(c->store(), id, request)); },
+    controller_.load(Lane::Screens,
+                    [c, id = *session_, request = request_](storage::Store& reader) {
+                        (void)analysis::ensureAnalyzed(c->store(), id, &reader);
+                        return loadedFrom(application::loadTrace(reader, id, request));
+                    },
                     [this, ticket, id = *session_, request = request_](Loaded<application::TraceView> loaded) {
                         if (!session_ || *session_ != id) return;
                         if (ticket && !current(ticket)) return;
@@ -559,7 +573,11 @@ void FindingsPage::open(const std::optional<SessionId>& session) {
         return;
     }
     AppController* c = &controller_;
-    controller_.run([c, id = *session] { return loadedFrom(application::loadFindings(c->store(), id)); },
+    controller_.load(Lane::Screens,
+                    [c, id = *session](storage::Store& reader) {
+                        (void)analysis::ensureAnalyzed(c->store(), id, &reader);
+                        return loadedFrom(application::loadFindings(reader, id));
+                    },
                     [this, ticket](Loaded<application::FindingsView> loaded) {
                         if (!current(ticket)) return;
                         setStatus(loaded.error);

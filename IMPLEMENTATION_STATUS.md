@@ -119,6 +119,16 @@ recordings each finding was seen, and "How sure" calls the processor side a rang
 `build.ps1 -Preset x64-release` and `test.ps1 -Preset x64-release -Suite fast`: 1104 tests, 0 failures. `package.ps1`
 and `smoke.ps1` passed; installed over the user's copy the same day, at their request.
 
+2027-01-02, asked for by the user: a **stall rate** (time in stalled frames over recorded time) on the game page, the
+report and the CLI; and **freezes when switching tabs** on a game page fixed. Causes: the window's thread waited on the
+one database lock while the system flow (18 to 21 s for a long game) and other slow screens loaded; the overview was
+rebuilt on every visit, queueing those loads again; a replaced flow panel could be written to by its late load; and
+opening a game page built every library card to show one. Now slow screens read through their own connections, a new
+recording is analysed without holding the window's lock, unchanged pages are kept, and built flows are remembered.
+Measured with a temporary harness over a copy of the user's data (deleted afterwards), clicking the tabs for 30 s: old
+code unresponsive 15 s in total, up to 6 s at once; new code 0 s, each switch 0 to 6 ms; opening the page 174 to 63 ms.
+The first build of a long game's system flow still takes about 20 s, in the background.
+
 ## Previous work: docs/plan/GAME_PAGE_PLAN.md
 Started 2026-12-30 (implementing session; the user away, asked for it end to end). **No real game has been inspected or
 recorded.** Results are from synthetic data and the test renderer.

@@ -37,6 +37,14 @@ using AnalysisProgress = std::function<void(int done, int total)>;
 Result<GameAnalysisView> loadGameAnalysis(storage::Store& store, const GameId& game, const Now& now,
                                           const analysis::game::SetupChoice& choice = {}, const AnalysisProgress& progress = {});
 
+// Analyses the recordings of a game that have not been analysed yet, computing through `reader` (another connection to
+// the same data) so that `store` is held only while results are written.
+void analyzePending(storage::Store& store, storage::Store& reader, const GameId& game);
+
+// Changes whenever something a game's pages show may have changed (its profile, recordings, findings, experiments,
+// inspections, or the day), so that a page with nothing new is kept as it is. Quick.
+Result<std::string> gameStamp(storage::Store& store, const GameId& game, const Now& now);
+
 // The numbers a game card shows: the current setup of the game analysis, from stored summaries only (nothing is analysed
 // here, so it is quick). Empty when no recording has been analysed yet.
 Result<std::optional<analysis::game::Numbers>> currentSetupNumbers(storage::Connection& db, const GameId& game);

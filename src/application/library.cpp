@@ -170,9 +170,12 @@ Result<LibraryView> loadLibrary(storage::Store& store, const LibraryRequest& req
 }
 
 Result<GameCard> loadCard(storage::Store& store, const GameId& id, const Now& now) {
-    LUDORIS_TRY(view, loadLibrary(store, LibraryRequest{}, now));
-    for (auto& card : view.value().games)
-        if (card.id == id) return std::move(card);
+    // Only this game's card: building every card to find one made each opening of a game page wait.
+    auto guard = store.lock();
+    storage::GameListQuery query;
+    query.only = id;
+    LUDORIS_TRY(page, storage::games::list(guard.db(), query));
+    if (!page.value().items.empty()) return makeCard(guard.db(), store.root(), page.value().items.front(), now);
     return makeError(ErrorCode::NotFound, Subsystem::Storage, "That game is no longer in your library.");
 }
 

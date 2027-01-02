@@ -1,5 +1,7 @@
 #include "how_pages.h"
 
+#include "application/format.h"
+#include "application/game_analysis.h"
 #include "widgets.h"
 
 #include <QComboBox>
@@ -208,6 +210,14 @@ void HowItWorksPage::setEmbedded(bool embedded) {
 }
 
 void HowItWorksPage::setGame(const std::optional<GameId>& game) {
+    // Kept as it is while nothing it shows has changed: reading it again takes several seconds.
+    if (game && game == game_) {
+        if (loading_) return;
+        if (!stamp_.empty()) {
+            const auto now = application::gameStamp(controller_.store(), *game, application::systemNow());
+            if (now && now.value() == stamp_) return;
+        }
+    }
     if (game != game_) {
         status_->clear();
         clearLayout(items_);
@@ -228,14 +238,23 @@ void HowItWorksPage::reload() {
     }
     status_->setText(tr("Reading\xE2\x80\xA6"));
     status_->show();
+    loading_ = true;
+    stamp_.clear();
     AppController* controller = &controller_;
-    controller_.run(
-        [controller, id = *game_] {
-            return Loaded{application::howItWorks(controller->store(), id), application::experimentsFor(controller->store(), id),
-                          application::experimentSessions(controller->store(), id), application::engineSection(controller->store(), id)};
+    controller_.load(
+        Lane::Screens,
+        [controller, id = *game_](storage::Store& reader) {
+            application::analyzePending(controller->store(), reader, id);
+            const auto stamp = application::gameStamp(reader, id, application::systemNow());
+            return Loaded{application::howItWorks(reader, id), application::experimentsFor(reader, id),
+                          application::experimentSessions(reader, id), application::engineSection(reader, id),
+                          stamp ? stamp.value() : std::string()};
         },
         [this, generation](Loaded loaded) {
-            if (generation == generation_) show(loaded);
+            if (generation != generation_) return;
+            loading_ = false;
+            if (loaded.view) stamp_ = loaded.stamp;
+            show(loaded);
         });
 }
 

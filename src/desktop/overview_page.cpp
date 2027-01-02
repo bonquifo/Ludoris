@@ -75,6 +75,12 @@ QFrame* itemPanel(const QString& heading, const QString& mark, const QColor& col
     return panel;
 }
 
+// Stalls take a small part of the time, so two decimals, and "<0.01" for what would otherwise read as none.
+QString stallText(const std::optional<double>& share) {
+    if (share && *share > 0 && *share < 0.0001) return QStringLiteral("<0.01");
+    return qs(number(share ? std::optional<double>(*share * 100) : std::nullopt, 2));
+}
+
 QWidget* tile(const QString& title, const QString& value, const QString& unit) {
     auto* box = new QWidget;
     box->setObjectName("bare");
@@ -149,19 +155,37 @@ Destination sessionDestination(Screen screen, const GameId& game, const SessionI
 OverviewPage::OverviewPage(AppController& controller, QWidget* parent) : Page(tr("Overview"), parent), controller_(controller) {}
 
 void OverviewPage::open(const GameId& game) {
-    if (!game_ || *game_ != game) choice_ = {};
+    const bool same = game_ && *game_ == game;
+    if (!same) {
+        choice_ = {};
+        stamp_.clear();
+        loading_ = false;
+    }
     game_ = game;
+    // Kept as it is while nothing it shows has changed: rebuilding it reads the recordings again.
+    if (same && loading_) return;
+    if (same && !stamp_.empty()) {
+        const auto now = application::gameStamp(controller_.store(), game, application::systemNow());
+        if (now && now.value() == stamp_) return;
+    }
     load();
 }
 
 void OverviewPage::load() {
     const quint64 ticket = begin(tr("Reading the game\xE2\x80\x99s recordings\xE2\x80\xA6"));
+    loading_ = true;
+    stamp_.clear();
     AppController* c = &controller_;
-    controller_.run(
-        [c, id = *game_, choice = choice_] {
-            Data result{application::loadGameAnalysis(c->store(), id, application::systemNow(), choice),
-                      application::engineSection(c->store(), id),
-                      {}};
+    controller_.load(
+        Lane::Screens,
+        [c, id = *game_, choice = choice_](storage::Store& reader) {
+            application::analyzePending(c->store(), reader, id);
+            // Taken before reading, so that a change made while reading shows on the next visit.
+            const auto stamp = application::gameStamp(reader, id, application::systemNow());
+            Data result{application::loadGameAnalysis(reader, id, application::systemNow(), choice),
+                        application::engineSection(reader, id),
+                        {},
+                        stamp ? stamp.value() : std::string()};
             if (result.analysis && result.analysis.value().recordings.empty())
                 if (auto files = application::loadGameProfile(c->store(), id, application::systemNow()))
                     result.files = std::move(files.value());
@@ -169,6 +193,8 @@ void OverviewPage::load() {
         },
         [this, ticket](Data result) {
             if (!current(ticket)) return;
+            loading_ = false;
+            if (result.analysis) stamp_ = result.stamp;
             setStatus({});
             if (!result.analysis) setStatus(qs(result.analysis.error().userMessage));
             else show(result);
@@ -294,6 +320,7 @@ void OverviewPage::show(const Data& found) {
     row->addWidget(tile(tr("1% low"), qs(number(n.onePercentLowFps)), tr("FPS")), 1);
     if (n.shownFps) row->addWidget(tile(tr("Shown on screen"), qs(number(n.shownFps)), tr("FPS")), 1);
     row->addWidget(tile(tr("Stutters"), qs(number(n.stuttersPerHour, 0)), tr("an hour")), 1);
+    row->addWidget(tile(tr("Stall rate"), stallText(n.stallShare), tr("% of the time")), 1);
     if (n.recordings > 1 && n.lowestAvgFps && n.highestAvgFps)
         row->addWidget(tile(tr("Average, per recording"), tr("%1\u2013%2").arg(qs(number(n.lowestAvgFps, 0)), qs(number(n.highestAvgFps, 0))),
                             tr("FPS")),

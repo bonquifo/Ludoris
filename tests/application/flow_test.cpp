@@ -391,6 +391,75 @@ TEST(GameAnalysisStore, ReadsEveryRecordingAndRemembersWhichOneIsLeftOut) {
     EXPECT_EQ(loadGameAnalysis(*w.store, w.game, now).value().result.numbers.recordings, 2);
 }
 
+TEST(GameAnalysisStore, TheStallRateIsTheTimeInStalledFramesOverTheRecordedTime) {
+    World w;
+    Options stall;
+    stall.stallAt = 1500;
+    w.record(stall, 18000);
+    w.record({}, 18000);
+    const auto view = loadGameAnalysis(*w.store, w.game, {UtcMicros(100'000), 0});
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    const auto& n = view.value().result.numbers;
+    ASSERT_TRUE(n.stallShare);
+    EXPECT_NEAR(*n.stallShare, 0.080 / n.seconds, 1e-9);
+    EXPECT_NEAR(n.longestStallMs.value_or(0), 80.0, 1e-6);
+    const nlohmann::json j = view.value();
+    EXPECT_GT(j["numbers"]["stallShare"].get<double>(), 0.0);
+}
+
+TEST(GameAnalysisStore, ASecondConnectionReadsWhileTheStoreIsHeld) {
+    World w;
+    w.record({}, 18000);
+    const Now now{UtcMicros(100'000), 0};
+    auto opened = Store::open(w.dir.path() / "data", OpenMode::ReadOnlyExisting);
+    ASSERT_TRUE(opened) << opened.error().technicalDetail;
+    Store& reader = *opened.value();
+    analyzePending(*w.store, reader, w.game);
+    // What the window's thread would be doing: holding the store. Reading through the second connection does not wait for it.
+    const auto held = w.store->lock();
+    const auto view = loadGameAnalysis(reader, w.game, now);
+    ASSERT_TRUE(view) << view.error().userMessage << view.error().technicalDetail;
+    EXPECT_EQ(view.value().result.numbers.recordings, 1);
+    const auto flow = loadGameFlow(reader, w.game, now);
+    ASSERT_TRUE(flow) << flow.error().userMessage << flow.error().technicalDetail;
+}
+
+TEST(GameAnalysisStore, TheStampChangesOnlyWhenWhatThePagesShowChanges) {
+    World w;
+    const auto first = w.record({}, 18000);
+    const Now now{UtcMicros(100'000), 0};
+    ASSERT_TRUE(loadGameAnalysis(*w.store, w.game, now));   // analyses the recording
+    const auto stamp = [&] { return gameStamp(*w.store, w.game, now).value(); };
+    const std::string before = stamp();
+    EXPECT_EQ(stamp(), before);
+    ASSERT_TRUE(loadGameAnalysis(*w.store, w.game, now));
+    EXPECT_EQ(stamp(), before) << "reading changes nothing";
+    ASSERT_TRUE(setIncludedInAnalysis(*w.store, first, false).ok());
+    EXPECT_NE(stamp(), before);
+    ASSERT_TRUE(setIncludedInAnalysis(*w.store, first, true).ok());
+    EXPECT_EQ(stamp(), before);
+    w.record({}, 18000);
+    EXPECT_NE(stamp(), before);
+}
+
+TEST(GameFlow, ARememberedFlowIsReadAgainWhenARecordingIsAdded) {
+    World w;
+    w.record({}, 18000);
+    const Now now{UtcMicros(100'000), 0};
+    const auto one = loadGameFlow(*w.store, w.game, now);
+    ASSERT_TRUE(one) << one.error().userMessage << one.error().technicalDetail;
+    // The first load also analysed the recording, which changes the stamp once; the next two are remembered.
+    const auto again = loadGameFlow(*w.store, w.game, now);
+    ASSERT_TRUE(again);
+    EXPECT_EQ(again.value().windowText, one.value().windowText);
+    EXPECT_NEAR(again.value().seconds, one.value().seconds, 1e-9);
+    EXPECT_EQ(again.value().marks.size(), one.value().marks.size());
+    w.record({}, 18000);
+    const auto two = loadGameFlow(*w.store, w.game, now);
+    ASSERT_TRUE(two);
+    EXPECT_GT(two.value().seconds, one.value().seconds * 1.5);
+}
+
 TEST(EngineSection, TheNewestReadableLogIsUsedAndOnlyItsRecognizedValuesAreWorded) {
     World w;
     const auto older = w.record({}, 50);

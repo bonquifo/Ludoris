@@ -3,6 +3,7 @@
 #include "application/settings.h"
 
 #include "platform/log.h"
+#include "storage/data_root.h"
 #include "storage/packed.h"
 #include "storage/preferences.h"
 
@@ -12,6 +13,12 @@ AppController::AppController(std::unique_ptr<storage::Store> store)
     : store_(std::move(store)),
       hardware_(std::make_shared<inventory::HardwareService>(inventory::HardwareService::makeSystemProviders())) {
     pool_.setMaxThreadCount(1);
+    for (auto& lane : lanes_) {
+        lane.pool.setMaxThreadCount(1);
+        auto reader = storage::Store::open(store_->root().root(), storage::OpenMode::ReadOnlyExisting);
+        if (reader) lane.reader = std::move(reader.value());
+        else logWarn("storage", "a second connection could not be opened: " + reader.error().technicalDetail);
+    }
     packer_ = std::jthread([store = store_.get()](std::stop_token stop) {
         const auto done = storage::packed::compact(*store, stop);
         if (!done)
@@ -28,6 +35,7 @@ AppController::~AppController() {
     packer_.request_stop();
     packer_ = {};
     pool_.waitForDone();
+    for (auto& lane : lanes_) lane.pool.waitForDone();
 }
 
 std::string AppController::preference(const std::string& key, const std::string& fallback) {

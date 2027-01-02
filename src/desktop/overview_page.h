@@ -6,6 +6,7 @@
 #include "page.h"
 
 #include <optional>
+#include <string>
 
 namespace ludoris::desktop {
 
@@ -20,6 +21,7 @@ private:
         Result<application::GameAnalysisView> analysis;
         Result<application::EngineSection> engine;
         std::optional<application::GameProfileView> files;   // read when there is no recording to show
+        std::string stamp;                                   // what this was made from
     };
     void load();
     void show(const Data& found);
@@ -29,6 +31,8 @@ private:
     AppController& controller_;
     std::optional<GameId> game_;
     analysis::game::SetupChoice choice_;
+    std::string stamp_;        // of what is shown; empty when nothing is
+    bool loading_ = false;
 };
 
 }  // namespace ludoris::desktop

@@ -58,6 +58,7 @@ struct GameListQuery {
     GameFilter filter = GameFilter::All;
     int pageSize = 50;                        // 1..200
     std::optional<std::string> cursor;
+    std::optional<GameId> only;               // just this game, when it matches the rest
 };
 
 struct GameListItem {

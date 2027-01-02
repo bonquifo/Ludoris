@@ -407,10 +407,17 @@ Result<nlohmann::json> evidenceRows(Connection& db, const std::string& where, co
 
 }  // namespace
 
-Result<nlohmann::json> DiagnosticService::analyze(const SessionId& session) {
-    auto guard = store_.lock();
-    LUDORIS_TRY(computed, compute(guard.db(), session, config_));
-    if (!store_.readOnly()) LUDORIS_CHECK(persist(guard.db(), session, computed.value()));
+Result<nlohmann::json> DiagnosticService::analyze(const SessionId& session, storage::Store* readFrom) {
+    std::optional<storage::Store::Guard> guard;
+    guard.emplace(readFrom ? *readFrom : store_);
+    LUDORIS_TRY(computed, compute(guard->db(), session, config_));
+    if (!store_.readOnly()) {
+        if (readFrom && readFrom != &store_) {
+            guard.reset();
+            guard.emplace(store_);
+        }
+        LUDORIS_CHECK(persist(guard->db(), session, computed.value()));
+    }
     return computed.value().document;
 }
 
