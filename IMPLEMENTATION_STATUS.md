@@ -116,8 +116,8 @@ Final checks: release `all` 1189, 0 failures, 6 skipped; ASan `fast` 1101, 0 fai
 
 Fixed 2027-01-01, found while checking a recording with the user: "What holds it back" now says in how many
 recordings each finding was seen, and "How sure" calls the processor side a range only when a range is shown.
-`build.ps1 -Preset x64-release` and `test.ps1 -Preset x64-release -Suite fast`: 1104 tests, 0 failures. Not yet
-installed.
+`build.ps1 -Preset x64-release` and `test.ps1 -Preset x64-release -Suite fast`: 1104 tests, 0 failures. `package.ps1`
+and `smoke.ps1` passed; installed over the user's copy the same day, at their request.
 
 ## Previous work: docs/plan/GAME_PAGE_PLAN.md
 Started 2026-12-30 (implementing session; the user away, asked for it end to end). **No real game has been inspected or
